@@ -24,6 +24,14 @@ public class PerfilTagController : ControllerBase
     // Solicita ao serviço que treine um perfil de comportamento para a tag do cliente.
     public IActionResult TreinarPerfil([FromBody] TreinarPerfilRequest request)
     {
+        // BACKLOG 37, D2a: com Inicio e/ou Fim, só simula (nunca grava).
+        // Sem os dois, segue o caminho de sempre, sem nenhuma mudança.
+        if (request.Inicio.HasValue ||
+            request.Fim.HasValue)
+        {
+            return SimularPerfil(request);
+        }
+
         var perfil = _perfilTagService.TreinarPerfil(
             request.ClienteId,
             request.TagName
@@ -49,6 +57,41 @@ public class PerfilTagController : ControllerBase
 
             perfil.DataTreinamento
         });
+    }
+
+    private IActionResult SimularPerfil(TreinarPerfilRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.ClienteId) ||
+            string.IsNullOrWhiteSpace(request.TagName))
+        {
+            return BadRequest(new
+            {
+                erro = "clienteId e tagName são obrigatórios."
+            });
+        }
+
+        if (!request.Inicio.HasValue ||
+            !request.Fim.HasValue)
+        {
+            return BadRequest(new
+            {
+                erro = "Informe inicio e fim juntos."
+            });
+        }
+
+        var resultado =
+            _perfilTagService.SimularPerfilPorPeriodo(
+                request.ClienteId,
+                request.TagName,
+                request.Inicio.Value,
+                request.Fim.Value);
+
+        if (resultado.Bloqueios.Count > 0)
+        {
+            return BadRequest(resultado);
+        }
+
+        return Ok(resultado);
     }
 
     [HttpPost("testar-perfil")]
@@ -273,6 +316,12 @@ public class TreinarPerfilRequest
     // Payload usado para treinar/retreinar o perfil de uma tag.
     public string ClienteId { get; set; } = "";
     public string TagName { get; set; } = "";
+
+    // BACKLOG 37, D2a: período opcional, em horário local do PC (valores
+    // com fuso são convertidos). Com eles o endpoint só simula, com recorte
+    // [Inicio, Fim). Sem eles, o comportamento é o de sempre.
+    public DateTime? Inicio { get; set; }
+    public DateTime? Fim { get; set; }
 }
 
 public class TestarPerfilRequest

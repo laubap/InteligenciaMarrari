@@ -42,6 +42,11 @@ public static class IAApiApplicationServiceCollectionExtensions
 
         services.AddTagProfileStatisticsServices();
         services.AddScoped<PerfilTagService>();
+        // BACKLOG 37 (D2a): limites da simulação de treino por período.
+        // Fora de AnomalyDetection: a detecção não lê esta seção.
+        services.Configure<IAApi.Configuration.TreinoPerfil.TreinoPerfilOptions>(
+            configuration.GetSection(
+                IAApi.Configuration.TreinoPerfil.TreinoPerfilOptions.SectionName));
         // Coleta local habilitada apenas quando autorizada explicitamente.
         services.AddIntelligenceLabObservability(configuration);
         services.AddScoped<PredictionService>();
