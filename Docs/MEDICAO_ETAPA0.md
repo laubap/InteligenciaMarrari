@@ -10,6 +10,8 @@
 
 > **17/11: a sessão 6.0b (reuso do histórico) está na §10 ("seção 6.0b").** Ciclo do PK2 de 131 s para **61 s**, avaliação de cada tag a cada **2,2 min** e idade p95 de **1,7 min**. Também ficam confirmadas a 35.2 (sem `MapaEstados`) e a 36 (log com horário e sem SQL do EF).
 
+> **17/11, mais tarde: a sessão 6.0c (depois da tarefa 39 no Bridge) está na §11 ("seção 6.0c").** `Bridge.Transport` de ~4,2 s para **~0,11 s** (p50); ciclo do PK2 de 61 s para **~7 s**; avaliação de cada tag a cada **1,1 min**; idade p95 de **1,2 min**. Pendente (c) da tarefa 39 medido; tarefa 39 concluída e P46 resolvido; 6.1–6.3 encerradas como não necessárias (decisão da responsável).
+
 **Como ler as marcas:** **[log]** = confirmado no log ou no CSV desta sessão; **[código]** = confirmado lendo o código atual; **[inferência]** = conclusão tirada dos dois, sem prova direta; **[hipótese]** = a verificar; **[histórico]** = número de documento anterior, não revalidado.
 
 ---
@@ -531,3 +533,117 @@ Aceite da 6.0b:
   - O Event Viewer não foi consultado.
 - **Risco:** os procedimentos que exigem "IAApi parada" (cópia de segurança da 35.1, migration da 27.3b e esta cópia) podem começar com o processo ainda terminando e o `-wal` aberto. Nesta análise, a conferência (PID, porta, abertura exclusiva) evitou isso.
 - Registrado como **P45** (`PROBLEMAS_ENCONTRADOS.md`) e como proposta **36.5** no BACKLOG. Nada foi alterado.
+
+---
+
+## 11. Seção 6.0c: depois da tarefa 39 no Bridge (sessão de 17/11, 14:40)
+
+É o **pendente (c) da tarefa 39** (BACKLOG 39; `PROBLEMAS_ENCONTRADOS.md` P46): medir na IAApi o ciclo e o `Bridge.Transport` depois das correções no Bridge (39.1 fechar o canal, 39.2 cache do catálogo, 39.3 reaproveitar a conexão).
+
+### 11.0 Sessão, fontes e método
+
+- **Sessão** (feita pela equipe; esta análise só lê os arquivos):
+  - `dados/logs/iaapi_20261117_144047.config.json`: Development, `HistoricoCausal`, `PerfDiag` e `ReusarHistorico` ligados, como na 6.0b; `http://localhost:5145`, PID 114228;
+  - log de **14:40:47 a 14:51:12** (última linha), ≈ 10,5 min; `.err.log` vazio; 4,6 MB e 19.986 linhas;
+  - tags: PK2.TAG22–TAG33 (12) e PK7.TAG1 (1), as mesmas da 6.0 e da 6.0b;
+  - Bridge com a 39.1, a 39.2 e a 39.3 (relatado pela responsável; o Bridge não foi conferido nesta análise).
+- **LiveMonitor fechado [log]:** nenhuma requisição HTTP externa; os 130 `Bridge.Transport` têm `Preparation.History` como pai (0 com `ParentSpanId=(null)`).
+- **Parada:** não há `Application is shutting down`, e o PID 114228 já não existia na hora desta análise. Mesmo padrão da parada forçada da 6.0b (§10.13, P45). A predição em andamento não aparece cortada: o último ciclo fechou 12 de 12 às 14:51:12.
+- **Não foi lido:** banco e CSV de decisões. A condição do simulador não está no log.
+- **Método:** o mesmo da §10 (linhas `Bridge lote` e `Predições cliente` para os ciclos; PERF_DIAG agrupado por `SpanId`/`ParentSpanId`; idade = `PredictionStartedUtc` − `ReadingOriginal` com fuso UTC−3, como no §4). Contas feitas com `grep`/`awk` e um script Python só de leitura (`python -I`), fora do repositório.
+
+### 11.1 Resumo: 6.0b × 6.0c
+
+| Medida (PK2, salvo indicação) | 6.0b | 6.0c | Variação |
+|---|---|---|---|
+| **`Bridge.Transport`** (busca de 24 h): média / p50 / p95 / máx. | 4.508 / 4.247 / 5.760 / 7.996 ms | **126 / 112 / 219 / 400 ms** | **−97 %** |
+| Lote de valores atuais do PK2 (12 tags), p50 | 4,1 s | **~14 ms** (6–157 ms) | −99,7 % |
+| **Duração do ciclo** (lote + 12 tags) | média de 60,8 s; p50 de 61,8; 37–70 (34 ciclos) | **média de 7,3 s**; p50 de 5,5; 1,6–16,8 (10 ciclos) | **−88 %** |
+| Intervalo entre inícios de ciclo | média de 130,5 s | **média de 67,3 s** (62–79) | −48 % |
+| **Intervalo entre avaliações da mesma tag** | média de 2,17 min; p95 de 2,30; máx. de 2,38 | **média de 1,11 min**; p50 de 1,09; p95 de 1,24; máx. de 1,33 (todas as 13 tags) | −49 % |
+| **Tempo por predição**: média / p50 / p95 / máx. | 4.713 / 4.440 / 6.170 / 8.527 ms | **608 / 246 / 2.197 / 9.810 ms** | −87 % (média) |
+| Consultas de histórico por predição | 1 (448 de 448) | **1 (130 de 130)**, `HistorySource=ReusedPredictionRaw` em 130 de 130 | = |
+| Pontos por consulta | 1.431 (PK2) / 1.433 (PK7) | 1.431 / 1.433 | = |
+| **Idade da leitura no início** (13 tags): média / p50 / p95 / máx. (min) | PK2: 0,95 / 0,94 / 1,67 / 1,90 | **0,69 / 0,62 / 1,18 / 1,21** | p95 −29 % |
+| Timeouts / buscas ao Bridge com erro | 0 / 0 | **0 / 0** (130 de 130 com HTTP 200) | = |
+| Falhas de tag / entradas inválidas | 0 / 0 | **0 / 0** (130 predições concluídas) | = |
+| `HistoricoCausal` | 448 de 448 recortadas | **130 de 130** recortadas; 0 `NÃO RECORTADO` | = |
+
+### 11.2 Ciclos [log]
+
+| Início (PK2) | Lote PK2 | Ciclo PK2 (12/12) | PK7: lote + predição |
+|---|---|---|---|
+| 14:40:54 | 157 ms | **16,8 s** (1º ciclo, aquecimento) | 345 ms + 2,5 s |
+| 14:42:12 | 59 ms | 5,7 s | 69 ms + 0,8 s |
+| 14:43:19 | 12 ms | 6,3 s | 27 ms + 1,5 s |
+| 14:44:26 | 7 ms | 4,8 s | 20 ms + 0,3 s |
+| 14:45:31 | 15 ms | 3,2 s | 22 ms + 0,2 s |
+| 14:46:35 | 13 ms | 1,9 s | 20 ms + 0,2 s |
+| 14:47:37 | 50 ms | **13,8 s** | 18 ms + 0,2 s |
+| 14:48:51 | 40 ms | 5,2 s | 302 ms + 0,3 s |
+| 14:49:57 | 6 ms | 1,6 s | 10 ms + 0,1 s |
+| 14:50:58 | 8 ms | **13,6 s** | 22 ms + 0,3 s |
+
+- **Laço:** PK7 ~0,7 s + PK2 ~7,3 s + 60 s de espera ≈ **68 s**, o que bate com os 67,3 s medidos entre inícios de ciclo. O trabalho do laço, sem a espera, caiu de ~70,5 s (6.0b) para **~8 s**.
+- **O intervalo por tag agora é quase só a espera fixa de 60 s depois do ciclo** (`Task.Delay`, P11): 1,11 min em média.
+
+### 11.3 `Bridge.Transport` e onde vai o tempo de cada predição [log]
+
+- **`Bridge.Transport`, todas as 130 buscas:** média de 125 ms; p50 de 112; p95 de 219; mín. de 76; máx. de 400. PK2 (120): p50 de 112, p95 de 219. PK7 (10): p50 de 103, p95 de 152.
+  - Quase tudo é `Bridge.HttpBuffered` (espera e download, média de 125 ms); `Bridge.Deserialize` em ~2 ms.
+  - Contra os ~10–30 ms do Bridge (2 h, relatado na 39.2), a diferença vem da busca de 24 h (~1.431 pontos) e da transferência até a IAApi [inferência].
+
+| Etapa (PK2, 120 predições) | 6.0b: média (ms) | 6.0c: média / p50 / p95 / máx. (ms) |
+|---|---|---|
+| `Preparation.History` (inclui `Bridge.Transport` e `Bridge.Decode`) | 4.599,8 | **274 / 146 / 993 / 2.472** |
+| — `Bridge.Transport` | 4.508 | 126 / 112 / 219 / 400 |
+| — `Bridge.Decode` | 70,5 | **104 / 4 / 782 / 2.090** |
+| `Preparation.BehaviorBaseline` | 26,8 | **135 / 14 / 280 / 6.214** |
+| `Prediction.Decision` | 16,7 | 28 / 6 / 115 / 361 |
+| `Prediction.PostDecision` | — | 4 / 2 / 7 / 54 |
+| `Prediction.Finalization` | 37,4 | **72 / 8 / 250 / 2.000** |
+| **`Prediction.Total`** | **4.713** | **608 / 246 / 2.197 / 9.810** |
+| Parte fora do Bridge (`Total` − `Bridge.Transport`) | ~205 | **~482** (média; p50 bem menor) |
+
+### 11.4 Observação: picos fora do Bridge (sem tarefa nova, por decisão da responsável)
+
+Com o Bridge rápido, **a variação do ciclo (1,6 a 16,8 s) vem de picos de poucas predições dentro da IAApi**, não do Bridge [log]:
+- **`Bridge.Decode`** (decodificação na IAApi, depois do download): p50 de 4 ms, mas 8 de 130 acima de 0,5 s, todas no PK2 (máx. de 2,1 s, PK2.TAG27);
+- **`Preparation.BehaviorBaseline`**: p50 de 14 ms, mas 5 de 130 acima de 0,5 s (2 no PK7.TAG1, com 0,8 e 1,2 s; 0,9 s na PK2.TAG30; 4,2 s na PK2.TAG32; **6,2 s na PK2.TAG27**, que fez a predição mais lenta da sessão, 9,8 s);
+- **`Prediction.Finalization`**: p50 de 8 ms, mas 2 de 130 acima de 0,5 s (0,6 s na PK2.TAG24 e 2,0 s na PK2.TAG25).
+- Os três ciclos longos (16,8, 13,8 e 13,6 s) concentram esses picos. O 1º ciclo inclui aquecimento.
+- **Causa não investigada [hipótese]:** pausas de coleta de lixo, JIT ou disputa de E/S. Na 6.0b, os mesmos picos ficavam escondidos sob os ~4,5 s do Bridge.
+- **Efeito:** nenhum na decisão; no pior ciclo, ~10 s a mais de idade para as tags seguintes da fila. A idade p95 ficou em 1,18 min mesmo assim.
+- **Sem tarefa nova** (decisão da responsável, 17/11). Fica como observação para uma sessão mais longa.
+
+### 11.5 Erros e avisos [log]
+
+| Evento | Quantidade | Detalhe |
+|---|---|---|
+| Timeout / `TaskCanceled` / exceção | **0** | |
+| Buscas ao Bridge com erro | **0** | 130 de 130 com HTTP 200 |
+| Falha de tag ou de lote | **0** | 10 ciclos completos no PK2 (12/12) e no PK7 (1/1) |
+| `LM Studio retornou HTTP 400` | 47 (`fail:` + `warn:` correspondente) | Já registrado como observação em §6.3 e §10.6 (uma por anomalia, com fallback por regras; causa não investigada). Sem problema nem tarefa própria; nada criado agora (decisão da responsável). As anomalias não foram avaliadas contra o gabarito |
+
+### 11.6 Metas da 6.0 depois da tarefa 39
+
+| Métrica | Meta | 6.0b | 6.0c | Situação |
+|---|---|---|---|---|
+| Avaliações por tag por hora | ≈ 60/h | 27,8/h | **~54/h** (60 ÷ 1,11 min) | ≈ (limitado pela espera fixa de 60 s, P11) |
+| Minutos-tag avaliados ÷ possíveis | ≥ 90 % | 46,3 % | **~90 %** (1 ÷ 1,11) | ≈ no limite |
+| Duração do ciclo do PK2 | ≤ 60 s | 60,8 s | **7,3 s** (máx. de 16,8 s) | ✓ |
+| Idade da leitura p95 | < 2 min | 1,67 min | **1,18 min** | ✓ |
+| Tempo do histórico por predição | queda medida | 4,6 s | **0,27 s** | ✓ |
+| Timeouts por hora | 0 | 0 | 0 | ✓ |
+| Entrada inválida | ≈ 0 | 0 | 0 | ✓ |
+
+- **Ressalva:** amostra curta (10 ciclos em ~10,5 min, contra 34 em ~77 min na 6.0b), com o 1º ciclo de aquecimento. Os números são compatíveis entre os ciclos, mas p95 e máximos têm pouca base.
+
+### 11.7 Decisões da responsável (17/11, depois desta medição)
+
+- **Tarefa 39 concluída; P46 resolvido.**
+- **6.1, 6.2 e 6.3 encerradas** como "não necessárias depois da tarefa 39": o ciclo do PK2 ficou em ~7 s, sem janela incremental. O texto das subtarefas fica no BACKLOG, só marcado.
+- A observação da **cadência** (60 s de espera depois do ciclo, P11; ~1,11 min por tag) fica como nota de **prioridade baixa**.
+- **6.4 e 6.5:** sem mudança.
+- **Tarefa 38:** com ~0,12 s por busca, as 18 buscas do regime custariam **~2 s por ciclo** [inferência: 18 × ~0,12 s], então ela **deixa de ser urgente**.
+- **Picos** de `Bridge.Decode`, `BehaviorBaseline` e `Finalization`: só a observação da §11.4, sem tarefa nova.
