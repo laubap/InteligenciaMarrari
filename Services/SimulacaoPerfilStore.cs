@@ -103,7 +103,8 @@ public sealed class SimulacaoPerfilStore
     /// Serializa as gravações de perfil desta instância: conferir o carimbo
     /// e gravar acontecem sem outra gravação no meio. Desde o D3a, todos os
     /// caminhos de gravação passam por aqui (gravação simulada, treino sem
-    /// período e <c>retreinar-perfil</c>; no D3b, o voltar). Gravar é raro
+    /// período e <c>retreinar-perfil</c>; desde o D3b, o voltar e a leitura
+    /// do perfil com a versão anterior). Gravar é raro
     /// (uma tag por vez, pela tela), então um lock único basta.
     /// </summary>
     public T Sincronizar<T>(

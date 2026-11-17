@@ -20,13 +20,13 @@ public sealed class PerfilTagVersaoTests
     private const string Cliente = "PK2";
     private const string Tag = "TAG24";
 
-    private static readonly DateTime Inicio =
+    internal static readonly DateTime Inicio =
         new(2026, 11, 12, 15, 0, 0, DateTimeKind.Unspecified);
 
-    private static readonly DateTime Fim =
+    internal static readonly DateTime Fim =
         Inicio.AddHours(24);
 
-    private static readonly DateTime Agora =
+    internal static readonly DateTime Agora =
         new(2026, 11, 17, 12, 0, 0, DateTimeKind.Unspecified);
 
     // ---------------------------------------------------------------
@@ -464,7 +464,7 @@ public sealed class PerfilTagVersaoTests
 
     // ---------------------------------------------------------------
 
-    private static async Task<Ambiente> AmbienteComSerieAsync(
+    internal static async Task<Ambiente> AmbienteComSerieAsync(
         SimulacaoPerfilStore? store = null)
     {
         var ambiente = await Ambiente.CriarAsync(simulacoes: store);
@@ -475,7 +475,7 @@ public sealed class PerfilTagVersaoTests
     private static SimulacaoPerfilResultado Simular(PerfilTagService servico) =>
         servico.SimularPerfilPorPeriodo(Cliente, Tag, Inicio, Fim, Agora);
 
-    private static async Task<(int Id, string Carimbo)> GravarPerfilExistenteAsync(Ambiente ambiente)
+    internal static async Task<(int Id, string Carimbo)> GravarPerfilExistenteAsync(Ambiente ambiente)
     {
         ambiente.Contexto.PerfisIa.Add(PerfilTagSimulacaoPorPeriodoTests.PerfilExistente());
         await ambiente.Contexto.SaveChangesAsync();
@@ -485,11 +485,11 @@ public sealed class PerfilTagVersaoTests
         return (doBanco.Id, PerfilTagService.CalcularCarimbo(doBanco));
     }
 
-    private static async Task<string> CarimboDoBancoAsync(Ambiente ambiente) =>
+    internal static async Task<string> CarimboDoBancoAsync(Ambiente ambiente) =>
         PerfilTagService.CalcularCarimbo(
             await ambiente.Contexto.PerfisIa.AsNoTracking().SingleOrDefaultAsync());
 
-    private static string[] Chaves(OkObjectResult resposta) =>
+    internal static string[] Chaves(OkObjectResult resposta) =>
         JsonSerializer.SerializeToElement(resposta.Value)
             .EnumerateObject()
             .Select(p => p.Name)
@@ -503,7 +503,7 @@ public sealed class PerfilTagVersaoTests
         Assert.Contains($"{Cliente}/{Tag}", erro);
     }
 
-    private static TagPerfilIa PerfilComTodasAsColunasDistintas()
+    internal static TagPerfilIa PerfilComTodasAsColunasDistintas()
     {
         var perfil = new TagPerfilIa();
         var indice = 1;
@@ -532,7 +532,7 @@ public sealed class PerfilTagVersaoTests
 
     // Banco só até a RC-5 (sem PerfisVersoesIa), como o ia_config.db antes
     // do D3c, com um perfil gravado.
-    private static async Task<BancoSemVersoes> BancoSoAteRc5Async(bool comPerfil = true)
+    internal static async Task<BancoSemVersoes> BancoSoAteRc5Async(bool comPerfil = true)
     {
         var conexao = new SqliteConnection("Data Source=:memory:");
         await conexao.OpenAsync();
@@ -566,7 +566,7 @@ public sealed class PerfilTagVersaoTests
         return new BancoSemVersoes(conexao, contexto, servico, logger);
     }
 
-    private sealed record BancoSemVersoes(
+    internal sealed record BancoSemVersoes(
         SqliteConnection Conexao,
         AppDbContext Contexto,
         PerfilTagService Servico,
@@ -591,7 +591,7 @@ public sealed class PerfilTagVersaoTests
         }
     }
 
-    private sealed class LoggerDeTeste : ILogger<PerfilTagService>
+    internal sealed class LoggerDeTeste : ILogger<PerfilTagService>
     {
         public List<string> Erros { get; } = [];
 

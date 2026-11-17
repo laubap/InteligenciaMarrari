@@ -1917,7 +1917,7 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
 - **Rollback:** reverter o script e o README. **Risco:** baixo. **Esforço:** P.
 - **Relação:** P27 (passo a, "com data e hora"); tarefa 17 (`Console.WriteLine` continua sem horário); tarefa 6 (tabela por ciclo).
 
-### 37. (Produto, demo) Configuração pela interface: tags monitoradas, janela de treino por tag e associações entre tags — ⏳ **ABERTA (registrada em 2026-11-17; decisões de desenho tomadas em 17/11; [17/11] D2a feito; [17/11] D2b-1 feito; [17/11] D3a feito, sem commit, aguardando aprovação; os demais passos sem aprovação)**
+### 37. (Produto, demo) Configuração pela interface: tags monitoradas, janela de treino por tag e associações entre tags — ⏳ **ABERTA (registrada em 2026-11-17; decisões de desenho tomadas em 17/11; [17/11] D2a feito; [17/11] D2b-1 feito; [17/11] D3a feito (commit `a8b1a3f`); [17/11] D3b feito, sem commit, aguardando aprovação; os demais passos sem aprovação)**
 - **Documento:** `Docs/PLANO_PRODUTO.md`, com o levantamento completo, o nível de evidência de cada item, o desenho e as decisões.
 - **Decisões da responsável (17/11; `PLANO_PRODUTO.md` §8):**
   1. Configuração no IAFront; o LiveMonitor continua só de leitura.
@@ -2146,7 +2146,7 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
   6. padrões: o `GET` traz o resumo da `versaoAnterior` e dá `404` sem perfil; `carimboAtual` obrigatório no voltar; coluna `PerfilIaId` sem FK; sem opção para desligar as versões no replay.
 - **Conferido antes do D3a [código]:** nenhum caminho automático (monitor, ciclo de predição, startup, hosted service) chama o `TreinarPerfil` ou grava em `PerfisIa`. Só o `PerfilTagController` (HTTP), o `DevController` (HTTP, `RemoveRange`) e os dois replays offline. O `PredictionContextLoader` lê com rastreamento, mas nenhum código atribui campos de `TagPerfilIa` fora do `PerfilTagService`.
 
-#### D3a — versões do perfil nos 3 caminhos de gravação (✅ feito em 2026-11-17; sem commit, aguardando aprovação)
+#### D3a — versões do perfil nos 3 caminhos de gravação (✅ feito em 2026-11-17; commit `a8b1a3f`)
 - **O que faz [código]:**
   - tabela `PerfisVersoesIa` (entidade `TagPerfilVersaoIa`): cópia de todas as colunas de `PerfisIa` (o `Id` vira `PerfilIaId`, sem FK), mais `Origem`, `PeriodoInicio`, `PeriodoFim`, `SimulacaoId` e `DataVersao`; índice `(ClienteId, TagName, DataVersao)`; sem CHECK em `Origem` (validada no código, `OrigemVersaoPerfil`);
   - migration `20261117185507_T37_AddTagPerfilVersao`, só aditiva (`CreateTable` + `CreateIndex`; `Down` = `DropTable`). Gerada com `dotnet ef migrations add` numa **cópia do repositório no scratchpad, sem nenhum `.db`**; só os 3 arquivos gerados vieram para o repositório;
@@ -2175,6 +2175,29 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
 - **Impacto na detecção:** nenhum por si só. A `PredictionContextLoader` não foi tocada; a predição não lê `PerfisVersoesIa`.
 - **⚠️ Até o D3c:** com este código e sem a T37 no `ia_config.db`, `treinar-perfil` sem período, `retreinar-perfil` e a gravação simulada de uma tag **que já tem perfil** dão `500` sem gravar (decisão 3). A predição não é afetada.
 - **Rollback:** reverter o commit. Não há dados (a migration só é aplicada no D3c).
+
+#### D3b — `GET` do perfil e `restaurar-anterior` (✅ feito em 2026-11-17; sem commit, aguardando aprovação)
+- **Detalhes decididos pela responsável antes de implementar (17/11)** (não estavam no plano):
+  1. resumo da `versaoAnterior`: metadados da versão (`Id`, `Origem`, `DataVersao`, `PeriodoInicio`, `PeriodoFim`, `SimulacaoId`), `DataTreinamento`, `TotalRegistrosUsados` e os 4 campos da detecção (`Media`, `DesvioPadrao`, `VariacaoMinimaRelevante`, `ConfiancaDeadband`);
+  2. resposta `200` do voltar no **mesmo formato do `GET`**, mais `mensagem` e `restaurado: true`;
+  3. sem a T37, o `GET` (de tag com perfil) e o voltar dão `500` com o log da T37, e nada é alterado;
+  4. "versão anterior" = a linha de **maior `Id`** de `PerfisVersoesIa` da (cliente, tag), sem olhar o `PerfilIaId` (que pode mudar ou se repetir depois do reset do `DevController`) nem a `DataVersao` (relógio local, pode empatar). O voltar mantém o `Id` de `PerfisIa` e copia todas as outras colunas da versão, inclusive `DataTreinamento`.
+- **O que faz [código]:**
+  - `GET /api/tags/perfis/{clienteId}/{tagName}` → `{ clienteId, tagName, perfil, carimbo, versaoAnterior }`: `perfil` com todas as colunas de `PerfisIa`; `carimbo` = `CalcularCarimbo` (o valor a enviar no voltar); `versaoAnterior` nula se não houver. `404 sem_perfil_atual` sem perfil (sem ler a tabela de versões). Só leitura, com o lock único (perfil e versão do mesmo momento);
+  - `POST /api/tags/perfis/{clienteId}/{tagName}/restaurar-anterior` com `{ carimboAtual }`: no lock único e numa transação, guarda a linha em uso como versão `restauracao` (período e `SimulacaoId` nulos) **antes** de alterá-la e copia a versão anterior para `PerfisIa` (`SetValues`, `Id` preservado), com o mesmo `SalvarComVersao` do D3a. Voltar de novo desfaz o voltar (decisão 4 do D3). Recusas sem gravar nada: `400` sem `carimboAtual`; `404 sem_perfil_atual`; `409 perfil_atual_mudou` (carimbo não bate); `404 sem_versao_anterior`;
+  - um voltar entre a simulação e a gravação simulada faz a gravação dar `409` (§3.3), porque o carimbo muda.
+- **Arquivos:** novos `DTOs/PerfilTagConsulta.cs` (`PerfilTagConsulta`, `VersaoPerfilResumo`, `RestauracaoPerfilStatus`, `RestauracaoPerfilResultado`, `RestaurarPerfilAnteriorRequest`; tipos próprios porque o `GravacaoPerfilSimuladoResultado` descreve outra operação) e `IAApi.Tests/PerfilTagRestauracaoTests.cs`; alterados `Services/PerfilTagService.cs` (`ConsultarPerfil`, `RestaurarAnterior`, `BuscarVersaoAnterior`), `Controllers/PerfilTagController.cs` (2 ações), `Services/SimulacaoPerfilStore.cs` (só comentário) e `IAApi.Tests/PerfilTagVersaoTests.cs` (auxiliares `private` → `internal`, para reaproveitar).
+- **Testes [teste]:** `PerfilTagRestauracaoTests`, **23 de 23** (com os casos de `[Theory]`). Offline: SQLite em memória, histórico falso do D2a.
+  - Cobrem: `GET` sem perfil (`404`), com perfil (todas as colunas, carimbo do banco, sem versão → nula, nada muda), com versões (resumo da última, campos exatos); voltar deixa `PerfisIa` igual à versão em todas as colunas (carimbo) com o mesmo `Id`, e a linha em uso vira versão `restauracao` com os metadados certos; **voltar duas vezes volta ao estado de antes do primeiro voltar**; `200` com as chaves do `GET` e igual ao `GET` seguinte; `409`, `404` (sem perfil, sem versão) e `400` (carimbo nulo, vazio, espaços, corpo ausente) sem mudar nada; escolha pela maior `Id` da mesma tag e cliente, com `PerfilIaId` diferente e `DataVersao` mais antiga; voltar no meio de uma simulação → gravação `409`; voltar espera o lock; sem a T37: `GET` e voltar lançam com o log da T37 e nada muda, `GET` sem perfil dá `404` sem log; `PredictionContextLoader` lê o perfil restaurado; rotas (reflexão + `TemplateMatcher`): cada caminho cai numa única ação, inclusive `GET api/tags/{clienteId}/{tagName}` (`TagConfigController.Buscar`) e `GET api/tags/perfis`.
+  - Mutações (revertidas): ordenar por `DataVersao` → 3 falhas; não guardar a linha em uso → 4 falhas.
+  - **Suíte completa: 1412/1412** (1389 + 23). `IAAPI_ATUALIZAR_GOLDEN` vazia.
+  - **`Compare-Replay.ps1`: 0 diferenças em 12 execuções** (`dados/rc2_rodadas/20261117_161918`).
+  - **Não testado:** as rotas no pipeline real do ASP.NET (o teste lê os atributos; a API não foi subida); a serialização em camelCase do host (os testes usam o serializador padrão); concorrência real; o banco real (D3c).
+  - A API não foi subida, o Bridge não foi chamado e nenhum `dotnet ef` rodou contra o `ia_config.db`.
+- **Contrato HTTP:** só acrescenta as duas rotas; as existentes não mudam (teste de rota).
+- **Impacto na detecção:** nenhum por si só; a `PredictionContextLoader` não foi tocada. O voltar muda a detecção da tag como qualquer gravação (o conteúdo restaurado em `PerfisIa`).
+- **⚠️ Até o D3c:** contra o `ia_config.db` sem a T37, o `GET` de uma tag com perfil e o voltar dão `500` (decisão acima). Não usar o voltar no banco real antes do D3c.
+- **Rollback:** reverter o commit. Não há migration nem dados novos.
 
 - **Fica para o produto:**
   - **P1** autenticação e política por cliente (P34 definitiva) e login no IAFront;

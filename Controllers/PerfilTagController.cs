@@ -289,6 +289,118 @@ public class PerfilTagController : ControllerBase
         return Ok(perfis);
     }
 
+    [HttpGet("perfis/{clienteId}/{tagName}")]
+    // Endpoint: GET /api/tags/perfis/{clienteId}/{tagName}
+    // BACKLOG 37, D3b: perfil completo de uma tag (todas as colunas de
+    // PerfisIa), o carimbo dele e o resumo da versão anterior (nulo se não
+    // houver). 404 sem perfil.
+    public IActionResult ObterPerfil(string clienteId, string tagName)
+    {
+        if (string.IsNullOrWhiteSpace(clienteId) ||
+            string.IsNullOrWhiteSpace(tagName))
+        {
+            return BadRequest(new
+            {
+                erro = "clienteId e tagName são obrigatórios."
+            });
+        }
+
+        var consulta =
+            _perfilTagService.ConsultarPerfil(
+                clienteId,
+                tagName);
+
+        if (consulta is null)
+        {
+            return NotFound(new
+            {
+                erro = "Perfil da tag não encontrado. Treine a tag primeiro.",
+                motivo = "sem_perfil_atual"
+            });
+        }
+
+        return Ok(new
+        {
+            clienteId = consulta.ClienteId,
+            tagName = consulta.TagName,
+            perfil = consulta.Perfil,
+            carimbo = consulta.Carimbo,
+            versaoAnterior = consulta.VersaoAnterior
+        });
+    }
+
+    [HttpPost("perfis/{clienteId}/{tagName}/restaurar-anterior")]
+    // Endpoint: POST /api/tags/perfis/{clienteId}/{tagName}/restaurar-anterior
+    // BACKLOG 37, D3b ("voltar ao anterior"): corpo { carimboAtual }.
+    // 200 com o mesmo formato do GET; 400 sem carimboAtual; 404 sem perfil
+    // ou sem versão anterior; 409 se o carimbo não bate.
+    public IActionResult RestaurarAnterior(
+        string clienteId,
+        string tagName,
+        [FromBody] RestaurarPerfilAnteriorRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(clienteId) ||
+            string.IsNullOrWhiteSpace(tagName))
+        {
+            return BadRequest(new
+            {
+                erro = "clienteId e tagName são obrigatórios."
+            });
+        }
+
+        if (string.IsNullOrWhiteSpace(request?.CarimboAtual))
+        {
+            return BadRequest(new
+            {
+                erro =
+                    "carimboAtual é obrigatório: envie o carimbo do perfil " +
+                    "que a tela mostrou (GET do perfil ou última gravação)."
+            });
+        }
+
+        var resultado =
+            _perfilTagService.RestaurarAnterior(
+                clienteId,
+                tagName,
+                request.CarimboAtual);
+
+        return resultado.Status switch
+        {
+            RestauracaoPerfilStatus.Restaurado =>
+                Ok(new
+                {
+                    mensagem = resultado.Mensagem,
+                    restaurado = true,
+                    clienteId = resultado.Consulta!.ClienteId,
+                    tagName = resultado.Consulta.TagName,
+                    perfil = resultado.Consulta.Perfil,
+                    carimbo = resultado.Consulta.Carimbo,
+                    versaoAnterior = resultado.Consulta.VersaoAnterior
+                }),
+
+            RestauracaoPerfilStatus.PerfilAtualMudou =>
+                Conflict(new
+                {
+                    erro = resultado.Mensagem,
+                    motivo = "perfil_atual_mudou"
+                }),
+
+            RestauracaoPerfilStatus.SemPerfilAtual =>
+                NotFound(new
+                {
+                    erro = resultado.Mensagem,
+                    motivo = "sem_perfil_atual"
+                }),
+
+            _ =>
+                NotFound(new
+                {
+                    erro = resultado.Mensagem,
+                    motivo = "sem_versao_anterior"
+                })
+        };
+    }
+
 
     [HttpPost("retreinar-perfil")]
     // Endpoint: POST /api/tags/retreinar-perfil

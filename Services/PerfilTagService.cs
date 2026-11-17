@@ -754,6 +754,312 @@ public class PerfilTagService
     }
 
     /// <summary>
+    /// BACKLOG 37, D3b (<c>PLANO_PRODUTO.md</c> §9.2): perfil atual da tag
+    /// (todas as colunas), o carimbo dele e o resumo da versão anterior.
+    /// Nulo quando a tag não tem perfil; nesse caso a tabela de versões nem
+    /// é lida. Só leitura: nada entra no contexto.
+    ///
+    /// Lê com o lock das gravações, para que perfil e versão anterior sejam
+    /// do mesmo momento. Sem a migration T37, falha com o log da T37.
+    /// </summary>
+    public PerfilTagConsulta? ConsultarPerfil(
+        string clienteId,
+        string tagName)
+    {
+        ValidarClienteETag(
+            clienteId,
+            tagName);
+
+        return _simulacoes.Sincronizar(
+            () =>
+            {
+                var perfil =
+                    _context.PerfisIa
+                        .AsNoTracking()
+                        .FirstOrDefault(
+                            item =>
+                                item.ClienteId ==
+                                clienteId &&
+                                item.TagName ==
+                                tagName);
+
+                if (perfil is null)
+                {
+                    return null;
+                }
+
+                var anterior =
+                    BuscarVersaoAnterior(
+                        clienteId,
+                        tagName,
+                        "A consulta");
+
+                return MontarConsulta(
+                    perfil,
+                    anterior);
+            });
+    }
+
+    /// <summary>
+    /// BACKLOG 37, D3b ("voltar ao anterior"; <c>PLANO_PRODUTO.md</c> §3.4):
+    /// copia a última versão guardada da tag para <c>PerfisIa</c> e guarda a
+    /// linha que estava em uso como nova versão (origem
+    /// <c>restauracao</c>), na mesma transação e com o mesmo lock das
+    /// gravações. Voltar de novo desfaz o voltar (alterna entre os dois
+    /// últimos estados; decisão 4 do D3).
+    ///
+    /// A versão anterior é a de maior <c>Id</c> da (cliente, tag), sem olhar
+    /// o <c>PerfilIaId</c> (decisão de 17/11): o <c>Id</c> cresce na ordem
+    /// de inserção, e o <c>PerfilIaId</c> pode mudar ou se repetir depois do
+    /// reset do <c>DevController</c>. O <c>Id</c> de <c>PerfisIa</c> não
+    /// muda; todas as outras colunas ficam iguais às da versão, inclusive
+    /// <c>DataTreinamento</c>.
+    ///
+    /// Recusas (nada é gravado): sem perfil atual, carimbo diferente do
+    /// perfil gravado, sem versão anterior. Sem a migration T37, falha com o
+    /// log da T37 e nada é alterado.
+    /// </summary>
+    public RestauracaoPerfilResultado RestaurarAnterior(
+        string clienteId,
+        string tagName,
+        string carimboAtual,
+        DateTime? agora = null)
+    {
+        ValidarClienteETag(
+            clienteId,
+            tagName);
+
+        if (string.IsNullOrWhiteSpace(
+                carimboAtual))
+        {
+            throw new ArgumentException(
+                "O carimboAtual é obrigatório.",
+                nameof(carimboAtual));
+        }
+
+        var agoraLocal =
+            NormalizarParaHorarioLocal(
+                agora ??
+                DateTime.Now);
+
+        return _simulacoes.Sincronizar(
+            () => RestaurarAnteriorSincronizado(
+                clienteId,
+                tagName,
+                carimboAtual,
+                agoraLocal));
+    }
+
+    private RestauracaoPerfilResultado RestaurarAnteriorSincronizado(
+        string clienteId,
+        string tagName,
+        string carimboAtual,
+        DateTime agoraLocal)
+    {
+        using var transacao =
+            _context.Database.BeginTransaction();
+
+        var perfil =
+            _context.PerfisIa
+                .FirstOrDefault(
+                    item =>
+                        item.ClienteId ==
+                        clienteId &&
+                        item.TagName ==
+                        tagName);
+
+        if (perfil is null)
+        {
+            return Recusa(
+                RestauracaoPerfilStatus.SemPerfilAtual,
+                "A tag não tem perfil gravado; não há o que voltar.");
+        }
+
+        if (!string.Equals(
+                CalcularCarimbo(perfil),
+                carimboAtual,
+                StringComparison.Ordinal))
+        {
+            return Recusa(
+                RestauracaoPerfilStatus.PerfilAtualMudou,
+                "O perfil atual da tag mudou desde a última leitura. " +
+                "Atualize a tela antes de voltar.");
+        }
+
+        var anterior =
+            BuscarVersaoAnterior(
+                clienteId,
+                tagName,
+                "O voltar ao anterior");
+
+        if (anterior is null)
+        {
+            return Recusa(
+                RestauracaoPerfilStatus.SemVersaoAnterior,
+                "A tag não tem versão anterior guardada.");
+        }
+
+        // Copia a linha em uso ANTES de alterá-la: voltar de novo a traz
+        // de volta.
+        GuardarVersao(
+            perfil,
+            OrigemVersaoPerfil.Restauracao,
+            periodoInicio: null,
+            periodoFim: null,
+            simulacaoId: null,
+            dataVersao: agoraLocal);
+
+        // Todas as colunas mapeadas vêm da versão, menos o Id (a chave não
+        // muda). O ParaPerfil é coberto pelo teste de ida e volta da cópia.
+        var conteudo =
+            anterior.ParaPerfil();
+
+        conteudo.Id =
+            perfil.Id;
+
+        _context.Entry(perfil).CurrentValues.SetValues(
+            conteudo);
+
+        SalvarComVersao(
+            transacao,
+            clienteId,
+            tagName);
+
+        Console.WriteLine(
+            $"Perfil {clienteId}/{tagName} voltou à versão {anterior.Id} " +
+            $"(treino de {anterior.DataTreinamento:yyyy-MM-dd HH:mm}).");
+
+        // A versão recém-guardada (a linha que estava em uso) é a nova
+        // "anterior": voltar de novo desfaz este voltar.
+        var novaAnterior =
+            BuscarVersaoAnterior(
+                clienteId,
+                tagName,
+                "O voltar ao anterior");
+
+        return new RestauracaoPerfilResultado
+        {
+            Status =
+                RestauracaoPerfilStatus.Restaurado,
+
+            Mensagem =
+                "Perfil voltou à versão anterior.",
+
+            Consulta =
+                MontarConsulta(
+                    perfil,
+                    novaAnterior)
+        };
+
+        static RestauracaoPerfilResultado Recusa(
+            RestauracaoPerfilStatus status,
+            string mensagem) =>
+            new()
+            {
+                Status =
+                    status,
+
+                Mensagem =
+                    mensagem
+            };
+    }
+
+    /// <summary>
+    /// D3b: última versão guardada da (cliente, tag), pela ordem de
+    /// inserção. Sem a tabela (T37 não aplicada), registra o erro da T37 e
+    /// lança <see cref="InvalidOperationException"/> (500).
+    /// </summary>
+    private TagPerfilVersaoIa? BuscarVersaoAnterior(
+        string clienteId,
+        string tagName,
+        string operacao)
+    {
+        try
+        {
+            return _context.PerfisVersoesIa
+                .AsNoTracking()
+                .Where(
+                    versao =>
+                        versao.ClienteId ==
+                        clienteId &&
+                        versao.TagName ==
+                        tagName)
+                .OrderByDescending(
+                    versao => versao.Id)
+                .FirstOrDefault();
+        }
+        catch (Exception ex) when (TabelaDeVersoesAusente(ex))
+        {
+            var mensagem =
+                $"A migration {MigrationVersoes} não foi aplicada neste banco: " +
+                $"a tabela PerfisVersoesIa não existe. {operacao} do perfil " +
+                $"{clienteId}/{tagName} falhou e nada foi alterado. " +
+                "Aplique a migration (BACKLOG 37, D3c).";
+
+            _logger.LogError(
+                ex,
+                "A migration {Migration} não foi aplicada neste banco: a " +
+                "tabela PerfisVersoesIa não existe. {Operacao} do perfil " +
+                "{ClienteId}/{TagName} falhou e nada foi alterado. " +
+                "Aplique a migration (BACKLOG 37, D3c).",
+                MigrationVersoes,
+                operacao,
+                clienteId,
+                tagName);
+
+            throw new InvalidOperationException(
+                mensagem,
+                ex);
+        }
+    }
+
+    private static PerfilTagConsulta MontarConsulta(
+        TagPerfilIa perfil,
+        TagPerfilVersaoIa? anterior) =>
+        new()
+        {
+            ClienteId =
+                perfil.ClienteId,
+
+            TagName =
+                perfil.TagName,
+
+            Perfil =
+                perfil,
+
+            Carimbo =
+                CalcularCarimbo(
+                    perfil),
+
+            VersaoAnterior =
+                anterior is null
+                    ? null
+                    : VersaoPerfilResumo.De(
+                        anterior)
+        };
+
+    private static void ValidarClienteETag(
+        string clienteId,
+        string tagName)
+    {
+        if (string.IsNullOrWhiteSpace(
+                clienteId))
+        {
+            throw new ArgumentException(
+                "O clienteId é obrigatório.",
+                nameof(clienteId));
+        }
+
+        if (string.IsNullOrWhiteSpace(
+                tagName))
+        {
+            throw new ArgumentException(
+                "O nome da tag é obrigatório.",
+                nameof(tagName));
+        }
+    }
+
+    /// <summary>
     /// D3a: põe no contexto a cópia completa de <paramref name="perfilAtual"/>
     /// como nova versão. Chamar antes de alterar o perfil e dentro da
     /// transação da gravação.

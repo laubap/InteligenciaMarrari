@@ -518,6 +518,8 @@ Itens 1 a 6 decididos em 17/11 (ver §8).
 | `POST /api/tags/perfis/{clienteId}/{tagName}/restaurar-anterior` | `{ carimboAtual }` | "Voltar ao anterior": copia a versão anterior para `PerfisIa` e guarda a que estava em uso como nova versão (origem `restauracao`). `409` se o carimbo não bate; `404` sem versão anterior |
 | *(produto, P2)* `GET /api/tags/perfis/{clienteId}/{tagName}/versoes` | — | Histórico de treinos. Nome reservado; fora da demo |
 
+- **[17/11, D3b]** Detalhes decididos pela responsável: `GET` → `{ clienteId, tagName, perfil, carimbo, versaoAnterior }`, com `versaoAnterior` = resumo (metadados da versão, `DataTreinamento`, `TotalRegistrosUsados` e os 4 campos da detecção) ou nulo, e `404 sem_perfil_atual`; voltar `200` no mesmo formato, mais `mensagem` e `restaurado`; `400` sem `carimboAtual`; `409 perfil_atual_mudou`; `404 sem_perfil_atual` / `sem_versao_anterior`; "versão anterior" = maior `Id` da (cliente, tag); sem a T37, `500` com o log da T37. Rotas conferidas por teste: não colidem (BACKLOG 37, "D3b").
+
 - **Carimbo:** hash das colunas do `PerfisIa` da tag, guardado com a simulação e devolvido no `GET`. Serve para os `409` sem acrescentar coluna ao `PerfisIa`, que a predição lê (lição do P43). [a conferir na implementação]
 - **Rotas:** `api/tags/perfis/{c}/{t}` tem um segmento a mais que `api/tags/{clienteId}/{tagName}` (`TagConfigController`) e não deve colidir. Um teste de rota confirma. [a conferir na implementação]
 - `retreinar-perfil` não ganha os campos novos (§5).
