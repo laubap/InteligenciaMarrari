@@ -579,6 +579,8 @@ Itens 1 a 6 decididos em 17/11 (ver §8).
 | `MudancaMediaDesvios` | 2 | aviso | \|Δmédia\| > 2 desvios do perfil atual |
 | `RazaoDesvioMinima` / `RazaoDesvioMaxima` | 0,5 / 2 | aviso | razão desvio novo ÷ atual fora de [0,5; 2] |
 
+- **[17/11, D2b-2]** Implementado. Detalhes decididos pela responsável: com bloqueio, o `400` traz só os bloqueios; buraco, cobertura e valor congelado medidos sobre a série por minuto (zeros sobre os pontos recebidos); mudança grande com desvio atual zero avisa se algo mudou; `avisos` e `informacoes` como `{ codigo, mensagem, valor, limite }`. Códigos: `periodo_curto`, `buraco`, `maioria_zeros`, `valor_congelado`, `pontos_removidos`, `anomalias_no_periodo`, `mudanca_grande`; informações `tag_com_estados` e `regime_ativo`. `LimitesPorCliente` vale para os 13 campos acima (BACKLOG 37, "D2b-2").
+
 ### 9.3 Atenção para o ensaio da RC-12 (inferência; não muda a decisão 13)
 
 - **[código]** Com o regime combinado ligado, o provider faz **3 consultas de histórico por tag de bomba**, síncronas e em sequência (`OperationalRegimeBaselineProvider.cs:335-341` e `:389-409`). Nas 6 tags de bomba do PK2, são **+18 requisições por ciclo**.

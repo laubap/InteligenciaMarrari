@@ -102,6 +102,8 @@ Ordem: primeiro medição e diagnóstico, depois correções. **Nenhuma tarefa e
 
 > **Atualização 2026-11-17 (tarefa 37, D2b dividido; D2b-1 feito, aprovado pela responsável):** o D2b foi dividido em **D2b-1** (escrita) e **D2b-2** (avisos, série, limites por cliente), na ordem **D2b-1 → D3 → D2b-2**. Os avisos "pontos usados abaixo dos recebidos" e "muitos outliers" viram **um só**, com o limite `OutliersMaximoPercentual = 10` que já existe. **Regra: `gravar: true` não é usado contra o banco real antes do D3 aplicado.** D2b-1: `simulacaoId` (15 min), gravação do candidato guardado, `409` (id vencido, desconhecido ou usado; perfil mudado) e Bridge sem pontos como `400` com detalhe. **[teste]** 37 testes novos; suíte **1360/1360**. A API não foi subida e o Bridge não foi chamado. **Escopo do D3 ampliado:** toda gravação de perfil (simulada, treino sem período e `retreinar-perfil`) guarda a versão anterior e passa pelo mesmo lock, o que fecha o risco residual do D2b-1. Detalhe na tarefa 37, "D2b", "D2b-1" e "D3".
 
+> **Atualização 2026-11-17 (tarefa 37, D2b-2 feito; sem commit, aguardando aprovação):** a simulação do treino por período passa a devolver `avisos` e `informacoes` do `PLANO_PRODUTO.md` §3.2 (com o aviso único `pontos_removidos`) e a `serie` por minuto, e os limites valem por cliente (`TreinoPerfil:LimitesPorCliente`, campo a campo, inclusive os bloqueios do D2a). Quatro detalhes fora dos documentos foram decididos pela responsável antes de implementar. **[teste]** 47 testes novos; suíte **1459/1459**; `Compare-Replay.ps1` com **0 diferenças em 12 execuções**. Conferência com o `dados/cp300_09a13nov.csv` no período validado: números iguais aos do script de calibração e avisos iguais aos esperados no §3.2. Não muda a detecção. A API não foi subida, o Bridge não foi chamado e nenhum `dotnet ef` rodou. Detalhe na tarefa 37, "D2b-2".
+
 **O que mudou nesta sessão**
 - A antiga tarefa 1 (recuperar a tabela de cenários) foi **concluída**: `CENARIOS_CP300.md`. O que falta virou a nova tarefa 1 (exportar o histórico).
 - O inventário do banco (antiga 5) **subiu para 2**: é a forma mais barata de confirmar três achados (rótulo como `TagRegime`, `TipoRepresentacao` e perfil colapsado em zero).
@@ -1917,7 +1919,7 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
 - **Rollback:** reverter o script e o README. **Risco:** baixo. **Esforço:** P.
 - **Relação:** P27 (passo a, "com data e hora"); tarefa 17 (`Console.WriteLine` continua sem horário); tarefa 6 (tabela por ciclo).
 
-### 37. (Produto, demo) Configuração pela interface: tags monitoradas, janela de treino por tag e associações entre tags — ⏳ **ABERTA (registrada em 2026-11-17; decisões de desenho tomadas em 17/11; [17/11] D2a feito; [17/11] D2b-1 feito; [17/11] D3a feito (commit `a8b1a3f`); [17/11] D3b feito, sem commit, aguardando aprovação; os demais passos sem aprovação)**
+### 37. (Produto, demo) Configuração pela interface: tags monitoradas, janela de treino por tag e associações entre tags — ⏳ **ABERTA (registrada em 2026-11-17; decisões de desenho tomadas em 17/11; [17/11] D2a feito; [17/11] D2b-1 feito; [17/11] D3a feito (commit `a8b1a3f`); [17/11] D3b feito (commit `d240b6d`); [17/11] D2b-2 feito, sem commit, aguardando aprovação; os demais passos sem aprovação)**
 - **Documento:** `Docs/PLANO_PRODUTO.md`, com o levantamento completo, o nível de evidência de cada item, o desenho e as decisões.
 - **Decisões da responsável (17/11; `PLANO_PRODUTO.md` §8):**
   1. Configuração no IAFront; o LiveMonitor continua só de leitura.
@@ -2176,7 +2178,7 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
 - **⚠️ Até o D3c:** com este código e sem a T37 no `ia_config.db`, `treinar-perfil` sem período, `retreinar-perfil` e a gravação simulada de uma tag **que já tem perfil** dão `500` sem gravar (decisão 3). A predição não é afetada.
 - **Rollback:** reverter o commit. Não há dados (a migration só é aplicada no D3c).
 
-#### D3b — `GET` do perfil e `restaurar-anterior` (✅ feito em 2026-11-17; sem commit, aguardando aprovação)
+#### D3b — `GET` do perfil e `restaurar-anterior` (✅ feito em 2026-11-17; commit `d240b6d`)
 - **Detalhes decididos pela responsável antes de implementar (17/11)** (não estavam no plano):
   1. resumo da `versaoAnterior`: metadados da versão (`Id`, `Origem`, `DataVersao`, `PeriodoInicio`, `PeriodoFim`, `SimulacaoId`), `DataTreinamento`, `TotalRegistrosUsados` e os 4 campos da detecção (`Media`, `DesvioPadrao`, `VariacaoMinimaRelevante`, `ConfiancaDeadband`);
   2. resposta `200` do voltar no **mesmo formato do `GET`**, mais `mensagem` e `restaurado: true`;
@@ -2198,6 +2200,36 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
 - **Impacto na detecção:** nenhum por si só; a `PredictionContextLoader` não foi tocada. O voltar muda a detecção da tag como qualquer gravação (o conteúdo restaurado em `PerfisIa`).
 - **⚠️ Até o D3c:** contra o `ia_config.db` sem a T37, o `GET` de uma tag com perfil e o voltar dão `500` (decisão acima). Não usar o voltar no banco real antes do D3c.
 - **Rollback:** reverter o commit. Não há migration nem dados novos.
+
+#### D2b-2 — avisos, informações, série por minuto e limites por cliente (✅ feito em 2026-11-17; sem commit, aguardando aprovação)
+- **Detalhes decididos pela responsável antes de implementar (17/11)** (não estavam no plano):
+  1. **com bloqueio, o `400` traz só os bloqueios**: sem série, avisos ou informações;
+  2. **buraco, cobertura e valor congelado são medidos sobre a série por minuto** (minuto de relógio, último valor). Cobertura = minutos com leitura ÷ minutos do período; buraco = minutos seguidos sem leitura, contando as pontas como o script; congelado = minutos seguidos com o mesmo valor não nulo. Com 1 ponto por minuto, dá o número do script, e não depende da taxa do Bridge. **Os zeros continuam sobre os pontos recebidos**, antes do IQR (cuidado do D2b);
+  3. **mudança grande com desvio atual zero:** avisa se a média ou o desvio mudaram (limite matemático da regra), com `valor` e `limite` nulos. Sem perfil atual, não há aviso;
+  4. **formato:** `avisos` e `informacoes` como listas de `{ codigo, mensagem, valor, limite }`; `bloqueios` continua `List<string>` (contrato do D2a).
+- **O que faz [código]:**
+  - avisos, na ordem do §3.2: `periodo_curto`, `buraco` (maior buraco **ou** cobertura, um aviso só; `valor`/`limite` da condição que disparou, com prioridade do buraco), `maioria_zeros`, `valor_congelado`, `pontos_removidos` (`(recebidos − usados)/recebidos ≥ OutliersMaximoPercentual`, com a mensagem decidida em 17/11), `anomalias_no_periodo` e `mudanca_grande`;
+  - informações: `tag_com_estados` (zeros de `ZerosInformativoPercentual` até `ZerosMaximoPercentual`, inclusive) e `regime_ativo` (a mesma linha de `TagsRegimesOperacionaisIa` que o provider lê, com `Ativo = true`);
+  - anomalias: linhas de `AnomaliasDetectadas` da cliente e tag com `EhAnomalia = true` e `DataDeteccao` em `[inicio, fim)`; a mensagem diz quantas têm `Status = Descartada` (decisão 3 do D2b). Leitura `AsNoTracking`;
+  - `serie`: 1 ponto por minuto de relógio (início do minuto, horário local, sem fuso), último valor do minuto, sobre os pontos recebidos no recorte `[inicio, fim)`, antes da limpeza;
+  - limites: `TreinoPerfilLimites` ganhou os 11 campos do §9.2, com os padrões aprovados. `TreinoPerfil:LimitesPorCliente:{clienteId}` (`TreinoPerfilLimitesCliente`, campos anuláveis) sobrescreve campo a campo os de `TreinoPerfil:Limites` (`TreinoPerfilOptions.LimitesDoCliente`). A chave do cliente é comparada sem diferenciar maiúsculas/minúsculas e sem os espaços das pontas, no padrão da RC-7. A validade da simulação continua global. `appsettings.json` sem mudança;
+  - mensagens com vírgula decimal, sem depender da cultura do PC; nada de infinito ou NaN no JSON.
+- **O que não muda:** o candidato, o carimbo, o `simulacaoId`, a gravação simulada, o treino sem período e o `retreinar-perfil`. A `PredictionContextLoader` não foi tocada. Só o `PerfilTagService` depende de `TreinoPerfilOptions` (o teste do D2a continua passando).
+- **Arquivos:**
+  - novos: `Services/AvisosTreinoPerfil.cs` (cálculo puro, sem banco) e `IAApi.Tests/PerfilTagAvisosTests.cs`;
+  - alterados: `Configuration/TreinoPerfil/TreinoPerfilOptions.cs`, `DTOs/SimulacaoPerfilResultado.cs` (`Avisos`, `Informacoes`, `Serie`, `AvisoTreinoPerfil`, `PontoSeriePerfil`), `Services/PerfilTagService.cs` (limites por cliente e `PreencherAvisos`) e `IAApi.Tests/PerfilTagSimulacaoPorPeriodoTests.cs` (dublês: `AdicionarLeituras` e opções completas no `Ambiente`).
+  - **Por que uma classe nova:** não há cálculo parecido fora da detecção; o `FrozenSensorEvidenceCalculator` tem outra regra e é da detecção. A série por minuto repete o `PrepararSeriePorMinuto` do multivariado, como previsto no D2b. **Plano de remoção:** o mesmo do D2b (unificar quando o multivariado for mexido por outro motivo).
+- **Testes [teste]:** `PerfilTagAvisosTests`, **47 de 47** (com os casos de `[Theory]`). Offline: SQLite em memória e o histórico falso do D2a.
+  - Cobrem: série (último valor do minuto, ordem, empate, não finitos, `Kind`); buraco no meio (14 não avisa, 15 avisa), nas pontas e cobertura de 90 % com buraco de 1 min; mais de 1 ponto por minuto (cobertura não passa de 100 %); período fora do minuto exato; congelado (14/15 min, zero constante não avisa, buraco interrompe o trecho); zeros 9,9/10/50/50,1 %; pontos removidos 9,93/10 % com a mensagem exata e sem código separado de outliers; período curto 1439/1440 min; anomalias com descartadas; mudança grande nas 6 fronteiras, sem perfil e com desvio zero; regime; ordem dos 7 avisos; pelo serviço: série de 1440 minutos sem avisos numa série limpa, bloqueio sem série nem avisos, contagem de anomalias (`[inicio, fim)`, `EhAnomalia`, outra tag e outro cliente), regime ativo e inativo, mudança contra o perfil do banco, gravar continua igual ao simulado; controller `200` com `avisos`, `informacoes` e `serie` em camelCase; limites por cliente (cada um dos 13 campos sobrescreve só ele, por reflexão; chave sem caixa nem espaços; lidos da configuração; bloqueios e avisos por cliente).
+  - Mutações (revertidas): `>=` → `>` no buraco → 1 falha; `>=` → `>` nos pontos removidos → 1 falha; congelado sem exigir valor não nulo → 1 falha.
+  - **Suíte completa: 1459/1459** (1412 + 47). `IAAPI_ATUALIZAR_GOLDEN` vazia; desde o `d240b6d`, em `IAApi.Tests/` só mudaram os dublês do D2a, além do arquivo novo.
+  - **`Compare-Replay.ps1`: 0 diferenças em 12 execuções** (`dados/rc2_rodadas/20261117_164528`).
+  - **Conferência com dados observados [teste, temporário]:** um teste temporário (apagado depois) rodou a simulação do serviço com um histórico falso servindo o `dados/cp300_09a13nov.csv` no período validado `[12/11 15:00, 13/11 15:00)`. Pontos (1.437), maior buraco (1), maior congelado não nulo, % removido, média e desvio iguais aos do script de calibração nas 12 tags (TAG22–TAG33). Avisos iguais aos esperados no §3.2: `pontos_removidos` só na TAG24 (21,0 %), `tag_com_estados` em TAG26/27/28/31/32 (20,0/22,8/19,6/30,9/26,3 %), nenhum bloqueio. A "mudança grande" não foi conferida aqui, porque depende do perfil do banco (fica para a 27.5).
+  - **Não testado:** o registro real em `AddIAApiApplicationServices` (só o bind da seção); a serialização do host real (o teste usa `JsonSerializerDefaults.Web`); o Bridge real e o banco do ambiente (27.5).
+  - A API não foi subida, o Bridge não foi chamado e nenhum `dotnet ef` rodou contra o `ia_config.db`.
+- **Contrato HTTP:** só acrescenta `avisos`, `informacoes` e `serie` à resposta da simulação com período. Sem período e na gravação, nada muda.
+- **Impacto na detecção:** nenhum. Os avisos só leem o banco e não entram no candidato nem no carimbo.
+- **Rollback:** reverter o commit. Não há migration nem dados.
 
 - **Fica para o produto:**
   - **P1** autenticação e política por cliente (P34 definitiva) e login no IAFront;

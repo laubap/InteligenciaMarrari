@@ -578,7 +578,10 @@ public sealed class PerfilTagSimulacaoPorPeriodoTests
         public static async Task<Ambiente> CriarAsync(
             TreinoPerfilLimites? limites = null,
             SimulacaoPerfilStore? simulacoes = null,
-            int? simulacaoValidadeMinutos = null)
+            int? simulacaoValidadeMinutos = null,
+            // D2b-2: opções completas (por exemplo, LimitesPorCliente).
+            // Quando informadas, valem no lugar das duas acima.
+            TreinoPerfilOptions? opcoesCompletas = null)
         {
             var conexao = new SqliteConnection("Data Source=:memory:");
             await conexao.OpenAsync();
@@ -595,7 +598,11 @@ public sealed class PerfilTagSimulacaoPorPeriodoTests
 
             IOptions<TreinoPerfilOptions>? opcoes = null;
 
-            if (limites is not null ||
+            if (opcoesCompletas is not null)
+            {
+                opcoes = Options.Create(opcoesCompletas);
+            }
+            else if (limites is not null ||
                 simulacaoValidadeMinutos.HasValue)
             {
                 var valores = new TreinoPerfilOptions();
@@ -664,6 +671,11 @@ public sealed class PerfilTagSimulacaoPorPeriodoTests
                 indice++;
             }
         }
+
+        // D2b-2: leituras quaisquer (zeros, buracos, trechos constantes).
+        public void AdicionarLeituras(
+            IEnumerable<LeituraBruta> leituras) =>
+            _leituras.AddRange(leituras);
 
         public List<LeituraBruta> BuscarHistorico(
             string clienteId,

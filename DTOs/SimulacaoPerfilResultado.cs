@@ -33,6 +33,19 @@ public sealed class SimulacaoPerfilResultado
 
     public List<string> Bloqueios { get; set; } = [];
 
+    // D2b-2 (PLANO_PRODUTO §3.2): avisos sobre o período. Não impedem gravar
+    // e não mudam a decisão de anomalia; a tela mostra e pede confirmação.
+    // Vazios quando há bloqueio (decisão de 17/11: o 400 traz só bloqueios).
+    public List<AvisoTreinoPerfil> Avisos { get; set; } = [];
+
+    // D2b-2: só texto para a tela (tag com estados; regime ativo).
+    public List<AvisoTreinoPerfil> Informacoes { get; set; } = [];
+
+    // D2b-2: série do período para o gráfico, 1 ponto por minuto de relógio
+    // (último valor do minuto), sobre os pontos recebidos, antes da limpeza.
+    // Vazia quando há bloqueio.
+    public List<PontoSeriePerfil> Serie { get; set; } = [];
+
     // D2b-1: texto original do Bridge quando a busca falhou (por exemplo,
     // nenhum ponto no período). Vem junto do bloqueio; nulo nos outros casos.
     public string? DetalheBridge { get; set; }
@@ -47,4 +60,27 @@ public sealed class SimulacaoPerfilResultado
     // D2b-1: carimbo do perfil atual em que a prévia se baseou. Se o perfil
     // mudar antes da gravação, gravar responde 409.
     public string? CarimboPerfilAtual { get; set; }
+}
+
+// D2b-2: um aviso ou informação da simulação. Codigo é estável (a tela
+// pode usá-lo); Mensagem é o texto para o usuário. Valor e Limite são os
+// números da condição que disparou (nulos quando não se aplicam).
+public sealed class AvisoTreinoPerfil
+{
+    public string Codigo { get; set; } = "";
+
+    public string Mensagem { get; set; } = "";
+
+    public double? Valor { get; set; }
+
+    public double? Limite { get; set; }
+}
+
+// D2b-2: ponto da série por minuto. DataHora = início do minuto, horário
+// local do PC (sem fuso), como o resto da simulação.
+public sealed class PontoSeriePerfil
+{
+    public DateTime DataHora { get; set; }
+
+    public double Valor { get; set; }
 }

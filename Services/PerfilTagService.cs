@@ -23,7 +23,7 @@ public class PerfilTagService
     private readonly IHistoricoService _historicoService;
     private readonly AppDbContext _context;
     private readonly TagProfileStatisticsCalculator _statisticsCalculator;
-    private readonly TreinoPerfilLimites _limites;
+    private readonly TreinoPerfilOptions _opcoes;
     private readonly TimeSpan _validadeSimulacao;
     private readonly SimulacaoPerfilStore _simulacoes;
     private readonly ILogger<PerfilTagService> _logger;
@@ -55,9 +55,11 @@ public class PerfilTagService
         _context =
             context;
 
-        _limites =
-            treinoPerfilOptions?.Value.Limites ??
-            new TreinoPerfilLimites();
+        // D2b-2: os limites são resolvidos por cliente a cada simulação
+        // (TreinoPerfil:LimitesPorCliente sobre TreinoPerfil:Limites).
+        _opcoes =
+            treinoPerfilOptions?.Value ??
+            new TreinoPerfilOptions();
 
         _validadeSimulacao =
             TimeSpan.FromMinutes(
@@ -321,6 +323,12 @@ public class PerfilTagService
     /// Bloqueios (devolvidos em <c>Bloqueios</c>, sem exceção): período
     /// invertido, fim no futuro, duração acima do máximo (antes de qualquer
     /// busca) e pontos abaixo do mínimo ou insuficientes após a limpeza.
+    ///
+    /// D2b-2: limites do cliente (<c>TreinoPerfil:LimitesPorCliente</c>
+    /// campo a campo sobre <c>TreinoPerfil:Limites</c>), e, sem bloqueio,
+    /// avisos, informações e série por minuto (§3.2; ver
+    /// <see cref="AvisosTreinoPerfil"/>). Com bloqueio, só os bloqueios.
+    /// Os avisos só leem o banco (anomalias e regime da tag).
     /// </summary>
     public SimulacaoPerfilResultado SimularPerfilPorPeriodo(
         string clienteId,
@@ -357,6 +365,10 @@ public class PerfilTagService
             NormalizarParaHorarioLocal(
                 agora ??
                 DateTime.Now);
+
+        var limites =
+            _opcoes.LimitesDoCliente(
+                clienteId);
 
         var resultado =
             new SimulacaoPerfilResultado
@@ -395,11 +407,11 @@ public class PerfilTagService
 
         if (fim - inicio >
             TimeSpan.FromDays(
-                _limites.DuracaoMaximaDias))
+                limites.DuracaoMaximaDias))
         {
             resultado.Bloqueios.Add(
                 $"O período não pode passar de " +
-                $"{_limites.DuracaoMaximaDias} dias.");
+                $"{limites.DuracaoMaximaDias} dias.");
 
             return resultado;
         }
@@ -442,11 +454,11 @@ public class PerfilTagService
             historico.Count;
 
         if (historico.Count <
-            _limites.PontosMinimos)
+            limites.PontosMinimos)
         {
             resultado.Bloqueios.Add(
                 $"O período tem {historico.Count} pontos; " +
-                $"o mínimo é {_limites.PontosMinimos}.");
+                $"o mínimo é {limites.PontosMinimos}.");
 
             return resultado;
         }
@@ -503,6 +515,14 @@ public class PerfilTagService
                         perfil.TagName ==
                         tagName);
 
+        // D2b-2: série, avisos e informações. Só leitura; nada disto entra
+        // no candidato, no carimbo nem na decisão de anomalia.
+        PreencherAvisos(
+            resultado,
+            historico,
+            candidato,
+            limites);
+
         // D2b-1: guarda as estatísticas (não o objeto devolvido, que quem
         // chama pode alterar) e o carimbo do perfil atual que a prévia viu.
         resultado.CarimboPerfilAtual =
@@ -527,6 +547,94 @@ public class PerfilTagService
             guardada.ValidaAte;
 
         return resultado;
+    }
+
+    /// <summary>
+    /// D2b-2: preenche série, avisos e informações de uma simulação sem
+    /// bloqueio. Anomalias: todas as linhas de <c>AnomaliasDetectadas</c> da
+    /// tag com <c>EhAnomalia = true</c> e <c>DataDeteccao</c> em
+    /// <c>[inicio, fim)</c>; a mensagem diz quantas foram descartadas no
+    /// feedback (decisão de 17/11). Regime: a mesma linha que o
+    /// <c>OperationalRegimeBaselineProvider</c> lê (a primeira da cliente e
+    /// tag), com <c>Ativo = true</c>.
+    /// </summary>
+    private void PreencherAvisos(
+        SimulacaoPerfilResultado resultado,
+        IReadOnlyList<LeituraBruta> recebidos,
+        TagPerfilIa candidato,
+        TreinoPerfilLimites limites)
+    {
+        var clienteId =
+            resultado.ClienteId;
+
+        var tagName =
+            resultado.TagName;
+
+        var inicio =
+            resultado.Inicio;
+
+        var fim =
+            resultado.Fim;
+
+        resultado.Serie =
+            AvisosTreinoPerfil.MontarSeriePorMinuto(
+                recebidos);
+
+        var anomaliasDaTag =
+            _context.AnomaliasDetectadas
+                .AsNoTracking()
+                .Where(
+                    anomalia =>
+                        anomalia.ClienteId ==
+                        clienteId &&
+                        anomalia.TagName ==
+                        tagName &&
+                        anomalia.EhAnomalia &&
+                        anomalia.DataDeteccao >=
+                        inicio &&
+                        anomalia.DataDeteccao <
+                        fim);
+
+        var anomaliasNoPeriodo =
+            anomaliasDaTag.Count();
+
+        var anomaliasDescartadas =
+            anomaliasNoPeriodo == 0
+                ? 0
+                : anomaliasDaTag.Count(
+                    anomalia =>
+                        anomalia.Status ==
+                        StatusAnomalia.Descartada);
+
+        var regime =
+            _context.TagsRegimesOperacionaisIa
+                .AsNoTracking()
+                .FirstOrDefault(
+                    item =>
+                        item.ClienteId ==
+                        clienteId &&
+                        item.TagName ==
+                        tagName);
+
+        var (avisos, informacoes) =
+            AvisosTreinoPerfil.Calcular(
+                inicio,
+                fim,
+                recebidos,
+                resultado.Serie,
+                candidato.TotalRegistrosUsados,
+                candidato,
+                resultado.PerfilAtual,
+                anomaliasNoPeriodo,
+                anomaliasDescartadas,
+                regime?.Ativo == true,
+                limites);
+
+        resultado.Avisos =
+            avisos;
+
+        resultado.Informacoes =
+            informacoes;
     }
 
     /// <summary>
