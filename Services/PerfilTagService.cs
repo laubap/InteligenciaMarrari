@@ -3,7 +3,11 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using IAApi.Configuration.TreinoPerfil;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 // Serviço responsável por treinar ou atualizar o perfil estatístico de uma tag.
@@ -22,6 +26,10 @@ public class PerfilTagService
     private readonly TreinoPerfilLimites _limites;
     private readonly TimeSpan _validadeSimulacao;
     private readonly SimulacaoPerfilStore _simulacoes;
+    private readonly ILogger<PerfilTagService> _logger;
+
+    /// <summary>Nome da migration que cria <c>PerfisVersoesIa</c> (D3a).</summary>
+    public const string MigrationVersoes = "T37_AddTagPerfilVersao";
 
     public PerfilTagService(
         IHistoricoService historicoService,
@@ -32,8 +40,15 @@ public class PerfilTagService
         IOptions<TreinoPerfilOptions>? treinoPerfilOptions = null,
         // D2b-1: opcional pelo mesmo motivo. Na IAApi vem o Singleton do
         // DI; sem ele (replay, testes), um store só desta instância.
-        SimulacaoPerfilStore? simulacoes = null)
+        SimulacaoPerfilStore? simulacoes = null,
+        // D3a: opcional pelo mesmo motivo. Usado só para o erro claro de
+        // migration T37 não aplicada.
+        ILogger<PerfilTagService>? logger = null)
     {
+        _logger =
+            logger ??
+            NullLogger<PerfilTagService>.Instance;
+
         _historicoService =
             historicoService;
 
@@ -64,9 +79,21 @@ public class PerfilTagService
                 limpezaService);
     }
 
+    /// <summary>
+    /// Treino de sempre (últimas 24 h; grava na hora). BACKLOG 37, D3a:
+    /// se a tag já tem perfil, a linha atual é copiada para
+    /// <c>PerfisVersoesIa</c> antes de ser sobrescrita, na mesma transação e
+    /// com o mesmo lock da gravação simulada. A busca ao Bridge e o cálculo
+    /// ficam fora do lock. Se a versão não puder ser gravada, nada é gravado.
+    /// </summary>
+    /// <param name="origemVersao">
+    /// <see cref="OrigemVersaoPerfil.Treino24h"/> (padrão) ou
+    /// <see cref="OrigemVersaoPerfil.Retreino24h"/>.
+    /// </param>
     public TagPerfilIa TreinarPerfil(
         string clienteId,
-        string tagName)
+        string tagName,
+        string origemVersao = OrigemVersaoPerfil.Treino24h)
     {
         if (string.IsNullOrWhiteSpace(
                 clienteId))
@@ -82,6 +109,14 @@ public class PerfilTagService
             throw new ArgumentException(
                 "O nome da tag é obrigatório.",
                 nameof(tagName));
+        }
+
+        if (origemVersao is not (OrigemVersaoPerfil.Treino24h or
+                                 OrigemVersaoPerfil.Retreino24h))
+        {
+            throw new ArgumentException(
+                $"Origem de versão inválida para o treino de 24 h: '{origemVersao}'.",
+                nameof(origemVersao));
         }
 
         var historico =
@@ -132,6 +167,36 @@ public class PerfilTagService
             $"Outliers removidos: " +
             $"{statistics.TotalOutliersRemovidos:N0}");
 
+        // D3a: só a parte do banco passa pelo lock único do store, o mesmo
+        // da gravação simulada. Assim, conferir o carimbo e gravar ficam sem
+        // outra gravação no meio (fecha o risco residual do D2b-1).
+        var perfilGravado =
+            _simulacoes.Sincronizar(
+                () => GravarTreinoSincronizado(
+                    clienteId,
+                    tagName,
+                    statistics,
+                    origemVersao));
+
+        ExibirSugestaoDeadband(
+            tagName,
+            statistics.DeadbandConservador,
+            statistics.DeadbandRecomendado,
+            statistics.DeadbandAgressivo,
+            statistics.ConfiancaDeadband);
+
+        return perfilGravado;
+    }
+
+    private TagPerfilIa GravarTreinoSincronizado(
+        string clienteId,
+        string tagName,
+        TagProfileStatisticsResult statistics,
+        string origemVersao)
+    {
+        using var transacao =
+            _context.Database.BeginTransaction();
+
         var perfilExistente =
             _context.PerfisIa
                 .FirstOrDefault(
@@ -143,22 +208,29 @@ public class PerfilTagService
 
         if (perfilExistente != null)
         {
+            // D3a: copia a linha atual ANTES de alterá-la.
+            GuardarVersao(
+                perfilExistente,
+                origemVersao,
+                periodoInicio: null,
+                periodoFim: null,
+                simulacaoId: null,
+                dataVersao: NormalizarParaHorarioLocal(
+                    DateTime.Now));
+
             AtualizarPerfil(
                 perfilExistente,
                 statistics);
 
-            _context.SaveChanges();
-
-            ExibirSugestaoDeadband(
-                tagName,
-                statistics.DeadbandConservador,
-                statistics.DeadbandRecomendado,
-                statistics.DeadbandAgressivo,
-                statistics.ConfiancaDeadband);
+            SalvarComVersao(
+                transacao,
+                clienteId,
+                tagName);
 
             return perfilExistente;
         }
 
+        // Primeiro treino da tag: não há versão anterior a guardar.
         var perfil =
             new TagPerfilIa
             {
@@ -224,14 +296,10 @@ public class PerfilTagService
         _context.PerfisIa.Add(
             perfil);
 
-        _context.SaveChanges();
-
-        ExibirSugestaoDeadband(
-            tagName,
-            statistics.DeadbandConservador,
-            statistics.DeadbandRecomendado,
-            statistics.DeadbandAgressivo,
-            statistics.ConfiancaDeadband);
+        SalvarComVersao(
+            transacao,
+            clienteId,
+            tagName);
 
         return perfil;
     }
@@ -481,8 +549,11 @@ public class PerfilTagService
     /// <c>DataTreinamento</c>, que recebe a hora da gravação (decisão de
     /// 17/11). A detecção não lê <c>PerfisIa.DataTreinamento</c>.
     ///
-    /// Ainda não cria versão: isso é o D3. Até o D3 estar aplicado, este
-    /// caminho não é usado contra o banco real (regra registrada no BACKLOG).
+    /// D3a: se a tag já tem perfil, a linha atual é copiada para
+    /// <c>PerfisVersoesIa</c> (origem <c>gravacao</c>, com o período e o id
+    /// da simulação) antes de ser sobrescrita, na mesma transação. Até a
+    /// migration T37 estar aplicada (D3c), este caminho não é usado contra o
+    /// banco real (regra registrada no BACKLOG).
     /// </summary>
     public GravacaoPerfilSimuladoResultado GravarPerfilSimulado(
         string clienteId,
@@ -595,6 +666,19 @@ public class PerfilTagService
             _context.PerfisIa.Add(
                 perfil);
         }
+        else
+        {
+            // D3a: copia a linha atual para PerfisVersoesIa ANTES de
+            // alterá-la, nesta mesma transação. Sem perfil atual, não há o
+            // que guardar.
+            GuardarVersao(
+                perfil,
+                OrigemVersaoPerfil.Gravacao,
+                guardada.Inicio,
+                guardada.Fim,
+                simulacaoId.ToString(),
+                agoraLocal);
+        }
 
         // O mesmo método que preencheu o candidato na simulação, com as
         // mesmas estatísticas: as colunas saem iguais por construção.
@@ -605,12 +689,10 @@ public class PerfilTagService
         perfil.DataTreinamento =
             agoraLocal;
 
-        // D3: a cópia da linha anterior para PerfisVersoesIa entra aqui,
-        // nesta mesma transação.
-
-        _context.SaveChanges();
-
-        transacao.Commit();
+        SalvarComVersao(
+            transacao,
+            clienteId,
+            tagName);
 
         Console.WriteLine(
             $"Perfil gravado a partir da simulação {simulacaoId}: " +
@@ -669,6 +751,133 @@ public class PerfilTagService
                 TagName =
                     tagName
             };
+    }
+
+    /// <summary>
+    /// D3a: põe no contexto a cópia completa de <paramref name="perfilAtual"/>
+    /// como nova versão. Chamar antes de alterar o perfil e dentro da
+    /// transação da gravação.
+    /// </summary>
+    private void GuardarVersao(
+        TagPerfilIa perfilAtual,
+        string origem,
+        DateTime? periodoInicio,
+        DateTime? periodoFim,
+        string? simulacaoId,
+        DateTime dataVersao)
+    {
+        _context.PerfisVersoesIa.Add(
+            TagPerfilVersaoIa.CopiarDe(
+                perfilAtual,
+                origem,
+                periodoInicio,
+                periodoFim,
+                simulacaoId,
+                dataVersao));
+    }
+
+    /// <summary>
+    /// D3a: salva o perfil e a versão e confirma a transação. Se falhar,
+    /// nada é gravado (a transação é desfeita ao sair do <c>using</c> de
+    /// quem chama), as alterações de perfil e versão saem do contexto e a
+    /// exceção sobe (500). Quando a causa é a tabela de versões inexistente,
+    /// o log diz que a migration T37 não foi aplicada (decisão de 17/11).
+    /// </summary>
+    private void SalvarComVersao(
+        IDbContextTransaction transacao,
+        string clienteId,
+        string tagName)
+    {
+        try
+        {
+            _context.SaveChanges();
+
+            transacao.Commit();
+        }
+        catch (Exception ex)
+        {
+            DescartarAlteracoesDePerfil();
+
+            if (!TabelaDeVersoesAusente(
+                    ex))
+            {
+                throw;
+            }
+
+            var mensagem =
+                $"A migration {MigrationVersoes} não foi aplicada neste banco: " +
+                "a tabela PerfisVersoesIa não existe. A gravação do perfil " +
+                $"{clienteId}/{tagName} foi cancelada e nada foi alterado. " +
+                "Aplique a migration (BACKLOG 37, D3c) antes de gravar perfis.";
+
+            _logger.LogError(
+                ex,
+                "A migration {Migration} não foi aplicada neste banco: a " +
+                "tabela PerfisVersoesIa não existe. A gravação do perfil " +
+                "{ClienteId}/{TagName} foi cancelada e nada foi alterado. " +
+                "Aplique a migration (BACKLOG 37, D3c) antes de gravar perfis.",
+                MigrationVersoes,
+                clienteId,
+                tagName);
+
+            throw new InvalidOperationException(
+                mensagem,
+                ex);
+        }
+    }
+
+    /// <summary>
+    /// Depois de uma falha ao salvar, devolve o perfil alterado aos valores
+    /// lidos do banco e tira do contexto o que foi acrescentado, para que um
+    /// <c>SaveChanges</c> posterior no mesmo contexto não grave o perfil sem
+    /// a versão.
+    /// </summary>
+    private void DescartarAlteracoesDePerfil()
+    {
+        foreach (var entrada in _context.ChangeTracker
+                     .Entries()
+                     .Where(item =>
+                         item.Entity is TagPerfilIa or TagPerfilVersaoIa)
+                     .ToList())
+        {
+            switch (entrada.State)
+            {
+                case EntityState.Added:
+                    entrada.State =
+                        EntityState.Detached;
+                    break;
+
+                case EntityState.Modified:
+                    entrada.CurrentValues.SetValues(
+                        entrada.OriginalValues);
+
+                    entrada.State =
+                        EntityState.Unchanged;
+                    break;
+            }
+        }
+    }
+
+    private static bool TabelaDeVersoesAusente(
+        Exception ex)
+    {
+        for (var atual = ex;
+             atual is not null;
+             atual = atual.InnerException)
+        {
+            if (atual is SqliteException sqlite &&
+                sqlite.Message.Contains(
+                    "no such table",
+                    StringComparison.OrdinalIgnoreCase) &&
+                sqlite.Message.Contains(
+                    "PerfisVersoesIa",
+                    StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

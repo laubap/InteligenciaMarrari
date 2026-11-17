@@ -53,7 +53,8 @@ public class PerfilTagController : ControllerBase
 
         var perfil = _perfilTagService.TreinarPerfil(
             request.ClienteId,
-            request.TagName
+            request.TagName,
+            OrigemVersaoPerfil.Treino24h
         );
 
         return Ok(new
@@ -294,9 +295,12 @@ public class PerfilTagController : ControllerBase
     // Reexecuta o treinamento do perfil para a tag informada.
     public IActionResult RetreinarPerfil([FromBody] TreinarPerfilRequest request)
 {
+    // BACKLOG 37, D3a: mesmo treino; só a origem da versão guardada muda
+    // (retreino_24h), para saber se este endpoint ainda é usado.
     var perfil = _perfilTagService.TreinarPerfil(
         request.ClienteId,
-        request.TagName
+        request.TagName,
+        OrigemVersaoPerfil.Retreino24h
     );
 
     return Ok(new

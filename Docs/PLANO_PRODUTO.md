@@ -526,6 +526,7 @@ Itens 1 a 6 decididos em 17/11 (ver §8).
 
 - **Tabela `PerfisVersoesIa`**, entidade `TagPerfilVersaoIa`, `DbSet<TagPerfilVersaoIa> PerfisVersoesIa`.
 - **Colunas:** `Id`; cópia de **todas** as colunas de `PerfisIa` (inclusive `ClienteId`, `TagName` e `DataTreinamento`); `PeriodoInicio` e `PeriodoFim` (nulos no treino de 24 h); `Origem` (`gravacao` ou `restauracao`); `SimulacaoId` (nulo quando não houver); `DataVersao`.
+  - **[17/11, D3a]** O `Id` de `PerfisIa` vai para `PerfilIaId` (sem FK). `Origem` tem quatro valores: `gravacao`, `treino_24h`, `retreino_24h`, `restauracao`. Os metadados descrevem a operação que substituiu o conteúdo guardado. Migration gerada: `20261117185507_T37_AddTagPerfilVersao` (BACKLOG 37, "D3a").
 - **Índice** `(ClienteId, TagName, DataVersao)`.
 - **Migration** `<timestamp>_T37_AddTagPerfilVersao`, só aditiva.
 

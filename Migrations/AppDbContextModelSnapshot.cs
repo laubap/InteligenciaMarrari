@@ -1225,6 +1225,97 @@ namespace IAApi.Migrations
                     b.ToTable("PerfisIa");
                 });
 
+            modelBuilder.Entity("TagPerfilVersaoIa", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("Amplitude")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("ClienteId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("ConfiancaDeadband")
+                        .HasColumnType("REAL");
+
+                    b.Property<DateTime>("DataTreinamento")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("DataVersao")
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("DeadbandSugerido")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("DesvioPadrao")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("JustificativaDeadbandSugerido")
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("Maximo")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("Media")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("Minimo")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("Origem")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("PercentualZeros")
+                        .HasColumnType("REAL");
+
+                    b.Property<int>("PerfilIaId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("PeriodoFim")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("PeriodoInicio")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("QuantidadePicos")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SimulacaoId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TagName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("TotalOutliersRemovidos")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("TotalRegistrosHistorico")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("TotalRegistrosUsados")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("VariacaoMedia")
+                        .HasColumnType("REAL");
+
+                    b.Property<bool>("VariacaoMinimaCalculadaAutomaticamente")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("VariacaoMinimaRelevante")
+                        .HasColumnType("REAL");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClienteId", "TagName", "DataVersao");
+
+                    b.ToTable("PerfisVersoesIa", (string)null);
+                });
+
             modelBuilder.Entity("TagRegimeComponenteIa", b =>
                 {
                     b.Property<int>("Id")

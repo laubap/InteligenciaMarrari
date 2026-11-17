@@ -100,9 +100,11 @@ public sealed class SimulacaoPerfilStore
             out _);
 
     /// <summary>
-    /// Serializa as gravações desta instância: conferir o carimbo e gravar
-    /// acontecem sem outra gravação simulada no meio. Gravar é raro (uma
-    /// tag por vez, pela tela), então um lock único basta.
+    /// Serializa as gravações de perfil desta instância: conferir o carimbo
+    /// e gravar acontecem sem outra gravação no meio. Desde o D3a, todos os
+    /// caminhos de gravação passam por aqui (gravação simulada, treino sem
+    /// período e <c>retreinar-perfil</c>; no D3b, o voltar). Gravar é raro
+    /// (uma tag por vez, pela tela), então um lock único basta.
     /// </summary>
     public T Sincronizar<T>(
         Func<T> acao)
@@ -134,7 +136,7 @@ public sealed class SimulacaoPerfilStore
 /// <summary>
 /// Uma simulação guardada. As estatísticas são imutáveis (propriedades
 /// <c>init</c>); a gravação passa por elas o mesmo <c>AtualizarPerfil</c>
-/// que produziu o candidato. Início e fim ficam para a versão do D3.
+/// que produziu o candidato. Início e fim vão para a versão guardada (D3a).
 /// </summary>
 public sealed record SimulacaoPerfilGuardada(
     Guid Id,

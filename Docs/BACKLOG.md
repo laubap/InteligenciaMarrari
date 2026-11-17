@@ -1917,7 +1917,7 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
 - **Rollback:** reverter o script e o README. **Risco:** baixo. **Esforço:** P.
 - **Relação:** P27 (passo a, "com data e hora"); tarefa 17 (`Console.WriteLine` continua sem horário); tarefa 6 (tabela por ciclo).
 
-### 37. (Produto, demo) Configuração pela interface: tags monitoradas, janela de treino por tag e associações entre tags — ⏳ **ABERTA (registrada em 2026-11-17; decisões de desenho tomadas em 17/11; [17/11] D2a feito; [17/11] D2b-1 feito; os demais passos sem aprovação)**
+### 37. (Produto, demo) Configuração pela interface: tags monitoradas, janela de treino por tag e associações entre tags — ⏳ **ABERTA (registrada em 2026-11-17; decisões de desenho tomadas em 17/11; [17/11] D2a feito; [17/11] D2b-1 feito; [17/11] D3a feito, sem commit, aguardando aprovação; os demais passos sem aprovação)**
 - **Documento:** `Docs/PLANO_PRODUTO.md`, com o levantamento completo, o nível de evidência de cada item, o desenho e as decisões.
 - **Decisões da responsável (17/11; `PLANO_PRODUTO.md` §8):**
   1. Configuração no IAFront; o LiveMonitor continua só de leitura.
@@ -2134,6 +2134,47 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
   - uma gravação pelo caminho de sempre entre a simulação e a gravação simulada continua dando `409`, agora sem janela;
   - as respostas do treino sem período e do `retreinar-perfil` têm as mesmas chaves de antes;
   - a `PredictionContextLoader` continua intocada.
+
+#### D3 — plano e decisões (aprovados pela responsável em 17/11)
+- **Divisão:** D3a (tabela, migration e versão nos 3 caminhos de gravação), D3b (`GET` do perfil e `restaurar-anterior`), D3c (backup e aplicação no `ia_config.db`, sem código). Ordem D3a → D3b → D3c; o JSON Q3 do `PerfisIa` é feito na mesma parada do D3c.
+- **Decisões:**
+  1. os metadados da versão (`Origem`, período, `SimulacaoId`, `DataVersao`) descrevem **a operação que substituiu** o conteúdo guardado (opção (a); cabe no §3.4);
+  2. quatro origens: `gravacao`, `treino_24h`, `retreino_24h`, `restauracao`;
+  3. se a versão não puder ser gravada, a gravação do perfil falha (`500`) e nada é gravado. Com a tabela inexistente, o log diz que a migration T37 não foi aplicada;
+  4. "voltar ao anterior" alterna entre os dois últimos estados (voltar mais de um passo fica para o P2);
+  5. sem perfil atual, o voltar dá `404 sem_perfil_atual`; o `DevController` não muda (não cria nem apaga versões);
+  6. padrões: o `GET` traz o resumo da `versaoAnterior` e dá `404` sem perfil; `carimboAtual` obrigatório no voltar; coluna `PerfilIaId` sem FK; sem opção para desligar as versões no replay.
+- **Conferido antes do D3a [código]:** nenhum caminho automático (monitor, ciclo de predição, startup, hosted service) chama o `TreinarPerfil` ou grava em `PerfisIa`. Só o `PerfilTagController` (HTTP), o `DevController` (HTTP, `RemoveRange`) e os dois replays offline. O `PredictionContextLoader` lê com rastreamento, mas nenhum código atribui campos de `TagPerfilIa` fora do `PerfilTagService`.
+
+#### D3a — versões do perfil nos 3 caminhos de gravação (✅ feito em 2026-11-17; sem commit, aguardando aprovação)
+- **O que faz [código]:**
+  - tabela `PerfisVersoesIa` (entidade `TagPerfilVersaoIa`): cópia de todas as colunas de `PerfisIa` (o `Id` vira `PerfilIaId`, sem FK), mais `Origem`, `PeriodoInicio`, `PeriodoFim`, `SimulacaoId` e `DataVersao`; índice `(ClienteId, TagName, DataVersao)`; sem CHECK em `Origem` (validada no código, `OrigemVersaoPerfil`);
+  - migration `20261117185507_T37_AddTagPerfilVersao`, só aditiva (`CreateTable` + `CreateIndex`; `Down` = `DropTable`). Gerada com `dotnet ef migrations add` numa **cópia do repositório no scratchpad, sem nenhum `.db`**; só os 3 arquivos gerados vieram para o repositório;
+  - com perfil existente, a linha atual é copiada **antes** de ser alterada, na mesma transação, nos 3 caminhos: gravação do simulado (`gravacao`, com período e id), `treinar-perfil` sem período (`treino_24h`) e `retreinar-perfil` (`retreino_24h`, por um parâmetro opcional do `TreinarPerfil`). Sem perfil, nenhuma versão;
+  - a cópia da gravação simulada ficou **antes** do `AtualizarPerfil`. O comentário deixado pelo D2b-1 estava depois dele e teria copiado os valores novos;
+  - os 3 caminhos passam pelo lock único do `SimulacaoPerfilStore`. No `TreinarPerfil`, a busca ao Bridge e o cálculo ficam **fora** do lock. **Fecha o risco residual do D2b-1** nesta instância;
+  - falha ao salvar: transação desfeita, alterações de perfil e versão retiradas do contexto, exceção sobe (`500`). Com `no such table: PerfisVersoesIa`, `LogError` "A migration T37_AddTagPerfilVersao não foi aplicada neste banco … nada foi alterado" e `InvalidOperationException` com o mesmo texto;
+  - o **primeiro** treino de uma tag (sem perfil anterior) não insere versão e por isso grava mesmo sem a T37.
+- **Contrato HTTP:** não muda (mesmo corpo e mesmas chaves de resposta no treino sem período, no `retreinar-perfil` e na gravação simulada).
+- **Arquivos:**
+  - novos: `Models/TagPerfilVersaoIa.cs`, `Migrations/20261117185507_T37_AddTagPerfilVersao.cs` e `.Designer.cs`, `IAApi.Tests/PerfilTagVersaoTests.cs`, `IAApi.Tests/PerfilVersaoMigrationTests.cs`;
+  - alterados: `Data/AppDbContext.cs`, `Migrations/AppDbContextModelSnapshot.cs` (gerado), `Services/PerfilTagService.cs` (parâmetro **opcional** `ILogger` no construtor; os `new PerfilTagService(...)` do replay não mudaram), `Services/SimulacaoPerfilStore.cs` (só comentários), `Controllers/PerfilTagController.cs` (passa a origem), `IAApi.Tests/Services/AnomalyDetection/RegimeCombinadoMigrationTests.cs` (a RC-5 deixou de ser a última; auxiliares `private` → `internal` para reaproveitar).
+- **Testes [teste]:** `PerfilTagVersaoTests` e `PerfilVersaoMigrationTests`, **29 de 29** (com os casos de `[Theory]`). Offline: SQLite em memória, histórico falso do D2a.
+  - Cobrem:
+    - migration: T37 é a última e vem logo depois da RC-5; `Up` cria as colunas exatas, o índice e nenhuma FK; colunas = as de `PerfisIa` + metadados; `Up` não muda o schema nem as linhas de `PerfisIa`; `Down` volta à RC-5 preservando `PerfisIa`; `Up` de novo; `EnsureCreated` (replay) cria a tabela vazia;
+    - cópia: toda coluna de `TagPerfilIa` existe na versão com o mesmo tipo; ida e volta igual em todas as colunas e no carimbo; origem desconhecida lança;
+    - treino sem período e `retreinar`: versão com a linha **anterior** (carimbo), origem e metadados; sem perfil, nenhuma versão; dois treinos, duas versões em ordem; origem que não é de 24 h lança sem buscar; histórico insuficiente sem versão; controller com as mesmas chaves de antes;
+    - gravação simulada: versão com a linha anterior, período, id e `DataVersao`; sem perfil, nenhuma versão; recusas (`400`, `409`) sem versão e sem mudar o perfil; treino de sempre entre simular e gravar → `409`, só o treino criou versão;
+    - lock: a busca acontece fora do lock e a gravação espera o lock;
+    - banco só até a RC-5: treino e gravação simulada lançam, `PerfisIa` intacto, log com a T37, contexto sem alterações pendentes; primeiro treino grava;
+    - `PredictionContextLoader` lê o mesmo perfil com e sem versões.
+  - **Suíte completa: 1389/1389** (1360 + 29). `IAAPI_ATUALIZAR_GOLDEN` vazia; nenhum teste mudou desde o `3a0a6b6` além destes.
+  - **`Compare-Replay.ps1`: 0 diferenças em 12 execuções** (`dados/rc2_rodadas/20261117_160054`). O replay nunca tem perfil antes do treino, então não cria versão.
+  - **Não testado:** o registro real em `AddIAApiApplicationServices` (logger vindo do host); concorrência real entre requisições (o teste do lock é determinístico, não de carga); o banco real (D3c).
+  - A API não foi subida, o Bridge não foi chamado e nenhum `dotnet ef` rodou contra o `ia_config.db`.
+- **Impacto na detecção:** nenhum por si só. A `PredictionContextLoader` não foi tocada; a predição não lê `PerfisVersoesIa`.
+- **⚠️ Até o D3c:** com este código e sem a T37 no `ia_config.db`, `treinar-perfil` sem período, `retreinar-perfil` e a gravação simulada de uma tag **que já tem perfil** dão `500` sem gravar (decisão 3). A predição não é afetada.
+- **Rollback:** reverter o commit. Não há dados (a migration só é aplicada no D3c).
 
 - **Fica para o produto:**
   - **P1** autenticação e política por cliente (P34 definitiva) e login no IAFront;

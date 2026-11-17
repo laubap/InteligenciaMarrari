@@ -14,6 +14,8 @@ public class AppDbContext :
 
     public DbSet<TagIaConfig> TagsIaConfig { get; set; } = null!;
     public DbSet<TagPerfilIa> PerfisIa { get; set; } = null!;
+    // Versões do perfil (BACKLOG 37, D3a; a predição não lê esta tabela).
+    public DbSet<TagPerfilVersaoIa> PerfisVersoesIa { get; set; } = null!;
     public DbSet<TagContextoIa> TagsContextoIa { get; set; } = null!;
     public DbSet<TagDependenciaIa> TagDependenciasIa { get; set; } = null!;
     // Baseline condicionado por regime operacional.
@@ -89,6 +91,15 @@ modelBuilder.Entity<TagRegimeOperacionalIa>()
         modelBuilder.Entity<TagPerfilIa>()
             .HasIndex(x => new { x.ClienteId, x.TagName })
             .IsUnique();
+
+        // BACKLOG 37, D3a: sem FK para PerfisIa (o reset do DevController
+        // apaga os perfis) e sem CHECK em Origem (validada no código).
+        modelBuilder.Entity<TagPerfilVersaoIa>(entity =>
+        {
+            entity.ToTable("PerfisVersoesIa");
+
+            entity.HasIndex(x => new { x.ClienteId, x.TagName, x.DataVersao });
+        });
 
         modelBuilder.Entity<TagContextoIa>()
             .HasIndex(x => new { x.ClienteId, x.TagName })

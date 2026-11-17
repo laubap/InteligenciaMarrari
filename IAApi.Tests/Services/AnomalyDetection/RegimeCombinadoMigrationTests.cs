@@ -24,15 +24,17 @@ public class RegimeCombinadoMigrationTests
     }
 
     [Fact]
-    public void MigracaoRc5_EhAUltimaEVemDepoisDaAnterior()
+    public void MigracaoRc5_VemLogoDepoisDaAnterior()
     {
+        // Até o D3a (BACKLOG 37) a RC-5 era a última; a T37 veio depois.
         using var connection = AbrirConexao();
         using var context = CriarContexto(connection);
 
         var migracoes = context.Database.GetMigrations().ToList();
+        var indiceRc5 = migracoes.FindIndex(m => m.EndsWith("_" + MigracaoRc5, StringComparison.Ordinal));
 
-        Assert.EndsWith("_" + MigracaoRc5, migracoes[^1]);
-        Assert.Equal(MigracaoAnterior, migracoes[^2]);
+        Assert.True(indiceRc5 > 0);
+        Assert.Equal(MigracaoAnterior, migracoes[indiceRc5 - 1]);
     }
 
     [Fact]
@@ -197,14 +199,14 @@ public class RegimeCombinadoMigrationTests
         DataCriacao = new DateTime(2026, 11, 13, 12, 0, 0, DateTimeKind.Utc),
     };
 
-    private static SqliteConnection AbrirConexao()
+    internal static SqliteConnection AbrirConexao()
     {
         var connection = new SqliteConnection("DataSource=:memory:");
         connection.Open();
         return connection;
     }
 
-    private static AppDbContext CriarContexto(SqliteConnection connection) =>
+    internal static AppDbContext CriarContexto(SqliteConnection connection) =>
         new(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options);
 
     private static void AssertFalhaAoGravar(SqliteConnection connection, TagRegimeComponenteIa componente)
@@ -214,17 +216,17 @@ public class RegimeCombinadoMigrationTests
         Assert.Throws<DbUpdateException>(() => context.SaveChanges());
     }
 
-    private static bool TabelaExiste(SqliteConnection connection, string tabela) =>
+    internal static bool TabelaExiste(SqliteConnection connection, string tabela) =>
         Convert.ToInt64(EscalarBruto(
             connection,
             $"SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = '{tabela}'")) == 1;
 
-    private static bool IndiceExiste(SqliteConnection connection, string indice) =>
+    internal static bool IndiceExiste(SqliteConnection connection, string indice) =>
         Convert.ToInt64(EscalarBruto(
             connection,
             $"SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = '{indice}'")) == 1;
 
-    private static List<string> Colunas(SqliteConnection connection, string tabela)
+    internal static List<string> Colunas(SqliteConnection connection, string tabela)
     {
         using var command = connection.CreateCommand();
         command.CommandText = $"SELECT name FROM pragma_table_info('{tabela}')";
@@ -238,13 +240,13 @@ public class RegimeCombinadoMigrationTests
         return colunas;
     }
 
-    private static long Contar(SqliteConnection connection, string tabela) =>
+    internal static long Contar(SqliteConnection connection, string tabela) =>
         Convert.ToInt64(EscalarBruto(connection, $"SELECT COUNT(*) FROM \"{tabela}\""));
 
     private static string? Escalar(SqliteConnection connection, string sql) =>
         EscalarBruto(connection, sql)?.ToString();
 
-    private static object? EscalarBruto(SqliteConnection connection, string sql)
+    internal static object? EscalarBruto(SqliteConnection connection, string sql)
     {
         using var command = connection.CreateCommand();
         command.CommandText = sql;
