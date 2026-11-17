@@ -32,4 +32,19 @@ public sealed class SimulacaoPerfilResultado
     public TagPerfilIa? Candidato { get; set; }
 
     public List<string> Bloqueios { get; set; } = [];
+
+    // D2b-1: texto original do Bridge quando a busca falhou (por exemplo,
+    // nenhum ponto no período). Vem junto do bloqueio; nulo nos outros casos.
+    public string? DetalheBridge { get; set; }
+
+    // D2b-1: id para gravar exatamente este candidato
+    // ({ clienteId, tagName, simulacaoId, gravar: true }). Nulo com bloqueio.
+    public string? SimulacaoId { get; set; }
+
+    // D2b-1: até quando o id pode ser usado (horário local do PC).
+    public DateTime? ValidaAte { get; set; }
+
+    // D2b-1: carimbo do perfil atual em que a prévia se baseou. Se o perfil
+    // mudar antes da gravação, gravar responde 409.
+    public string? CarimboPerfilAtual { get; set; }
 }

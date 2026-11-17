@@ -100,6 +100,8 @@ Ordem: primeiro medição e diagnóstico, depois correções. **Nenhuma tarefa e
 
 > **Atualização 2026-11-17 (tarefa 37, passo D2a feito; aprovado pela responsável):** `POST /api/tags/treinar-perfil` com `inicio`/`fim` **só simula** (nunca grava), com recorte `[inicio, fim)` e bloqueios de 7 dias e 720 pontos (`TreinoPerfilOptions`). Sem período, o comportamento é o de sempre. **[teste]** 20 testes novos; suíte completa **1323/1323**, que passa a ser a **nova base**. Não muda a detecção. A API não foi subida e o Bridge não foi chamado. O escopo do **D2b** ganhou 2 itens. Detalhe na tarefa 37, "D2a".
 
+> **Atualização 2026-11-17 (tarefa 37, D2b dividido; D2b-1 feito, aprovado pela responsável):** o D2b foi dividido em **D2b-1** (escrita) e **D2b-2** (avisos, série, limites por cliente), na ordem **D2b-1 → D3 → D2b-2**. Os avisos "pontos usados abaixo dos recebidos" e "muitos outliers" viram **um só**, com o limite `OutliersMaximoPercentual = 10` que já existe. **Regra: `gravar: true` não é usado contra o banco real antes do D3 aplicado.** D2b-1: `simulacaoId` (15 min), gravação do candidato guardado, `409` (id vencido, desconhecido ou usado; perfil mudado) e Bridge sem pontos como `400` com detalhe. **[teste]** 37 testes novos; suíte **1360/1360**. A API não foi subida e o Bridge não foi chamado. **Escopo do D3 ampliado:** toda gravação de perfil (simulada, treino sem período e `retreinar-perfil`) guarda a versão anterior e passa pelo mesmo lock, o que fecha o risco residual do D2b-1. Detalhe na tarefa 37, "D2b", "D2b-1" e "D3".
+
 **O que mudou nesta sessão**
 - A antiga tarefa 1 (recuperar a tabela de cenários) foi **concluída**: `CENARIOS_CP300.md`. O que falta virou a nova tarefa 1 (exportar o histórico).
 - O inventário do banco (antiga 5) **subiu para 2**: é a forma mais barata de confirmar três achados (rótulo como `TagRegime`, `TipoRepresentacao` e perfil colapsado em zero).
@@ -1130,7 +1132,7 @@ Tudo nesta tabela foi **confirmado no código**. Os efeitos em teste real estão
 | 27.1 | Replay `--perfis <json>` (igual à tabela anterior) | Não | — | Igual à tabela anterior |
 | 27.2 | Medição offline banco × candidato. **Decide quais tags e qual período serão escolhidos ao vivo na demo** | Não | 27.1 | Igual à tabela anterior |
 | 27.3a | API: Q1 (período, `[inicio, fim)`, simulação por padrão, validações) + resposta com o perfil atual **e** o candidato completos, a série do período para o gráfico, **avisos sobre o período** (PLANO_PRODUTO §3.2; ~~limites propostos, a aprovar~~ **aprovados em 17/11**, seção `TreinoPerfil`) e `simulacaoId` (**validade de 15 min**; contrato no PLANO_PRODUTO §9.2). **Decidido em 17/11:** com período, gravar usa exatamente o perfil simulado, exige o id e não recalcula (§3.3) | Não: sem os campos novos, igual a hoje | — (**em paralelo com 27.1 e 27.2**) | O aceite anterior da 27.3 (sem o `Gravar = true` que recalculava), mais: avisos nos casos de teste; `409` com id vencido ou com o perfil atual mudado desde a simulação; o perfil gravado é igual, campo a campo, ao simulado |
-| 27.3b | API: versões do perfil (**`PerfisVersoesIa`**, entidade `TagPerfilVersaoIa`, tabela aditiva com migration `T37_AddTagPerfilVersao`; nomes decididos em 17/11), cópia da linha antes de gravar na mesma transação, "voltar ao anterior" reversível, `GET` do perfil completo de uma tag (com cliente): `GET /api/tags/perfis/{clienteId}/{tagName}` e `POST …/restaurar-anterior` | Não: a predição continua lendo só `PerfisIa` | 27.3a; migration aplicada com backup (padrão da 35.1) e conferida (padrão da 35.2) | Gravar cria a versão; voltar deixa `PerfisIa` igual à versão em todas as colunas; voltar duas vezes volta ao estado original; `PredictionContextLoader` intocada |
+| 27.3b | API: versões do perfil (**`PerfisVersoesIa`**, entidade `TagPerfilVersaoIa`, tabela aditiva com migration `T37_AddTagPerfilVersao`; nomes decididos em 17/11), cópia da linha antes de gravar na mesma transação (**[17/11] em toda gravação de perfil**: caminho simulado, treino sem período e `retreinar-perfil`, todos pelo mesmo lock; ver tarefa 37, "D3"), "voltar ao anterior" reversível, `GET` do perfil completo de uma tag (com cliente): `GET /api/tags/perfis/{clienteId}/{tagName}` e `POST …/restaurar-anterior` | Não: a predição continua lendo só `PerfisIa` | 27.3a; migration aplicada com backup (padrão da 35.1) e conferida (padrão da 35.2) | Gravar cria a versão; voltar deixa `PerfisIa` igual à versão em todas as colunas; voltar duas vezes volta ao estado original; `PredictionContextLoader` intocada |
 | 27.3c | IAFront: tela "Configuração → Treino do perfil" (escolher o período por tag, simular, prévia atual × novo, avisos, gravar, voltar) | Não: a tela só chama a API | 27.3a, 27.3b; 37-D1 | Fluxo completo contra a API com fakes (Bridge falso da tarefa 22) |
 | 27.4 | (Opcional, **depois da demo**) o replay usa o mesmo método | Não | 27.3a | Igual à tabela anterior |
 | 27.5 | **Ensaio autorizado** com o Bridge: backup Q3; simular pela tela o período escolhido; gravar e voltar numa tag de ensaio | Sim, por minutos, numa tag de ensaio, com volta no mesmo ensaio | 27.2, 27.3c, aprovação | 1.437 pontos por tag e estatísticas iguais às do `p3b_sem.stdout`; avisos iguais aos esperados (PLANO_PRODUTO §3.2: outliers na TAG24, mudança grande em TAG24/27/28/30/31/32, nenhum bloqueio); depois do "voltar", `PerfisIa` igual ao backup |
@@ -1138,6 +1140,7 @@ Tudo nesta tabela foi **confirmado no código**. Os efeitos em teste real estão
 | 27.7 | Observação; se preciso, **voltar pela tela** (o script Q3 fica de reserva) | — | 25 | Igual à tabela anterior |
 
 - **[2026-11-17] 27.3a dividida em D2a (✅ feito: período, simulação e bloqueios) e D2b (`simulacaoId`, gravação, avisos, série e limites por cliente).** Detalhe na tarefa 37, "D2a".
+- **[2026-11-17] D2b dividido em D2b-1 (`simulacaoId`, gravação, `409`, Bridge sem pontos) e D2b-2 (avisos, série, limites por cliente). Ordem: D2b-1 → 27.3b (D3) → D2b-2.** `gravar: true` não é usado contra o banco real antes da 27.3b aplicada. Detalhe na tarefa 37, "D2b".
 - **Q3 continua obrigatório:** o "voltar" pela tela **não substitui** o backup completo antes da demo.
 - **Risco de demo:** o Bridge precisa ainda devolver o histórico de 12–13/11. A 27.5 confirma; plano B na 27.2.
 
@@ -1914,7 +1917,7 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
 - **Rollback:** reverter o script e o README. **Risco:** baixo. **Esforço:** P.
 - **Relação:** P27 (passo a, "com data e hora"); tarefa 17 (`Console.WriteLine` continua sem horário); tarefa 6 (tabela por ciclo).
 
-### 37. (Produto, demo) Configuração pela interface: tags monitoradas, janela de treino por tag e associações entre tags — ⏳ **ABERTA (registrada em 2026-11-17; decisões de desenho tomadas em 17/11; [17/11] D2a feito; os demais passos sem aprovação)**
+### 37. (Produto, demo) Configuração pela interface: tags monitoradas, janela de treino por tag e associações entre tags — ⏳ **ABERTA (registrada em 2026-11-17; decisões de desenho tomadas em 17/11; [17/11] D2a feito; [17/11] D2b-1 feito; os demais passos sem aprovação)**
 - **Documento:** `Docs/PLANO_PRODUTO.md`, com o levantamento completo, o nível de evidência de cada item, o desenho e as decisões.
 - **Decisões da responsável (17/11; `PLANO_PRODUTO.md` §8):**
   1. Configuração no IAFront; o LiveMonitor continua só de leitura.
@@ -1963,7 +1966,8 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
 - **Passos da demo** (cada um com aprovação própria; a ordem é a de corte: se o prazo apertar, sai do fim):
   - **D0** decisões (`PLANO_PRODUTO.md` §6);
   - **D1** IAFront no ambiente da demo: cliente por variável, proxy do Vite para `/api` (a API não muda), menu "Configuração" e `ConfiguracoesIA` fora do roteiro;
-  - **D2** = 27.3a, dividido em **D2a (✅ feito em 17/11)** e **D2b**; **D3** = 27.3b; **D4** = 27.3c;
+  - **D2** = 27.3a, dividido em **D2a (✅ feito em 17/11)** e **D2b**, que se divide em **D2b-1** e **D2b-2**; **D3** = 27.3b; **D4** = 27.3c;
+  - **ordem decidida em 17/11: D2a → D2b-1 → D3 → D2b-2 → D4.** `gravar: true` não é usado contra o banco real antes do D3 aplicado;
   - **D5** API de regime, só cadastro: sempre salva inativo, recusa editar configuração ativa e valida reaproveitando a RC-4 e a RC-7;
   - **D6** prévia de cobertura do regime (só leitura; 4 consultas de 24 h por tag de bomba);
   - **D7** tela do regime;
@@ -1984,7 +1988,7 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
     - `perfilAtual` e `candidato` com **todas** as colunas de `PerfisIa`;
     - `bloqueios`.
   - **Sem `inicio`/`fim`:** o mesmo código e a mesma resposta de antes.
-  - `gravar` e `simulacaoId` no corpo são ignorados (D2b): **não há como gravar por este caminho**.
+  - `gravar` e `simulacaoId` no corpo são ignorados (D2b): **não há como gravar por este caminho**. **[17/11, D2b-1]** Deixou de valer: ver "D2b-1".
 - **Fuso (decisão da responsável):** `inicio`/`fim` em horário local do PC, como o Bridge e o `DateTime.Now`.
   - UTC (`Z`) e offset são convertidos para local; local e sem fuso ficam como estão; o valor sai sem `Kind`.
   - É a convenção que o `BuscarHistoricoPorPeriodo` já usa (`"O"` sem offset; comparação sem olhar o `Kind`), conferida no código antes de implementar.
@@ -2034,17 +2038,102 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
 - **Impacto na detecção:** nenhum. A `PredictionContextLoader` não foi tocada e nada é gravado.
 - **Rollback:** reverter o commit. Não há migration nem dados.
 
-#### D2b — escopo (a fazer; aprovação própria)
-- `simulacaoId` com validade de 15 min (`TreinoPerfil:SimulacaoValidadeMinutos`) e gravação **do candidato guardado**, sem nova busca.
-  - `409` com id vencido ou desconhecido, ou com o perfil atual mudado (carimbo; `PLANO_PRODUTO.md` §3.3 e §9.2).
-- Avisos e informações do §3.2, com os campos de `TreinoPerfil:Limites`, e `LimitesPorCliente` campo a campo.
-- Série do período (1 ponto por minuto) para o gráfico.
-- **[17/11, pedido da responsável] Aviso quando os pontos usados (depois da limpeza) ficarem bem abaixo dos recebidos.**
-  - Cuidado na calibração: pode coincidir com o aviso "muitos outliers" (IQR remove ≥ 10 %), que mede a mesma razão. Definir o limite e se os dois se fundem antes de implementar.
-- **[17/11, pedido da responsável] Erro do Bridge sem pontos no período vira mensagem clara**, não `500`.
-  - Hoje o `BuscarHistoricoPorPeriodo` lança `InvalidOperationException` quando não há pontos, e o controller não a captura.
-  - Tratar no caminho da simulação, sem mudar o método compartilhado (o provider de regime e o IF dependem dele).
-- **Aceite:** o do D2 no `PLANO_PRODUTO.md` §4.1, mais os dois itens acima. Suíte com a base de 1323 mais os novos.
+#### D2b — escopo, divisão e ordem (plano aprovado pela responsável em 17/11)
+- **Dividido em D2b-1 e D2b-2.** São dois temas que não dependem um do outro: a escrita (D2b-1) e os cálculos só de leitura (D2b-2).
+  - **D2b-1:** `simulacaoId` com validade de 15 min (`TreinoPerfil:SimulacaoValidadeMinutos`); gravação **do candidato guardado**, sem nova busca; `409` com id vencido, desconhecido ou já usado, ou com o perfil atual mudado (carimbo; `PLANO_PRODUTO.md` §3.3 e §9.2); erro do Bridge sem pontos vira mensagem clara na simulação. Ver "D2b-1" abaixo.
+  - **D2b-2:** avisos e informações do §3.2, com os campos de `TreinoPerfil:Limites`, e `LimitesPorCliente` campo a campo (os bloqueios do D2a também passam a valer por cliente); série do período (1 ponto por minuto, último valor do minuto) para o gráfico.
+- **Ordem decidida: D2b-1 → D3 → D2b-2.** Assim, a gravação fica sem versão pelo menor tempo possível. O D2b-2 não grava nada e pode vir depois.
+- **⚠️ Regra (decisão da responsável, 17/11): `gravar: true` não é usado contra o banco real antes do D3 aplicado** (migration `T37_AddTagPerfilVersao` aplicada com backup, nos padrões da 35.1 e da 35.2). Até lá, a gravação só roda nos testes offline. Na prática, a 27.5 já depende da 27.3b e da 27.3c.
+- **Aviso único de pontos removidos (decisão da responsável, 17/11):** o aviso "pontos usados bem abaixo dos recebidos" e o aviso "muitos outliers" viram **um aviso só** (código `pontos_removidos`, no D2b-2).
+  - **Por quê [código]:** os dois medem a mesma razão. O calculador faz `TotalOutliersRemovidos = recebidos − usados` (`TagProfileStatisticsCalculator.cs:67-73`), e o Bridge já filtra NaN e Infinity (`BridgeHistoricoService.cs:165-175`); o que é removido sai pelo IQR. O script de calibração calcula `outl = (n − usados)/n` (`tools/CalibracaoAvisosTreino/avisos_cp300.py:53-54`).
+  - **Limite:** o que já existe, **`OutliersMaximoPercentual = 10`** (`PLANO_PRODUTO.md` §9.2), aprovado a partir da saída do script. **Nenhum campo novo.** O script não tem um limite no código; ele só mede.
+  - Dispara com `(recebidos − usados)/recebidos ≥ 10 %`. A mensagem fala das duas coisas: "usou X de Y pontos (Z % removidos pela limpeza IQR); pode estar removendo um estado normal, por exemplo a noite".
+- **Cuidado para o D2b-2 [código]:** os zeros da calibração são contados sobre os **pontos recebidos**, antes do IQR (`avisos_cp300.py:38`). O `PercentualZeros` do perfil é contado depois da limpeza. Os avisos de zeros usam a definição do script, senão os limites de 10 % e 50 % deixam de valer.
+- **Decisões de 17/11 para o D2b:**
+  1. `DataTreinamento` na gravação = hora da gravação;
+  2. o erro do Bridge na simulação vira o mesmo `400`, com o texto do Bridge como detalhe (inclui status HTTP de erro e resposta vazia, que lançam a mesma exceção; timeout e falha de conexão continuam `500`);
+  3. o aviso de anomalias registradas (D2b-2) conta todas as linhas com `EhAnomalia = true` e diz na mensagem quantas foram descartadas;
+  4. ordem D2b-1 → D3 → D2b-2.
+- **Agrupamento por minuto (D2b-2):** o `PrepararSeriePorMinuto` do `MultivariateCorrelationDiagnosticService` é privado. Para não mexer no multivariado, a série terá ~10 linhas iguais. **Plano de remoção:** unificar num utilitário comum quando o multivariado for mexido por outro motivo.
+- **Aceite:** o do D2 no `PLANO_PRODUTO.md` §4.1, mais os dois pedidos de 17/11 (aviso único e mensagem clara do Bridge). Suíte com a base de 1323 mais os novos.
+
+#### D2b-1 — `simulacaoId`, gravação do simulado e Bridge sem pontos (✅ feito em 2026-11-17; aprovado pela responsável)
+- **O que faz [código]:**
+  - **Simulação sem bloqueio:** devolve também `simulacaoId`, `validaAte` (agora + `SimulacaoValidadeMinutos`, padrão **15**) e `carimboPerfilAtual`. Ela guarda no `SimulacaoPerfilStore` as estatísticas, o período e o carimbo. Com bloqueio, não gera id.
+  - **`{ clienteId, tagName, simulacaoId, gravar: true }`** grava o candidato guardado:
+    - sem nova busca ao Bridge;
+    - passa as mesmas estatísticas pelo mesmo `AtualizarPerfil`;
+    - `DataTreinamento` = hora da gravação;
+    - roda numa transação explícita (o D3 insere a versão nela) e com um lock único do store;
+    - o id é de uso único.
+  - **`409`** com `motivo`:
+    - `simulacao_desconhecida_ou_vencida`: id desconhecido, vencido, já usado ou perdido num reinício;
+    - `perfil_atual_mudou`: carimbo diferente. O id é consumido, porque a prévia ficou velha.
+  - **`400`:**
+    - id de outra tag ou cliente (o id **não** é consumido);
+    - `inicio`/`fim` junto com `simulacaoId`;
+    - `gravar: true` com período e sem id;
+    - `simulacaoId` sem `gravar: true`;
+    - id mal formado ou vazio;
+    - tag ou cliente vazios.
+  - **Carimbo:** SHA-256 de **todas** as propriedades de `TagPerfilIa`, por reflexão e em ordem de nome. Formato invariante; data pelos ticks. `"sem-perfil"` quando a tag não tem perfil. É `public static` (`PerfilTagService.CalcularCarimbo`) para o D3 reaproveitar.
+  - **Bridge sem pontos (só na simulação):** `InvalidOperationException` do `BuscarHistoricoPorPeriodo` vira o bloqueio `400` "O Bridge não devolveu leituras válidas da tag no período", com o texto do Bridge em `detalheBridge`. O método compartilhado e o treino de sempre não mudaram.
+- **Quem chama sem período e sem `simulacaoId`:** mesmo código e mesma resposta (`gravar` continua ignorado). Um corpo com `simulacaoId` (mesmo vazio) nunca cai no treino de sempre. `retreinar-perfil` não mudou.
+- **Arquivos:**
+  - `Controllers/PerfilTagController.cs` (`TreinarPerfilRequest` ganhou `SimulacaoId` e `Gravar`);
+  - `Services/PerfilTagService.cs` (parâmetro **opcional** `SimulacaoPerfilStore` no construtor; os `new PerfilTagService(...)` do replay não mudaram);
+  - `Configuration/TreinoPerfil/TreinoPerfilOptions.cs`;
+  - `DTOs/SimulacaoPerfilResultado.cs`;
+  - `Services/DependencyInjection/IAApiApplicationServiceCollectionExtensions.cs` (`AddSingleton<SimulacaoPerfilStore>`);
+  - novos: `Services/SimulacaoPerfilStore.cs`, `DTOs/GravacaoPerfilSimuladoResultado.cs`, `IAApi.Tests/PerfilTagGravacaoSimuladaTests.cs`.
+- **Por que coisas novas (regra do `CLAUDE.md`):**
+  - o store: o `PerfilTagService` é `Scoped`; o `IMemoryCache` não é usado na IAApi; e os stores com `ConcurrentDictionary` existentes guardam estado da detecção. **Plano de remoção:** sai se a simulação passar a ficar no banco;
+  - o DTO da gravação: o `SimulacaoPerfilResultado` tem `Gravado` sempre `false` de propósito.
+  - Nos testes, os dublês do D2a (`Ambiente`, `HistoricoFalso`, `PerfilExistente`) passaram de `private` a `internal` e ganharam parâmetros opcionais, em vez de serem copiados.
+- **Testes [teste]:** `PerfilTagGravacaoSimuladaTests`, **37 de 37** (com os casos de `[Theory]`), mais os 20 do D2a, que continuam passando.
+  - Offline: SQLite em memória, o histórico falso do D2a e relógio do teste.
+  - Cobrem:
+    - id, validade e carimbo na simulação; sem id com bloqueio; validade lida da configuração;
+    - gravado igual, campo a campo, ao candidato (menos `Id` e `DataTreinamento`), sem chamar o Bridge;
+    - criar a linha quando não havia perfil;
+    - 15 min exatos grava, 15 min e 1 s recusa;
+    - id desconhecido; id usado duas vezes; store novo (reinício); store compartilhado entre dois serviços;
+    - perfil mudado pelo treino de sempre (nada é sobrescrito); duas simulações da mesma tag (a segunda dá `409`); linha criada depois de uma prévia "sem perfil";
+    - id de outra tag ou de outro cliente (inclusive com outra caixa) sem consumir o id;
+    - toda coluna de `TagPerfilIa` muda o carimbo; o `Kind` da data não muda;
+    - controller: `200`, os dois `409`, oito casos de `400` sem buscar e sem gravar, sem período com `gravar: true` igual ao de sempre, Bridge sem pontos dá `400` com detalhe;
+    - DI com `Scoped` e `Singleton`: simular num escopo e gravar em outro;
+    - o treino de sempre sem pontos continua lançando.
+  - **Suíte completa: 1360/1360** (1323 + 37). Isolamento conferido antes: nenhum teste mudou desde o `858251a` além destes; `IAAPI_ATUALIZAR_GOLDEN` vazia. Os testes novos usam só SQLite em memória e dublês.
+  - **Ajuste durante a sessão:** um caso de `400` falhou na 1ª rodada (56/57) por defeito **do teste**. O id foi criado com o relógio fixo do teste, e o controller usa a hora real, então o id já estava vencido. O teste passou a criar o id com a hora real. O código não mudou.
+  - **Não testado:**
+    - o registro real em `AddIAApiApplicationServices` (sobe o monitor e o banco real); o teste de DI repete os mesmos registros;
+    - concorrência real entre requisições (o lock foi revisado, não estressado);
+    - o caminho com o Bridge real (27.5).
+  - A API não foi subida e o Bridge não foi chamado.
+  - `Compare-Replay.ps1` não foi rodado: o replay não usa este caminho, e o construtor só ganhou um parâmetro opcional.
+- **Impacto na detecção:** só pela gravação explícita, como no treino de sempre. A `PredictionContextLoader` não foi tocada. **Regra acima: não usar `gravar: true` no banco real antes do D3 aplicado.**
+- **Risco residual [código]:** o treino de sempre (sem período) não passa pelo lock do store. Uma gravação por ele **entre** a conferência do carimbo e o `SaveChanges` da gravação simulada não seria detectada. A janela é de milissegundos, e o D1 tira o "Cadastrar Tag" do roteiro da demo. **[17/11] Fechado no D3:** todos os caminhos de gravação passam pelo mesmo lock (ver "D3").
+- **Rollback:** reverter o commit. Não há migration nem dados.
+
+#### D3 — escopo acrescentado (decisão da responsável, 2026-11-17; a fazer, aprovação própria)
+- O D3 continua sendo a 27.3b: tabela `PerfisVersoesIa`, migration `T37_AddTagPerfilVersao`, `GET` do perfil e `restaurar-anterior` (`PLANO_PRODUTO.md` §3.4 e §9.2).
+- **Acréscimo: toda gravação de perfil guarda a versão anterior**, e não só o caminho simulado:
+  - gravação do simulado (`simulacaoId` + `gravar: true`, D2b-1);
+  - treino sem período (`POST /api/tags/treinar-perfil` só com `clienteId` e `tagName`, o `TreinarPerfil` de sempre);
+  - `POST /api/tags/retreinar-perfil` (usa o mesmo `TreinarPerfil`);
+  - e o próprio `restaurar-anterior`.
+- **Todos esses caminhos passam pelo mesmo lock do `SimulacaoPerfilStore`.** A conferência do carimbo e a gravação ficam sem outra gravação no meio, o que **fecha o risco residual do D2b-1**.
+- **O contrato HTTP não muda:** o treino sem período e o `retreinar-perfil` continuam com o mesmo corpo e a mesma resposta. A mudança é interna: a cópia da linha atual vai para `PerfisVersoesIa`, na mesma transação.
+- **A conferir no plano do D3 [código, antes de implementar]:**
+  - o `TreinarPerfil` também é chamado pelo replay (`tools/Cp300OfflineReplay/Cp300Replay.cs:472`, `tools/IntelligenceLabReplay/Program.cs:473`), que constrói o serviço sem o store do DI. Confirmar que gravar versões no banco do replay não muda nenhuma decisão, com `Compare-Replay.ps1` e 0 diferenças, ou desligar as versões nesse caminho com justificativa;
+  - o valor de `Origem` para o treino sem período (`gravacao` com período nulo, como no §9.2, ou um valor próprio);
+  - o `DevController` apaga todos os perfis (`PerfisIa.RemoveRange`, `Controllers/DevController.cs:29`): decidir se fica fora das versões, por ser só de desenvolvimento.
+- **Aceite extra:**
+  - os três caminhos de gravação criam a versão na mesma transação;
+  - uma gravação pelo caminho de sempre entre a simulação e a gravação simulada continua dando `409`, agora sem janela;
+  - as respostas do treino sem período e do `retreinar-perfil` têm as mesmas chaves de antes;
+  - a `PredictionContextLoader` continua intocada.
 
 - **Fica para o produto:**
   - **P1** autenticação e política por cliente (P34 definitiva) e login no IAFront;

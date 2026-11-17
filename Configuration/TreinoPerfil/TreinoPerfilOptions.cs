@@ -11,8 +11,8 @@ namespace IAApi.Configuration.TreinoPerfil;
 /// Os padrões vêm do código: o <c>appsettings.json</c> não tem a seção.
 /// Lida por <c>IOptions</c>, então mudar um valor exige reiniciar a IAApi.
 ///
-/// Por enquanto só os dois bloqueios da simulação (D2a). Os limites dos
-/// avisos, os limites por cliente e a validade da simulação entram no D2b.
+/// D2a: os dois bloqueios da simulação. D2b-1: a validade da simulação.
+/// Os limites dos avisos e os limites por cliente entram no D2b-2.
 ///
 /// Rollback: remover a seção (volta aos padrões) ou reverter o commit.
 /// </summary>
@@ -20,7 +20,17 @@ public sealed class TreinoPerfilOptions
 {
     public const string SectionName = "TreinoPerfil";
 
+    public const int SimulacaoValidadeMinutosPadrao = 15;
+
     public TreinoPerfilLimites Limites { get; set; } = new();
+
+    /// <summary>
+    /// D2b-1: por quanto tempo o <c>simulacaoId</c> pode ser usado para
+    /// gravar (<c>PLANO_PRODUTO.md</c> §3.3; 15 min aprovados em 17/11).
+    /// Depois disso, gravar responde <c>409</c> e a tela pede nova simulação.
+    /// </summary>
+    public int SimulacaoValidadeMinutos { get; set; } =
+        SimulacaoValidadeMinutosPadrao;
 }
 
 public sealed class TreinoPerfilLimites

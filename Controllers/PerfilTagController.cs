@@ -24,11 +24,30 @@ public class PerfilTagController : ControllerBase
     // Solicita ao serviço que treine um perfil de comportamento para a tag do cliente.
     public IActionResult TreinarPerfil([FromBody] TreinarPerfilRequest request)
     {
+        // BACKLOG 37, D2b-1: com simulacaoId (mesmo vazio), o pedido é de
+        // gravação do simulado e nunca cai no treino de sempre.
+        if (request.SimulacaoId is not null)
+        {
+            return GravarPerfilSimulado(request);
+        }
+
         // BACKLOG 37, D2a: com Inicio e/ou Fim, só simula (nunca grava).
-        // Sem os dois, segue o caminho de sempre, sem nenhuma mudança.
+        // Sem os dois, segue o caminho de sempre, sem nenhuma mudança
+        // (Gravar é ignorado ali, como antes).
         if (request.Inicio.HasValue ||
             request.Fim.HasValue)
         {
+            if (request.Gravar == true)
+            {
+                return BadRequest(new
+                {
+                    erro =
+                        "Com período, gravar exige o simulacaoId de uma " +
+                        "simulação. Simule com inicio e fim e grave com " +
+                        "{ clienteId, tagName, simulacaoId, gravar: true }."
+                });
+            }
+
             return SimularPerfil(request);
         }
 
@@ -92,6 +111,93 @@ public class PerfilTagController : ControllerBase
         }
 
         return Ok(resultado);
+    }
+
+    // BACKLOG 37, D2b-1: grava exatamente o candidato da simulação.
+    // 409: id desconhecido/vencido/usado ou perfil atual mudado.
+    // 400: pedido mal formado ou id de outra tag/cliente.
+    private IActionResult GravarPerfilSimulado(TreinarPerfilRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.ClienteId) ||
+            string.IsNullOrWhiteSpace(request.TagName))
+        {
+            return BadRequest(new
+            {
+                erro = "clienteId e tagName são obrigatórios."
+            });
+        }
+
+        if (request.Inicio.HasValue ||
+            request.Fim.HasValue)
+        {
+            return BadRequest(new
+            {
+                erro =
+                    "Não envie inicio e fim junto com simulacaoId: a " +
+                    "gravação usa o período da simulação."
+            });
+        }
+
+        if (request.Gravar != true)
+        {
+            return BadRequest(new
+            {
+                erro = "Para gravar a simulação, envie gravar: true."
+            });
+        }
+
+        if (!Guid.TryParse(
+                request.SimulacaoId,
+                out var simulacaoId))
+        {
+            return BadRequest(new
+            {
+                erro = "simulacaoId inválido."
+            });
+        }
+
+        var resultado =
+            _perfilTagService.GravarPerfilSimulado(
+                request.ClienteId,
+                request.TagName,
+                simulacaoId);
+
+        return resultado.Status switch
+        {
+            GravacaoPerfilSimuladoStatus.Gravado =>
+                Ok(new
+                {
+                    mensagem = resultado.Mensagem,
+                    gravado = true,
+                    simulacaoId = resultado.SimulacaoId,
+                    clienteId = resultado.ClienteId,
+                    tagName = resultado.TagName,
+                    inicio = resultado.Inicio,
+                    fim = resultado.Fim,
+                    perfil = resultado.Perfil,
+                    carimboPerfilAtual = resultado.CarimboPerfilAtual
+                }),
+
+            GravacaoPerfilSimuladoStatus.SimulacaoDeOutraTag =>
+                BadRequest(new
+                {
+                    erro = resultado.Mensagem
+                }),
+
+            GravacaoPerfilSimuladoStatus.PerfilAtualMudou =>
+                Conflict(new
+                {
+                    erro = resultado.Mensagem,
+                    motivo = "perfil_atual_mudou"
+                }),
+
+            _ =>
+                Conflict(new
+                {
+                    erro = resultado.Mensagem,
+                    motivo = "simulacao_desconhecida_ou_vencida"
+                })
+        };
     }
 
     [HttpPost("testar-perfil")]
@@ -322,6 +428,13 @@ public class TreinarPerfilRequest
     // [Inicio, Fim). Sem eles, o comportamento é o de sempre.
     public DateTime? Inicio { get; set; }
     public DateTime? Fim { get; set; }
+
+    // BACKLOG 37, D2b-1: gravar o candidato de uma simulação. Os dois
+    // juntos e sem período: { clienteId, tagName, simulacaoId, gravar: true }.
+    // Sem simulacaoId e sem período, Gravar é ignorado (caminho de sempre).
+    // SimulacaoId é texto para que um id mal formado dê 400 com mensagem.
+    public string? SimulacaoId { get; set; }
+    public bool? Gravar { get; set; }
 }
 
 public class TestarPerfilRequest

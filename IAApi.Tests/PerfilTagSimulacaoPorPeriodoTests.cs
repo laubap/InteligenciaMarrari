@@ -510,7 +510,7 @@ public sealed class PerfilTagSimulacaoPorPeriodoTests
         Assert.Equal(new[] { nameof(PerfilTagService) }, dependentes);
     }
 
-    private static TagPerfilIa PerfilExistente() =>
+    internal static TagPerfilIa PerfilExistente() =>
         new()
         {
             ClienteId = Cliente,
@@ -538,20 +538,24 @@ public sealed class PerfilTagSimulacaoPorPeriodoTests
         JsonSerializer.Serialize(
             await contexto.PerfisIa.AsNoTracking().OrderBy(p => p.Id).ToListAsync());
 
-    private sealed class Ambiente : IAsyncDisposable
+    // Reaproveitado pelos testes do D2b-1 (PerfilTagGravacaoSimuladaTests).
+    internal sealed class Ambiente : IAsyncDisposable
     {
         private readonly SqliteConnection _conexao;
+        private readonly IOptions<TreinoPerfilOptions>? _opcoes;
 
         private Ambiente(
             SqliteConnection conexao,
             AppDbContext contexto,
             HistoricoFalso historico,
-            PerfilTagService servico)
+            IOptions<TreinoPerfilOptions>? opcoes,
+            SimulacaoPerfilStore? simulacoes)
         {
             _conexao = conexao;
+            _opcoes = opcoes;
             Contexto = contexto;
             Historico = historico;
-            Servico = servico;
+            Servico = NovoServico(simulacoes);
         }
 
         public AppDbContext Contexto { get; }
@@ -560,8 +564,21 @@ public sealed class PerfilTagSimulacaoPorPeriodoTests
 
         public PerfilTagService Servico { get; }
 
+        // D2b-1: outro serviço sobre o mesmo banco e o mesmo histórico, com
+        // outro store (por exemplo, um store novo imita o reinício da API).
+        public PerfilTagService NovoServico(
+            SimulacaoPerfilStore? simulacoes) =>
+            new(
+                Historico,
+                Contexto,
+                new HistoricoLimpezaService(),
+                _opcoes,
+                simulacoes);
+
         public static async Task<Ambiente> CriarAsync(
-            TreinoPerfilLimites? limites = null)
+            TreinoPerfilLimites? limites = null,
+            SimulacaoPerfilStore? simulacoes = null,
+            int? simulacaoValidadeMinutos = null)
         {
             var conexao = new SqliteConnection("Data Source=:memory:");
             await conexao.OpenAsync();
@@ -576,17 +593,29 @@ public sealed class PerfilTagSimulacaoPorPeriodoTests
 
             var historico = new HistoricoFalso();
 
-            var servico =
-                new PerfilTagService(
-                    historico,
-                    contexto,
-                    new HistoricoLimpezaService(),
-                    limites is null
-                        ? null
-                        : Options.Create(
-                            new TreinoPerfilOptions { Limites = limites }));
+            IOptions<TreinoPerfilOptions>? opcoes = null;
 
-            return new Ambiente(conexao, contexto, historico, servico);
+            if (limites is not null ||
+                simulacaoValidadeMinutos.HasValue)
+            {
+                var valores = new TreinoPerfilOptions();
+
+                if (limites is not null)
+                {
+                    valores.Limites = limites;
+                }
+
+                if (simulacaoValidadeMinutos.HasValue)
+                {
+                    valores.SimulacaoValidadeMinutos =
+                        simulacaoValidadeMinutos.Value;
+                }
+
+                opcoes = Options.Create(valores);
+            }
+
+            return new Ambiente(
+                conexao, contexto, historico, opcoes, simulacoes);
         }
 
         public async ValueTask DisposeAsync()
@@ -598,7 +627,7 @@ public sealed class PerfilTagSimulacaoPorPeriodoTests
 
     // Imita o Bridge: período com início e fim inclusivos, e erro quando
     // não há nenhum ponto. Série determinística com oscilação e um pico.
-    private sealed class HistoricoFalso : IHistoricoService
+    internal sealed class HistoricoFalso : IHistoricoService
     {
         private readonly List<LeituraBruta> _leituras = [];
 

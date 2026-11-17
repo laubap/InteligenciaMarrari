@@ -42,6 +42,10 @@ public static class IAApiApplicationServiceCollectionExtensions
 
         services.AddTagProfileStatisticsServices();
         services.AddScoped<PerfilTagService>();
+        // BACKLOG 37 (D2b-1): simulações guardadas por 15 min para gravar
+        // exatamente o simulado. Singleton: simulação e gravação chegam em
+        // requisições (escopos) diferentes. A detecção não usa.
+        services.AddSingleton<SimulacaoPerfilStore>();
         // BACKLOG 37 (D2a): limites da simulação de treino por período.
         // Fora de AnomalyDetection: a detecção não lê esta seção.
         services.Configure<IAApi.Configuration.TreinoPerfil.TreinoPerfilOptions>(

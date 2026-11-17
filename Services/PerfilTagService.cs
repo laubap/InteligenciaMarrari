@@ -1,3 +1,7 @@
+using System.Globalization;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
 using IAApi.Configuration.TreinoPerfil;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -9,10 +13,15 @@ public class PerfilTagService
 {
     private const double Epsilon = 1e-9;
 
+    /// <summary>Carimbo de quando a tag ainda não tem perfil gravado.</summary>
+    public const string CarimboSemPerfil = "sem-perfil";
+
     private readonly IHistoricoService _historicoService;
     private readonly AppDbContext _context;
     private readonly TagProfileStatisticsCalculator _statisticsCalculator;
     private readonly TreinoPerfilLimites _limites;
+    private readonly TimeSpan _validadeSimulacao;
+    private readonly SimulacaoPerfilStore _simulacoes;
 
     public PerfilTagService(
         IHistoricoService historicoService,
@@ -20,7 +29,10 @@ public class PerfilTagService
         HistoricoLimpezaService limpezaService,
         // Opcional: os dois construtores já existentes nas ferramentas de
         // replay continuam compilando e usam os limites padrão.
-        IOptions<TreinoPerfilOptions>? treinoPerfilOptions = null)
+        IOptions<TreinoPerfilOptions>? treinoPerfilOptions = null,
+        // D2b-1: opcional pelo mesmo motivo. Na IAApi vem o Singleton do
+        // DI; sem ele (replay, testes), um store só desta instância.
+        SimulacaoPerfilStore? simulacoes = null)
     {
         _historicoService =
             historicoService;
@@ -31,6 +43,15 @@ public class PerfilTagService
         _limites =
             treinoPerfilOptions?.Value.Limites ??
             new TreinoPerfilLimites();
+
+        _validadeSimulacao =
+            TimeSpan.FromMinutes(
+                treinoPerfilOptions?.Value.SimulacaoValidadeMinutos ??
+                TreinoPerfilOptions.SimulacaoValidadeMinutosPadrao);
+
+        _simulacoes =
+            simulacoes ??
+            new SimulacaoPerfilStore();
 
         /*
          * Mantemos o mesmo contrato público do PerfilTagService.
@@ -315,17 +336,39 @@ public class PerfilTagService
             return resultado;
         }
 
-        var historico =
-            (_historicoService.BuscarHistoricoPorPeriodo(
-                clienteId,
-                tagName,
-                inicio,
-                fim) ??
-             [])
-            .Where(leitura =>
-                leitura.DataHora <
-                fim)
-            .ToList();
+        List<LeituraBruta> historico;
+
+        try
+        {
+            historico =
+                (_historicoService.BuscarHistoricoPorPeriodo(
+                    clienteId,
+                    tagName,
+                    inicio,
+                    fim) ??
+                 [])
+                .Where(leitura =>
+                    leitura.DataHora <
+                    fim)
+                .ToList();
+        }
+        catch (InvalidOperationException ex)
+        {
+            // D2b-1 (decisão de 17/11): o Bridge lança esta exceção quando
+            // não há pontos no período, mas também com status HTTP de erro
+            // ou resposta vazia. Todos viram o mesmo bloqueio (400), com o
+            // texto do Bridge como detalhe. Só aqui, no caminho da
+            // simulação: o BuscarHistoricoPorPeriodo compartilhado e o treino
+            // de sempre não mudam. Timeout e falha de conexão chegam como
+            // Exception e continuam saindo como 500.
+            resultado.Bloqueios.Add(
+                "O Bridge não devolveu leituras válidas da tag no período.");
+
+            resultado.DetalheBridge =
+                ex.Message;
+
+            return resultado;
+        }
 
         resultado.PontosRecebidos =
             historico.Count;
@@ -392,8 +435,317 @@ public class PerfilTagService
                         perfil.TagName ==
                         tagName);
 
+        // D2b-1: guarda as estatísticas (não o objeto devolvido, que quem
+        // chama pode alterar) e o carimbo do perfil atual que a prévia viu.
+        resultado.CarimboPerfilAtual =
+            CalcularCarimbo(
+                resultado.PerfilAtual);
+
+        var guardada =
+            _simulacoes.Registrar(
+                clienteId,
+                tagName,
+                inicio,
+                fim,
+                resultado.CarimboPerfilAtual,
+                statistics,
+                agoraLocal,
+                _validadeSimulacao);
+
+        resultado.SimulacaoId =
+            guardada.Id.ToString();
+
+        resultado.ValidaAte =
+            guardada.ValidaAte;
+
         return resultado;
     }
+
+    /// <summary>
+    /// BACKLOG 37, D2b-1 (27.3a; <c>PLANO_PRODUTO.md</c> §3.3): grava
+    /// <b>exatamente</b> o candidato de uma simulação, sem nova busca ao
+    /// Bridge e sem recalcular.
+    ///
+    /// Recusas (nada é gravado):
+    /// <list type="bullet">
+    /// <item>id desconhecido, vencido, já usado ou perdido num reinício
+    /// (<see cref="GravacaoPerfilSimuladoStatus.SimulacaoDesconhecidaOuVencida"/>);</item>
+    /// <item>id de outra tag ou cliente; o id <b>não</b> é consumido
+    /// (<see cref="GravacaoPerfilSimuladoStatus.SimulacaoDeOutraTag"/>);</item>
+    /// <item>perfil atual diferente do que a simulação viu; o id é
+    /// consumido, porque a prévia ficou velha
+    /// (<see cref="GravacaoPerfilSimuladoStatus.PerfilAtualMudou"/>).</item>
+    /// </list>
+    ///
+    /// Todas as colunas vêm do candidato, menos <c>Id</c> (o do banco) e
+    /// <c>DataTreinamento</c>, que recebe a hora da gravação (decisão de
+    /// 17/11). A detecção não lê <c>PerfisIa.DataTreinamento</c>.
+    ///
+    /// Ainda não cria versão: isso é o D3. Até o D3 estar aplicado, este
+    /// caminho não é usado contra o banco real (regra registrada no BACKLOG).
+    /// </summary>
+    public GravacaoPerfilSimuladoResultado GravarPerfilSimulado(
+        string clienteId,
+        string tagName,
+        Guid simulacaoId,
+        DateTime? agora = null)
+    {
+        if (string.IsNullOrWhiteSpace(
+                clienteId))
+        {
+            throw new ArgumentException(
+                "O clienteId é obrigatório.",
+                nameof(clienteId));
+        }
+
+        if (string.IsNullOrWhiteSpace(
+                tagName))
+        {
+            throw new ArgumentException(
+                "O nome da tag é obrigatório.",
+                nameof(tagName));
+        }
+
+        var agoraLocal =
+            NormalizarParaHorarioLocal(
+                agora ??
+                DateTime.Now);
+
+        return _simulacoes.Sincronizar(
+            () => GravarPerfilSimuladoSincronizado(
+                clienteId,
+                tagName,
+                simulacaoId,
+                agoraLocal));
+    }
+
+    private GravacaoPerfilSimuladoResultado GravarPerfilSimuladoSincronizado(
+        string clienteId,
+        string tagName,
+        Guid simulacaoId,
+        DateTime agoraLocal)
+    {
+        var guardada =
+            _simulacoes.Obter(
+                simulacaoId,
+                agoraLocal);
+
+        if (guardada is null)
+        {
+            return Recusa(
+                GravacaoPerfilSimuladoStatus.SimulacaoDesconhecidaOuVencida,
+                "Simulação desconhecida, vencida ou já usada. " +
+                "Simule de novo antes de gravar.");
+        }
+
+        if (!string.Equals(
+                guardada.ClienteId,
+                clienteId,
+                StringComparison.Ordinal) ||
+            !string.Equals(
+                guardada.TagName,
+                tagName,
+                StringComparison.Ordinal))
+        {
+            return Recusa(
+                GravacaoPerfilSimuladoStatus.SimulacaoDeOutraTag,
+                "O simulacaoId é de outra tag ou de outro cliente.");
+        }
+
+        // Uso único. Daqui em diante, qualquer recusa ou erro exige nova
+        // simulação.
+        _simulacoes.Consumir(
+            simulacaoId);
+
+        using var transacao =
+            _context.Database.BeginTransaction();
+
+        var perfil =
+            _context.PerfisIa
+                .FirstOrDefault(
+                    item =>
+                        item.ClienteId ==
+                        clienteId &&
+                        item.TagName ==
+                        tagName);
+
+        if (!string.Equals(
+                CalcularCarimbo(perfil),
+                guardada.CarimboPerfilAtual,
+                StringComparison.Ordinal))
+        {
+            return Recusa(
+                GravacaoPerfilSimuladoStatus.PerfilAtualMudou,
+                "O perfil atual da tag mudou desde a simulação. " +
+                "Simule de novo para ver a prévia atualizada.");
+        }
+
+        if (perfil is null)
+        {
+            perfil =
+                new TagPerfilIa
+                {
+                    ClienteId =
+                        clienteId,
+
+                    TagName =
+                        tagName
+                };
+
+            _context.PerfisIa.Add(
+                perfil);
+        }
+
+        // O mesmo método que preencheu o candidato na simulação, com as
+        // mesmas estatísticas: as colunas saem iguais por construção.
+        AtualizarPerfil(
+            perfil,
+            guardada.Statistics);
+
+        perfil.DataTreinamento =
+            agoraLocal;
+
+        // D3: a cópia da linha anterior para PerfisVersoesIa entra aqui,
+        // nesta mesma transação.
+
+        _context.SaveChanges();
+
+        transacao.Commit();
+
+        Console.WriteLine(
+            $"Perfil gravado a partir da simulação {simulacaoId}: " +
+            $"{clienteId}/{tagName}, período " +
+            $"{guardada.Inicio:yyyy-MM-dd HH:mm} a " +
+            $"{guardada.Fim:yyyy-MM-dd HH:mm}.");
+
+        return new GravacaoPerfilSimuladoResultado
+        {
+            Status =
+                GravacaoPerfilSimuladoStatus.Gravado,
+
+            Mensagem =
+                "Perfil gravado a partir da simulação.",
+
+            SimulacaoId =
+                simulacaoId.ToString(),
+
+            ClienteId =
+                clienteId,
+
+            TagName =
+                tagName,
+
+            Inicio =
+                guardada.Inicio,
+
+            Fim =
+                guardada.Fim,
+
+            Perfil =
+                perfil,
+
+            CarimboPerfilAtual =
+                CalcularCarimbo(
+                    perfil)
+        };
+
+        GravacaoPerfilSimuladoResultado Recusa(
+            GravacaoPerfilSimuladoStatus status,
+            string mensagem) =>
+            new()
+            {
+                Status =
+                    status,
+
+                Mensagem =
+                    mensagem,
+
+                SimulacaoId =
+                    simulacaoId.ToString(),
+
+                ClienteId =
+                    clienteId,
+
+                TagName =
+                    tagName
+            };
+    }
+
+    /// <summary>
+    /// D2b-1 (<c>PLANO_PRODUTO.md</c> §9.2): carimbo do perfil gravado de
+    /// uma tag. SHA-256 de <b>todas</b> as propriedades públicas de
+    /// <see cref="TagPerfilIa"/>, por reflexão e em ordem de nome, para que
+    /// uma coluna nova entre sozinha. Serve para os <c>409</c> sem
+    /// acrescentar coluna ao <c>PerfisIa</c>, que a predição lê.
+    ///
+    /// Formato invariante: double em "R", data pelos ticks (o
+    /// <c>Kind</c> muda entre o objeto em memória e o lido do banco),
+    /// texto com o tamanho na frente e nulo marcado à parte.
+    /// </summary>
+    public static string CalcularCarimbo(
+        TagPerfilIa? perfil)
+    {
+        if (perfil is null)
+        {
+            return CarimboSemPerfil;
+        }
+
+        var texto =
+            new StringBuilder();
+
+        foreach (var propriedade in
+                 typeof(TagPerfilIa)
+                     .GetProperties(
+                         BindingFlags.Public |
+                         BindingFlags.Instance)
+                     .OrderBy(
+                         item => item.Name,
+                         StringComparer.Ordinal))
+        {
+            texto
+                .Append(propriedade.Name)
+                .Append('=')
+                .Append(
+                    FormatarParaCarimbo(
+                        propriedade.GetValue(perfil)))
+                .Append('\n');
+        }
+
+        return Convert.ToHexString(
+                SHA256.HashData(
+                    Encoding.UTF8.GetBytes(
+                        texto.ToString())))
+            .ToLowerInvariant();
+    }
+
+    private static string FormatarParaCarimbo(
+        object? valor) =>
+        valor switch
+        {
+            null =>
+                "<nulo>",
+
+            string texto =>
+                $"{texto.Length}:{texto}",
+
+            double numero =>
+                numero.ToString(
+                    "R",
+                    CultureInfo.InvariantCulture),
+
+            DateTime data =>
+                data.Ticks.ToString(
+                    CultureInfo.InvariantCulture),
+
+            IFormattable formatavel =>
+                formatavel.ToString(
+                    null,
+                    CultureInfo.InvariantCulture),
+
+            _ =>
+                valor.ToString() ??
+                ""
+        };
 
     /// <summary>
     /// Converte para o horário local do PC, sem informação de fuso: UTC
