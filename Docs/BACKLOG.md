@@ -73,6 +73,19 @@ Ordem: primeiro medição e diagnóstico, depois correções. **Nenhuma tarefa e
 > - Não muda os pré-requisitos da RC-12 (`PLANO_REGIME_COMBINADO.md` §7.9.1).
 > - `PROBLEMAS_ENCONTRADOS.md`: P46 com prioridade alta; P45 incluído na tabela-resumo.
 
+> **Atualização 2026-11-17 (39.0 e 39.1 feitas no Bridge; relatado pela responsável):**
+> - **39.0, 30 requisições:** `create` de 2,3–5,4 s; `range` de 2–5 ms; `props` de ~180 ms. **O custo é a abertura da conexão (hipótese A do P46 confirmada).**
+> - **39.1:** as conexões não acumulam mais.
+> - **Próximo passo: 39.3** (reaproveitar a conexão com o `ClientEx`), aguardando aprovação.
+> - **Tarefa 6:** com a 39.3, a 6.1 a 6.3 provavelmente deixam de ser necessárias. Continuam pausadas até a sessão de aceite da 39.3 na IAApi.
+
+> **Atualização 2026-11-17, 14:12 (39.3 feita no Bridge; relatado pela responsável, log `[timing]` e `Get-NetTCPConnection` conferidos por ela):**
+> - **Amostra** (a mesma na 39.0/39.1 e na 39.3): 30 requisições em sequência, sendo 20 `GET /historico` (PK2.TAG22, 2 h) e 10 `POST /valores-atuais` (PK2.TAG22 e PK2.TAG27).
+> - **39.3:** `create` de 2,3–5,4 s → **0,1 ms**; `total` de ~4 s → **~200–230 ms** (`props` ~190–245 ms, `range` 2–10 ms); **1 conexão TCP** (porta 808), `reconexoes = 0`. Previsão confirmada: o que sobra é o `props`.
+> - **Hipóteses E e H:** E (fila da thread única) fica como observação; só importa com pedidos em paralelo. H (`localhost`) sem indício: a soma das etapas bate com o total. Não medir agora.
+> - **Pendentes da 39:** (a) reconexão depois de 20–30 min ociosa; (b) 39.2; (c) medir na IAApi o tempo de ciclo e o `Bridge.Transport`.
+> - **Tarefa 6:** 6.1–6.3 **pausadas até o (c)**. Na 6.3, a cadência (60 s + duração do ciclo) ficou com prioridade baixa.
+
 **O que mudou nesta sessão**
 - A antiga tarefa 1 (recuperar a tabela de cenários) foi **concluída**: `CENARIOS_CP300.md`. O que falta virou a nova tarefa 1 (exportar o histórico).
 - O inventário do banco (antiga 5) **subiu para 2**: é a forma mais barata de confirmar três achados (rótulo como `TagRegime`, `TipoRepresentacao` e perfil colapsado em zero).
@@ -133,6 +146,11 @@ Ordem: primeiro medição e diagnóstico, depois correções. **Nenhuma tarefa e
   - **para a demo, fica o reuso do histórico como está** (6.0b: Development com `-HistoricoCausal -ReusarHistorico`; ~2,2 min por tag, idade p95 de ~1,7 min). O reuso só liga em Development, então a demo e o ensaio sobem em Development;
   - **6.1, 6.2 e 6.3 pausadas** até investigarmos o custo fixo de ~4 s por requisição do Bridge (6.0b; `MEDICAO_ETAPA0.md` §10.10). ~~A investigação ainda não tem plano nem aprovação~~ **[17/11, mais tarde]** diagnóstico só de leitura do Bridge registrado como **P46**; plano na **tarefa 39** (medir por etapa e corrigir no Bridge sem mudar o contrato), nada aprovado;
   - **a RC-12 deixa de depender da 6.1–6.3:** da tarefa 6, o pré-requisito passa a ser só a **6.0b (feita)**, com o `HistoricoCausal` ligado;
+  - **[17/11, depois da 39.0 e da 39.1; responsável] Com a 39.3, a 6.1 a 6.3 provavelmente deixam de ser necessárias.** A 39.0 mostrou que os ~4 s por requisição são a abertura da conexão no Bridge (`create` de 2,3–5,4 s; `range` de 2–5 ms; `props` de ~180 ms; relatado, P46). Com a conexão reaproveitada, a busca de 24 h cairia para ~0,2 s [inferência, não medido], e o ciclo do PK2 com o reuso (6.0b) ficaria em poucos segundos, sem janela incremental.
+    - **[17/11, 14:12] 39.3 feita no Bridge** (relatado; P46): `create` de 0,1 ms e `total` de ~200–230 ms por requisição (2 h de histórico; mesmas 30 requisições em sequência). Ainda não medido na IAApi.
+    - **[17/11, decisão da responsável] Continuam pausadas**, não canceladas, **até o pendente (c) da tarefa 39**: medir na IAApi (PERF_DIAG, condições da 6.0b) `Bridge.Transport` p50/p95, ciclo do PK2, intervalo por tag e idade p95 da leitura.
+    - **Cadência [código, P11; prioridade baixa]:** o laço espera 60 s **depois** do ciclo (`Task.Delay`), então o intervalo por tag fica em ~60 s + duração do ciclo. Com o ciclo curto, a diferença deve ficar em poucos segundos. Registrado na 6.3.
+    - A 6.4 e a 6.5 seguem a mesma lógica: provavelmente desnecessárias, a decidir depois do pendente (c) da 39.
   - **✅ confirmado pela responsável (17/11):** a 6.4 ("antes da RC-12") também deixa de ser pré-requisito e fica pausada com a 6.1, cuja lógica ela reaproveita. A redução das consultas do regime dentro do ciclo foi para a **tarefa 38**.
 - ~~**Bloqueia a RC-12**~~ **[17/11: substituído pela decisão acima]** (decisão de 2026-11-16, `PLANO_REGIME_COMBINADO.md` §7.9): a ativação do regime combinado no PK2 só vem depois desta tarefa e da 27. Com o regime ligado, o provider faz 3 consultas de histórico por tag de bomba (18 por ciclo nas 6 tags, contra 6 hoje), e esse custo não foi medido no replay (RC-11, §7.7).
 - **Por que subiu (P26, confirmado em log, IA real no preset 3, 12/11 14:21–15:09):**
@@ -362,6 +380,7 @@ Ordem: primeiro medição e diagnóstico, depois correções. **Nenhuma tarefa e
 - **Risco:** médio.
 
 ##### 6.3 Cadência fixa de 1 minuto no laço — **⏸️ PAUSADA (17/11); não aprovada; o teste offline dependia da tarefa 22 (feita em 16/11, passos 1 e 2)**
+- **[17/11, depois da 39.3; PRIORIDADE BAIXA] Observação sobre a cadência [código, P11]:** hoje o laço espera 60 s **depois** de cada ciclo (`Task.Delay`), então o intervalo por tag é ~60 s + a duração do ciclo. Com a 39.3, o ciclo deve ficar curto, e a diferença para 1 min exato deve ficar em poucos segundos [inferência]. A 6.3 só vale se essa diferença importar; continua pausada até o pendente (c) da tarefa 39 (medir o ciclo na IAApi).
 - **[16/11] Quando:** só depois que a 6.2 (ou a 6.5) medir ciclo ≤ ~50 s. Com o ciclo de hoje (131 s no PK2), a cadência fixa só pularia tiques.
 - **[17/11, depois da 6.0b; `MEDICAO_ETAPA0.md` §10.11] Com o reuso, a 6.3 sozinha não chega a 1 min.** O trabalho do laço é de ~71 s (PK2 61 s + PK7 10 s), maior que 60 s.
   - Como está escrita ("pula o tique", esperando o próximo), daria ~2,0 min por tag, com Warning em todo ciclo.
@@ -2001,7 +2020,30 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
 - **Esforço:** **P a M.** Código P (2 classes pequenas, 2 pontos no provider, DI e marcador de PERF_DIAG); testes M (equivalência, borda e isolamento). Cabe numa sessão de código, mais os dois trechos no ensaio da D8.
 - **Depende de:** RC-8 (feita). **Não depende** da 6.1–6.4 (pausadas) nem da investigação do custo fixo do Bridge. **Preparação da RC-12:** recomendada antes do ensaio da 37-D8; não é pré-requisito formal enquanto a responsável não decidir.
 
-### 39. (Desempenho, Bridge — fora deste repositório) Reduzir o custo fixo de ~4 s por requisição do Bridge sem mudar o contrato (P46) — ⏳ **ABERTA (registrada em 2026-11-17; diagnóstico só de leitura); PRIORIDADE ALTA: antes da demo, com 39.0 e 39.1 primeiro; nenhum passo aprovado; não implementar sem aprovação**
+### 39. (Desempenho, Bridge — fora deste repositório) Reduzir o custo fixo de ~4 s por requisição do Bridge sem mudar o contrato (P46) — ⏳ **ABERTA (registrada em 2026-11-17; diagnóstico só de leitura); PRIORIDADE ALTA: antes da demo, com 39.0 e 39.1 primeiro; ✅ **39.0, 39.1 e 39.3 FEITAS (17/11): custo na abertura da conexão (hipótese A confirmada); com a conexão reaproveitada, ~4 s → ~200–230 ms por requisição**; pendentes: **(a)** reconexão depois de 20–30 min ociosa, **(b)** 39.2, **(c)** medir na IAApi o tempo de ciclo e o `Bridge.Transport`; não implementar sem aprovação**
+- **[17/11] Resultado da 39.0 e da 39.1 (relatado pela responsável; log do Bridge e `netstat` não conferidos nesta análise):**
+  - **Tempo por etapa, 30 requisições:** `create` (`Client.Create`: binding, factory, TCP, handshake e `GetInfo("Echo")`) de **2,3 a 5,4 s**; `range` (`SelectiveMinutesRangeGet`) de **2 a 5 ms**; `props` (`CurrentTagsPropGet`, catálogo completo) de **~180 ms**.
+  - **39.1:** com o canal fechado no fim de cada requisição, **as conexões não acumulam mais**.
+  - **Conclusão (responsável):** o custo é a **abertura da conexão**, ou seja, **hipótese A confirmada**. Situação das outras:
+    - **B (catálogo):** ~180 ms; secundária, mas passa a ser **a maior parte do que sobra** depois da 39.3 [inferência];
+    - **C (custo por mensagem no servidor):** **descartada como causa principal** [inferência]: o `range` também é uma mensagem autenticada (`UserNameOverTransport`) e custou 2–5 ms;
+    - **D (vazamento):** corrigido pela 39.1; o efeito do vazamento na latência não foi isolado;
+    - **E (fila da thread única):** **observação, não pendente.** Com pedidos em sequência, não pesa. Só volta a importar se a IAApi (ou o LiveMonitor, P42) fizer pedidos em paralelo;
+    - **H (`localhost`):** **sem indício**: a soma `create` + `range` + `props` bate com o `total`. Não medir agora.
+  - **Amostra:** as **mesmas 30 requisições** na 39.0/39.1 e na 39.3, **em sequência, uma de cada vez**: **20 `GET /historico`** (PK2.TAG22, 2 h) e **10 `POST /valores-atuais`** (PK2.TAG22 e PK2.TAG27).
+  - **Efeito esperado da 39.3 [inferência na época]:** de ~4 s para **~0,2 s** por requisição (`range` + `props`), e para alguns ms se a 39.2 também entrar. **✅ Confirmado pela 39.3 (abaixo).**
+    - Falta medir do lado da IAApi (`Bridge.Transport` no PERF_DIAG), que inclui a transferência e a leitura do JSON de 24 h (~1.430 pontos), fora dos tempos acima. É o pendente **(c)**.
+  - **Consequências [inferência]:** tarefa 6 (6.1–6.3 provavelmente desnecessárias; ver a tarefa 6); RC-12, em que as 18 consultas de regime por ciclo cairiam de ~70 s para ~4 s, deixando a 38 menos urgente (decisão da responsável).
+- **[17/11, 14:12] Resultado da 39.3 (relatado pela responsável; log `[timing]` do Bridge e `Get-NetTCPConnection` conferidos por ela; não conferidos nesta análise):**
+  - **Mesmas 30 requisições** da 39.0/39.1 (20 `GET /historico` de 2 h e 10 `POST /valores-atuais`, em sequência).
+  - **`create`:** de 2,3–5,4 s para **0,1 ms**.
+  - **`total`:** de ~4 s para **~200–230 ms** (`props` ~190–245 ms; `range` 2–10 ms).
+  - **Conexão:** **1 conexão TCP estabelecida** (porta 808); **`reconexoes = 0`**.
+  - **Previsão confirmada:** o que sobra é o `props` (catálogo completo), alvo da 39.2.
+  - **Pendentes:**
+    - **(a)** teste de reconexão depois de **20–30 min de ociosidade** (o servidor derruba a sessão por inatividade; `AssertOk()`/`ReConnect()` ainda não exercitados);
+    - **(b)** **39.2** (cache do catálogo), que tiraria a maior parte dos ~200 ms restantes;
+    - **(c)** **medir na IAApi** o tempo de ciclo e o `Bridge.Transport` (PERF_DIAG; mesmas condições da 6.0b, LiveMonitor fechado). Os tempos acima são do Bridge, com 2 h de histórico; a busca de 24 h da IAApi inclui a transferência e a leitura do JSON. **É a medida que decide a 6.1–6.3** (tarefa 6).
 - **[17/11] Prioridade (decisão da responsável):** **ALTA, antes da demo.** Ordem: **39.0** (medir por etapa) e **39.1** (fechar o canal) primeiro; 39.2 a 39.5 só depois, conforme a medição da 39.0. A prioridade não aprova nenhum passo: cada um continua exigindo aprovação explícita e sessão acompanhada.
 - **Ligações:**
   - **Tarefa 6:** é a investigação que a decisão de 17/11 exigia para retomar a **6.1–6.3** (pausadas "até investigar o custo fixo de ~4 s por requisição do Bridge"). Pela regra do aceite da 6.1 (`MEDICAO_ETAPA0.md` §10.10), com ~4 s por requisição o caminho para 1 min passa pela 6.5, por um endpoint em lote no Bridge ou por baixar o custo no próprio Bridge: os passos 39.1–39.3 atacam o terceiro, e a 39.5 é o segundo (a "alternativa" da 6.5).
@@ -2011,7 +2053,7 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
 - **Autorização [`CLAUDE.md`]:** mudar o Bridge é editar código de outro repositório **e** executá-lo fala com o PSi4 (integração industrial). Cada passo exige aprovação explícita e sessão acompanhada pela equipe. **Todas as operações usadas são leituras no PSi4** (`GetInfo`, `SelectiveMinutesRangeGet`, `CurrentTagsPropGet`, `SelectiveCurrentMinuteGet`); nada escreve no PSi4 nem no CLP.
 - **Contrato:** `/historico`, `/valores-atuais` e `/tags` ficam iguais em todos os passos (rotas, parâmetros, status e corpo JSON). Só a 39.5 acrescenta uma rota nova.
 
-#### 39.0 Medir sem mudar comportamento (primeiro passo; não aprovado)
+#### 39.0 Medir sem mudar comportamento (primeiro passo) — ✅ **FEITA (17/11; resultado no início da tarefa)**
 1. **Cronômetro por etapa** em cada handler (`create`, `range`, `props` com o tamanho do catálogo, `total`): uma linha de log por requisição e o cabeçalho `Server-Timing`. O corpo não muda; a IAApi pode ler o cabeçalho depois, se for útil.
 2. **Custo por mensagem × custo de conexão:** numa sessão de diagnóstico, repetir `GetInfo("Echo")` com o canal já aberto e cronometrar. Echo "quente" de ~1 s ⇒ custo por mensagem no servidor (hipótese C); de poucos ms ⇒ conexão e handshake (hipótese A).
 3. **IAApi × Bridge:** comparar o `Bridge.Transport` do PERF_DIAG com o `total` do Bridge. Diferença grande ⇒ fora do Bridge (fila da thread única, ou `localhost`). Um `curl -w "%{time_connect} %{time_starttransfer} %{time_total}"` isolado, com a IAApi parada, separa os dois.
@@ -2020,11 +2062,13 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
 - **Regra de decisão:** se o tempo estiver quase todo em `SelectiveMinutesRangeGet`, o gargalo é do PSi4: parar na 39.1 e levar o caso a quem mantém o servidor.
 - **Risco:** baixo (só observabilidade; o corpo da resposta não muda). **Rollback:** voltar ao executável anterior (guardar cópia do `bin` antes).
 
-#### 39.1 a 39.3 Correções mínimas, uma por vez, medindo depois de cada uma (não aprovadas)
-- **39.1 Fechar o canal no fim de cada requisição** (`try/finally` com `Abort()` ou `Close()` em `ICommunicationObject`). Elimina o vazamento (D). Risco quase nulo.
+#### 39.1 a 39.3 Correções mínimas, uma por vez, medindo depois de cada uma — ✅ **39.1 e 39.3 FEITAS (17/11)**; 39.2 pendente
+- ✅ **[17/11, feita: conexões não acumulam mais]** **39.1 Fechar o canal no fim de cada requisição** (`try/finally` com `Abort()` ou `Close()` em `ICommunicationObject`). Elimina o vazamento (D). Risco quase nulo.
+- **[17/11] Pendente (b), depois da 39.3:** o `props` (~190–245 ms) é quase todo o tempo que sobra por requisição.
 - **39.2 Cache do catálogo de propriedades** (ataca B): dicionário com `StringComparer.OrdinalIgnoreCase`, validade de ~10 min, montado com `GroupBy` (o código atual usa `FirstOrDefault`, que tolera nomes duplicados; `ToDictionary` direto quebraria). Tira uma ida e volta e o maior volume de dados de toda requisição; `/tags` também ganha.
   - **Efeito colateral:** unidade ou descrição alterada no PSi4 leva até 10 min para aparecer. Não afeta valores nem a decisão da IAApi [a confirmar: a IAApi usa a unidade só para exibição?].
-- **39.3 Reaproveitar a conexão** (ataca A e o Echo) com a classe que a DLL já tem para isso, **`Marrari.PowerServer.ClientEx`** (`Connect()`, `IsConnectionOk`, `AssertOk()` com lock e reconexão, `ReConnect()`, `Service`), em vez de criar algo novo:
+- ~~**[17/11] PRÓXIMO PASSO (aguarda aprovação):** com a hipótese A confirmada pela 39.0, é o passo que ataca a causa principal.~~
+- ✅ **[17/11, 14:12, feita: `create` 0,1 ms, `total` ~200–230 ms, 1 conexão TCP, `reconexoes = 0`; falta o teste de reconexão (a)]** **39.3 Reaproveitar a conexão** (ataca A e o Echo) com a classe que a DLL já tem para isso, **`Marrari.PowerServer.ClientEx`** (`Connect()`, `IsConnectionOk`, `AssertOk()` com lock e reconexão, `ReConnect()`, `Service`), em vez de criar algo novo:
   - um único `ClientEx` no processo; a cada requisição, `AssertOk()` e `clientEx.Service.<Operação>`;
   - em `CommunicationException` ou `TimeoutException`, `ReConnect()` e repetir **uma vez** (seguro, só leituras);
   - **observações do IL:** `Connect()` engole a exceção em `LastException` (conferir o retorno); o `Open` dele usa 9 s (o do `Client.Create`, 3 s); o servidor derruba a sessão por inatividade, então a reconexão é obrigatória.
