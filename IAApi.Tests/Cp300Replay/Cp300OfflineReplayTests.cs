@@ -17,7 +17,7 @@ namespace IAApi.Tests.Cp300OfflineReplayTool;
 ///   TAG24: continua com ruido; congelada a partir de 02:20.
 ///   TAG73: rotulo do simulador; nunca pode entrar no replay.
 /// </summary>
-public sealed class Cp300OfflineReplayTests : IDisposable
+public sealed partial class Cp300OfflineReplayTests : IDisposable
 {
     private static readonly DateTime Inicio = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Unspecified);
     private static readonly DateTime T = Inicio.AddHours(2);

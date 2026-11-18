@@ -118,6 +118,14 @@ public sealed record Cp300ReplayOptions
     /// </summary>
     public bool DetectorValorCongelado { get; init; }
 
+    /// <summary>
+    /// BACKLOG 27.1: JSON de perfis no formato Q3 (ver <see cref="Cp300Perfis"/>).
+    /// Substitui so o treino: as linhas do arquivo entram no PerfisIa em
+    /// memoria. Nao combina com InstanteTreino/TreinoInicio/TreinoFim e exige
+    /// InicioReplay. Null (padrao) = treino de sempre, saida igual a de antes.
+    /// </summary>
+    public string? PerfisPath { get; init; }
+
     /// <summary>Destino das mensagens da ferramenta (nao do runtime).</summary>
     public TextWriter? Log { get; init; }
 }
@@ -153,6 +161,12 @@ public sealed record Cp300ReplaySummary(
     /// regime ([InicioReplay - HorasHistorico, InicioReplay)); null sem --regime ou sem TAG73.
     /// </summary>
     public int? MinutosFalhaNaJanelaDoRegime { get; init; }
+
+    /// <summary>BACKLOG 27.1: arquivo de --perfis (caminho completo); null sem a opcao.</summary>
+    public string? PerfisArquivo { get; init; }
+
+    /// <summary>SHA-256 (hex maiusculo) do arquivo de --perfis; null sem a opcao.</summary>
+    public string? PerfisSha256 { get; init; }
 }
 
 public static class Cp300Replay
@@ -334,6 +348,15 @@ public static class Cp300Replay
         if (tags.Count == 0)
             throw new InvalidOperationException("Nenhuma tag para reproduzir.");
 
+        // BACKLOG 27.1: --perfis troca o treino pelos perfis do arquivo.
+        Cp300PerfisArquivo? perfisArquivo = null;
+        var semPerfil = new List<string>();
+        if (options.PerfisPath is not null)
+        {
+            perfisArquivo = Cp300Perfis.Ler(options.PerfisPath, dataset.ClienteId);
+            tags = FiltrarTagsComPerfil(tags, perfisArquivo, options.Tags is { Count: > 0 }, semPerfil);
+        }
+
         var regimes = options.Regimes ?? new Dictionary<string, string>();
         var mapas = options.MapasRegime ?? new Dictionary<string, string>();
         var regimeCombinado = options.RegimeCombinado;
@@ -347,12 +370,22 @@ public static class Cp300Replay
             throw new InvalidOperationException("O fim do replay e anterior ao inicio do replay.");
 
         log.WriteLine($"Cliente: {clienteId} | Tags: {tags.Count} | Janela: {horasHistorico} h");
-        log.WriteLine($"Treino ({periodo.Modo}): [{periodo.Inicio:O}, {periodo.Fim:O}{(periodo.IncluiFim ? "]" : ")")} " +
-                      $"| Replay: [{t0:O}, {fim:O}]");
+        int? minutosFalhaTreino = null;
+        if (perfisArquivo is not null)
+        {
+            log.WriteLine($"Perfis (--perfis): {perfisArquivo.Caminho} | SHA-256 {perfisArquivo.Sha256} | " +
+                          $"{perfisArquivo.PorTag.Count} perfis no arquivo; treino nao executado | Replay: [{t0:O}, {fim:O}]");
+            log.WriteLine("Trava TAG73 (treino): nao se aplica (--perfis; nenhum treino).");
+        }
+        else
+        {
+            log.WriteLine($"Treino ({periodo.Modo}): [{periodo.Inicio:O}, {periodo.Fim:O}{(periodo.IncluiFim ? "]" : ")")} " +
+                          $"| Replay: [{t0:O}, {fim:O}]");
 
-        // Trava do gabarito: nunca treinar sobre falha rotulada sem pedir.
-        var minutosFalhaTreino = CountLabelMinutes(dataset, periodo.Inicio, periodo.Fim, periodo.IncluiFim);
-        CheckLabel(log, "treino", minutosFalhaTreino, periodo.Inicio, periodo.Fim, options.PermitirFalhaNoTreino);
+            // Trava do gabarito: nunca treinar sobre falha rotulada sem pedir.
+            minutosFalhaTreino = CountLabelMinutes(dataset, periodo.Inicio, periodo.Fim, periodo.IncluiFim);
+            CheckLabel(log, "treino", minutosFalhaTreino, periodo.Inicio, periodo.Fim, options.PermitirFalhaNoTreino);
+        }
 
         int? minutosFalhaRegime = null;
         if (regimes.Count > 0)
@@ -458,36 +491,62 @@ public static class Cp300Replay
         var ignoradas = new List<string>();
         var treinadas = new List<string>();
         var pontosTreino = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        IHistoricoService trainingHistory;
-        if (periodo.PorPeriodo)
+        if (perfisArquivo is not null)
         {
-            trainingHistory = new FixedWindowHistorySource(dataset.Readings, periodo.Inicio, periodo.Fim);
+            // BACKLOG 27.1: em vez do treino, os perfis do arquivo (copias com o
+            // nome da tag do CSV) entram no PerfisIa em memoria. A deteccao le
+            // dali do mesmo jeito que le o perfil treinado.
+            foreach (var tag in tags)
+                db.PerfisIa.Add(perfisArquivo.CopiaPara(tag, clienteId));
+            await db.SaveChangesAsync();
+            foreach (var tag in tags)
+            {
+                var perfil = perfisArquivo.Buscar(tag)!;
+                treinadas.Add(tag);
+                log.WriteLine($"Perfil {tag}: (arquivo) media={Fmt(perfil.Media)} desvio={Fmt(perfil.DesvioPadrao)} " +
+                              $"deadband={Fmt(perfil.VariacaoMinimaRelevante)} confianca={Fmt(perfil.ConfiancaDeadband)} " +
+                              $"usados={perfil.TotalRegistrosUsados} outliers={perfil.TotalOutliersRemovidos}");
+            }
+
+            foreach (var tag in semPerfil)
+                ignoradas.Add($"{tag}: sem perfil em --perfis");
+            foreach (var nome in perfisArquivo.PorTag.Keys.Where(k => !tags.Contains(k, StringComparer.OrdinalIgnoreCase))
+                         .Order(StringComparer.Ordinal))
+                log.WriteLine($"Perfis: {nome} esta no arquivo e fica fora do replay.");
         }
         else
         {
-            history.Clock = t0;
-            trainingHistory = history;
-        }
-
-        var trainer = new PerfilTagService(trainingHistory, db, new HistoricoLimpezaService());
-        foreach (var tag in tags)
-        {
-            var pontos = trainingHistory.BuscarHistorico(clienteId, tag, TipoTagPadrao).Count;
-            pontosTreino[tag] = pontos;
-            try
+            IHistoricoService trainingHistory;
+            if (periodo.PorPeriodo)
             {
-                var perfil = trainer.TreinarPerfil(clienteId, tag);
-                perfil.DataTreinamento = periodo.Fim;
-                await db.SaveChangesAsync();
-                treinadas.Add(tag);
-                log.WriteLine($"Perfil {tag}: pontos_treino={pontos} media={Fmt(perfil.Media)} desvio={Fmt(perfil.DesvioPadrao)} " +
-                              $"deadband={Fmt(perfil.VariacaoMinimaRelevante)} usados={perfil.TotalRegistrosUsados} " +
-                              $"outliers={perfil.TotalOutliersRemovidos}");
+                trainingHistory = new FixedWindowHistorySource(dataset.Readings, periodo.Inicio, periodo.Fim);
             }
-            catch (Exception ex)
+            else
             {
-                ignoradas.Add($"{tag}: treino falhou ({ex.Message})");
-                log.WriteLine($"Perfil {tag}: pontos_treino={pontos} NAO treinado ({ex.Message})");
+                history.Clock = t0;
+                trainingHistory = history;
+            }
+
+            var trainer = new PerfilTagService(trainingHistory, db, new HistoricoLimpezaService());
+            foreach (var tag in tags)
+            {
+                var pontos = trainingHistory.BuscarHistorico(clienteId, tag, TipoTagPadrao).Count;
+                pontosTreino[tag] = pontos;
+                try
+                {
+                    var perfil = trainer.TreinarPerfil(clienteId, tag);
+                    perfil.DataTreinamento = periodo.Fim;
+                    await db.SaveChangesAsync();
+                    treinadas.Add(tag);
+                    log.WriteLine($"Perfil {tag}: pontos_treino={pontos} media={Fmt(perfil.Media)} desvio={Fmt(perfil.DesvioPadrao)} " +
+                                  $"deadband={Fmt(perfil.VariacaoMinimaRelevante)} usados={perfil.TotalRegistrosUsados} " +
+                                  $"outliers={perfil.TotalOutliersRemovidos}");
+                }
+                catch (Exception ex)
+                {
+                    ignoradas.Add($"{tag}: treino falhou ({ex.Message})");
+                    log.WriteLine($"Perfil {tag}: pontos_treino={pontos} NAO treinado ({ex.Message})");
+                }
             }
         }
 
@@ -607,7 +666,9 @@ public static class Cp300Replay
             InicioReplay = t0,
             PontosTreino = pontosTreino,
             MinutosFalhaNoTreino = minutosFalhaTreino,
-            MinutosFalhaNaJanelaDoRegime = minutosFalhaRegime
+            MinutosFalhaNaJanelaDoRegime = minutosFalhaRegime,
+            PerfisArquivo = perfisArquivo?.Caminho,
+            PerfisSha256 = perfisArquivo?.Sha256
         };
         log.WriteLine($"Leituras: {leituras} | Anomalias: {anomalias} | Erros: {erros} | " +
                       $"Divergencias: {divergencias} | Valores descartados no CSV: {dataset.DiscardedValues}");
@@ -659,6 +720,17 @@ public static class Cp300Replay
 
     private static TrainingPeriod ResolveTrainingPeriod(Cp300ReplayOptions options, int horasHistorico)
     {
+        if (options.PerfisPath is not null)
+        {
+            // BACKLOG 27.1: sem treino. O "periodo" fica vazio em InicioReplay.
+            if (options.InstanteTreino is not null || options.TreinoInicio is not null || options.TreinoFim is not null)
+                throw new ArgumentException(
+                    "--perfis substitui o treino: nao combina com --treino-ate nem com --treino-inicio/--treino-fim.");
+            if (options.InicioReplay is not DateTime inicioReplay)
+                throw new ArgumentException("--perfis exige --inicio (sem treino, nao ha de onde tirar o inicio do replay).");
+            return new TrainingPeriod(inicioReplay, inicioReplay, false, inicioReplay, false);
+        }
+
         var porPeriodo = options.TreinoInicio is not null || options.TreinoFim is not null;
         if (porPeriodo)
         {
@@ -683,7 +755,7 @@ public static class Cp300Replay
     }
 
     /// <summary>Minutos com TAG73 = 1 no intervalo; null se o CSV nao tem TAG73.</summary>
-    private static int? CountLabelMinutes(Cp300Dataset dataset, DateTime inicio, DateTime fim, bool inclusiveEnd)
+    internal static int? CountLabelMinutes(Cp300Dataset dataset, DateTime inicio, DateTime fim, bool inclusiveEnd)
     {
         var key = dataset.Readings.Keys.FirstOrDefault(
             k => string.Equals(k, LabelActiveTag, StringComparison.OrdinalIgnoreCase));
@@ -694,7 +766,7 @@ public static class Cp300Replay
             r.DataHora >= inicio && (inclusiveEnd ? r.DataHora <= fim : r.DataHora < fim) && r.Valor >= 0.5f);
     }
 
-    private static void CheckLabel(TextWriter log, string onde, int? minutos, DateTime inicio, DateTime fim, bool permitir)
+    internal static void CheckLabel(TextWriter log, string onde, int? minutos, DateTime inicio, DateTime fim, bool permitir)
     {
         if (minutos is null)
         {
@@ -820,7 +892,26 @@ public static class Cp300Replay
                (foraDoMapa.Count == 0 ? "nenhum" : string.Join(", ", foraDoMapa.Select(p => $"{p.Key} ({p.Value})")));
     }
 
-    private static List<string> SelectTags(Cp300Dataset dataset, IReadOnlyList<string>? requested)
+    /// <summary>
+    /// BACKLOG 27.1 (decisao 3): com --tags, toda tag pedida precisa de perfil
+    /// no arquivo (senao, erro). Sem --tags, ficam as tags do CSV com perfil;
+    /// as outras vao para <paramref name="semPerfil"/>.
+    /// </summary>
+    private static List<string> FiltrarTagsComPerfil(
+        List<string> tags, Cp300PerfisArquivo perfis, bool explicitas, List<string> semPerfil)
+    {
+        var faltando = tags.Where(t => perfis.Buscar(t) is null).ToList();
+        if (explicitas && faltando.Count > 0)
+            throw new ArgumentException(
+                $"--perfis: sem perfil no arquivo para {string.Join(", ", faltando)} (pedidas em --tags).");
+        semPerfil.AddRange(faltando);
+        var result = tags.Where(t => perfis.Buscar(t) is not null).ToList();
+        if (result.Count == 0)
+            throw new ArgumentException("--perfis: nenhuma tag do CSV tem perfil no arquivo.");
+        return result;
+    }
+
+    internal static List<string> SelectTags(Cp300Dataset dataset, IReadOnlyList<string>? requested)
     {
         if (requested is null || requested.Count == 0)
         {

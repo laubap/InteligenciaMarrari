@@ -6,7 +6,92 @@ using IAApi.Cp300OfflineReplay;
 // Subcomando "placar": so le CSVs (replay + gabarito) e o mapa JSON.
 if (args.Length > 0 && string.Equals(args[0], "placar", StringComparison.OrdinalIgnoreCase))
     return Cp300PlacarCli.Run(args[1..]);
+// Subcomando "simular-perfis" (BACKLOG 27.1): so le o CSV (e o JSON de perfis
+// atuais, se vier) e grava o JSON dos candidatos e o relatorio.
+if (args.Length > 0 && string.Equals(args[0], "simular-perfis", StringComparison.OrdinalIgnoreCase))
+    return await Cp300SimularPerfisCli.RunAsync(args[1..]);
 return await Cp300ReplayCli.RunAsync(args);
+
+internal static class Cp300SimularPerfisCli
+{
+    private const string Usage =
+        "Uso: dotnet run --project tools/Cp300OfflineReplay -- simular-perfis " +
+        "--entrada <historico.csv> --inicio <yyyy-MM-ddTHH:mm> --fim <yyyy-MM-ddTHH:mm> --saida <candidato.json> " +
+        "[--cliente PK2] [--tags TAG22,TAG23,...] [--perfis-atuais <q3.json>] [--verbose]";
+
+    public static async Task<int> RunAsync(string[] args)
+    {
+        var parsed = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        string[] valued = ["entrada", "inicio", "fim", "saida", "cliente", "tags", "perfis-atuais"];
+        for (var i = 0; i < args.Length; i++)
+        {
+            var name = args[i].StartsWith("--", StringComparison.Ordinal) ? args[i][2..] : null;
+            if (name is not null && string.Equals(name, "verbose", StringComparison.OrdinalIgnoreCase))
+            {
+                parsed[name] = null;
+                continue;
+            }
+
+            if (name is null || !valued.Contains(name, StringComparer.OrdinalIgnoreCase) || i + 1 >= args.Length)
+            {
+                Console.Error.WriteLine(name is null ? $"Argumento inesperado: {args[i]}" : $"Opcao invalida ou sem valor: {args[i]}");
+                Console.Error.WriteLine(Usage);
+                return 2;
+            }
+
+            parsed[name] = args[++i];
+        }
+
+        if (parsed.GetValueOrDefault("entrada") is not { } entrada || parsed.GetValueOrDefault("saida") is not { } saida ||
+            parsed.GetValueOrDefault("inicio") is not { } inicio || parsed.GetValueOrDefault("fim") is not { } fim)
+        {
+            Console.Error.WriteLine(Usage);
+            return 2;
+        }
+
+        var stdout = Console.Out;
+        try
+        {
+            var options = new Cp300SimularPerfisOptions
+            {
+                CsvEntrada = entrada,
+                JsonSaida = saida,
+                Inicio = Cp300ReplayCli.ParseDate(inicio),
+                Fim = Cp300ReplayCli.ParseDate(fim),
+                ClienteId = parsed.GetValueOrDefault("cliente"),
+                Tags = parsed.GetValueOrDefault("tags")?
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+                PerfisAtuaisPath = parsed.GetValueOrDefault("perfis-atuais"),
+                Log = stdout
+            };
+
+            // O runtime escreve no console; sem --verbose, so a ferramenta.
+            if (!parsed.ContainsKey("verbose"))
+                Console.SetOut(TextWriter.Null);
+
+            var resumo = await Cp300SimularPerfis.RunAsync(options);
+            stdout.WriteLine($"Saida: {resumo.JsonSaida}");
+            stdout.WriteLine($"Relatorio: {resumo.RelatorioSaida}");
+            // Decisao 5 (18/11): com bloqueio, o JSON sai sem a tag e o codigo e 1.
+            return resumo.TagsBloqueadas.Count == 0 ? 0 : 1;
+        }
+        catch (Exception ex) when (ex is ArgumentException or FormatException)
+        {
+            Console.Error.WriteLine(ex.Message);
+            Console.Error.WriteLine(Usage);
+            return 2;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"SIMULAR-PERFIS FALHOU: {ex.Message}");
+            return 1;
+        }
+        finally
+        {
+            Console.SetOut(stdout);
+        }
+    }
+}
 
 internal static class Cp300PlacarCli
 {
@@ -90,7 +175,8 @@ internal static class Cp300ReplayCli
     private const string Usage =
         "Uso: dotnet run --project tools/Cp300OfflineReplay -- " +
         "--entrada <historico.csv> --saida <replay.csv> " +
-        "(--treino-ate <yyyy-MM-ddTHH:mm:ss> | --treino-inicio <data> --treino-fim <data> [--inicio <data>]) " +
+        "(--treino-ate <yyyy-MM-ddTHH:mm:ss> | --treino-inicio <data> --treino-fim <data> [--inicio <data>] | " +
+        "--perfis <perfis.json> --inicio <data>) " +
         "[--fim <yyyy-MM-ddTHH:mm:ss>] [--cliente PK2] [--tags TAG22,TAG23,...] " +
         "[--appsettings appsettings.json] [--horas-historico N] [--historico-inclui-atual] [--historico-causal] " +
         "[--regime TAGx=TAGy]... [--regime-combinado [--regime TAGx=TAGa+TAGb+TAGc]... [--regime-mapa \"TAGa=2:2;*:0\"]...] " +
@@ -122,7 +208,8 @@ internal static class Cp300ReplayCli
 
         if (!parsed.TryGetValue("entrada", out var entrada) || entrada is null ||
             !parsed.TryGetValue("saida", out var saida) || saida is null ||
-            (!parsed.ContainsKey("treino-ate") && !parsed.ContainsKey("treino-inicio") && !parsed.ContainsKey("treino-fim")))
+            (!parsed.ContainsKey("treino-ate") && !parsed.ContainsKey("treino-inicio") && !parsed.ContainsKey("treino-fim") &&
+             !parsed.ContainsKey("perfis")))
         {
             Console.Error.WriteLine(Usage);
             return 2;
@@ -156,6 +243,7 @@ internal static class Cp300ReplayCli
                 RegimeCombinado = parsed.ContainsKey("regime-combinado"),
                 MapasRegime = mapas,
                 DetectorValorCongelado = parsed.ContainsKey("detector-congelado"),
+                PerfisPath = parsed.GetValueOrDefault("perfis"),
                 Log = stdout
             };
 
@@ -191,7 +279,7 @@ internal static class Cp300ReplayCli
     private static DateTime? OptionalDate(Dictionary<string, string?> parsed, string name) =>
         parsed.TryGetValue(name, out var text) && text is not null ? ParseDate(text) : null;
 
-    private static DateTime ParseDate(string text) =>
+    internal static DateTime ParseDate(string text) =>
         DateTime.ParseExact(text, ["yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd HH:mm:ss"],
             CultureInfo.InvariantCulture, DateTimeStyles.None);
 
@@ -199,7 +287,8 @@ internal static class Cp300ReplayCli
     {
         string[] flags = ["historico-inclui-atual", "historico-causal", "verbose", "permitir-falha-no-treino", "regime-combinado",
             "detector-congelado"];
-        string[] valued = ["entrada", "saida", "treino-ate", "treino-inicio", "treino-fim", "inicio", "fim", "cliente", "tags", "appsettings", "horas-historico"];
+        string[] valued = ["entrada", "saida", "treino-ate", "treino-inicio", "treino-fim", "inicio", "fim", "cliente", "tags", "appsettings", "horas-historico",
+            "perfis"];
         var result = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < args.Length; i++)
         {

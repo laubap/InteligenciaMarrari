@@ -82,7 +82,8 @@ dotnet run --project tools/Cp300OfflineReplay -- `
 |---|---|
 | `--treino-ate T` | Treina o perfil com `[T − HorasHistorico, T)` usando o `PerfilTagService` real, como em produção. O replay começa em T. |
 | `--treino-inicio A --treino-fim B` | **Alternativa a `--treino-ate`** (não combinar os dois). Treina o perfil com `[A, B)`, também com o `PerfilTagService` real. Permite escolher um período limpo (por exemplo, o preset 5) em vez das 24 h anteriores. |
-| `--inicio R` | Só com `--treino-inicio/--treino-fim`: início do replay. Padrão: `--treino-fim`. Não pode ser anterior a `--treino-fim`. |
+| `--inicio R` | Com `--treino-inicio/--treino-fim`: início do replay. Padrão: `--treino-fim`. Não pode ser anterior a `--treino-fim`. Com `--perfis`: obrigatório. |
+| `--perfis <json>` | BACKLOG 27.1: **terceira alternativa ao treino** (não combina com `--treino-*`; exige `--inicio`). Os perfis do arquivo (formato Q3, seção 2.5) entram no `PerfisIa` em memória no lugar do treino; o resto do replay não muda. A trava de TAG73 do treino não se aplica. **Sem a opção, a saída é a anterior, byte a byte.** |
 | `--permitir-falha-no-treino` | Força a execução quando a trava de TAG73 encontra falha rotulada (seção 2.1). Sai um aviso no log. |
 | `--fim` | Fim do replay, inclusivo. Padrão: última leitura do CSV. |
 | `--tags` | Lista separada por vírgula. Padrão: todas do CSV, menos TAG60–TAG81. Rótulos são sempre recusados. |
@@ -158,6 +159,34 @@ Regime TAG29 <- TAG42+TAG43+TAG46, pontos por chave na primeira janela movel: ..
 - `-HistoricoCausal` (P31, só na comparação): acrescenta `--historico-causal` a cada execução e compara com a **mesma** referência. Esperado: 0 diferenças. O `-Gerar` recusa a opção.
 - Teste golden sem dados industriais: `Cp300OfflineReplayTests.Golden_BombasComRegime_SaidaIdenticaAReferencia`, referência em `IAApi.Tests/Cp300Replay/Golden/`. Roda com a chave desligada e ligada, contra a mesma referência. Regravar de propósito com `IAAPI_ATUALIZAR_GOLDEN=1` (só a partir da execução sem a chave).
 - RC-10: `Golden_BombasComRegimeCombinado_SaidaIdenticaAReferencia` (`--regime-combinado`, `TAG29=TAG42+TAG43+TAG46`, `TAG30=TAG43+TAG42`, mapas de §6.2), referência `replay_bombas_regime_combinado.csv`. O `Compare-Replay.ps1` não usa `--regime-combinado`: ele prova que a saída sem a opção não mudou.
+
+### 2.5 Perfis de arquivo (`--perfis`) e candidatos (`simular-perfis`) — BACKLOG 27.1
+
+```powershell
+# Candidatos: PerfilTagService.SimularPerfilPorPeriodo de produção sobre o CSV
+dotnet run --project tools/Cp300OfflineReplay -- simular-perfis `
+    --entrada .\dados\cp300_09a13nov.csv --cliente PK2 --tags TAG22,TAG23 `
+    --inicio 2026-11-12T15:00 --fim 2026-11-13T15:00 `
+    --saida .\dados\27_2\cand.json --perfis-atuais .\dados\27_2\q3_PerfisIa_PK2.json
+
+# Replay com perfis fixos (os do banco ou os candidatos)
+dotnet run --project tools/Cp300OfflineReplay -- `
+    --entrada .\dados\cp300_09a13nov.csv --saida .\dados\27_2\r.csv --cliente PK2 --tags TAG22,TAG23 `
+    --perfis .\dados\27_2\cand.json --inicio 2026-11-13T15:00 --fim 2026-11-13T22:59
+```
+
+- **Formato (Q3, o de `tools/D3c/d3c_ler_copia.py`):** `{ "origem", "tabela": "PerfisIa", "clienteId", "colunas", "linhas": [ { coluna: valor } ] }`.
+  - `TagName` como no banco (`PK2.TAG22`) ou curto (`TAG22`): o prefixo `<cliente>.` é retirado sem diferenciar maiúsculas.
+  - Obrigatórios: `TagName` e os 4 campos da detecção (`Media`, `DesvioPadrao`, `VariacaoMinimaRelevante`, `ConfiancaDeadband`), finitos. As outras colunas de `PerfisIa` são carregadas se vierem; datas como texto (`yyyy-MM-dd HH:mm:ss[.fffffff]`), `bool` como `true/false` ou `0/1`; `Id` é ignorado.
+  - Cliente: `clienteId` na raiz e/ou `ClienteId` em cada linha; todos iguais ao do CSV.
+- **Recusas de `--perfis` (código 2, nada gravado):** arquivo ausente ou JSON inválido; `tabela` diferente de `PerfisIa`; `linhas` vazia; cliente diferente do CSV; tag repetida; rótulo TAG60–TAG81; campo da detecção ausente ou não numérico; coluna desconhecida; tag de `--tags` sem perfil no arquivo; combinação com `--treino-*`; falta de `--inicio`.
+- **Sem `--tags`:** só as tags do CSV que têm perfil; as outras saem como `Ignorada: TAGnn: sem perfil em --perfis`. Tags do arquivo fora do CSV aparecem no log (`esta no arquivo e fica fora do replay`).
+- **Log:** `Perfis (--perfis): <arquivo> | SHA-256 ... | N perfis no arquivo; treino nao executado` e uma linha `Perfil TAGnn: (arquivo) media=... desvio=... deadband=... confianca=...` por tag. O resumo traz `PerfisArquivo` e `PerfisSha256`; `PontosTreino` fica vazio e `MinutosFalhaNoTreino`, nulo.
+- **`simular-perfis`:** chama o `SimularPerfilPorPeriodo` sem mudança, com o histórico do CSV em `[inicio, fim)`, `agora` = fim e os limites padrão de `TreinoPerfil` (os da API). Aplica a trava de TAG73 no período (recusa, código 1). Com `--perfis-atuais`, carrega o perfil atual antes, e os avisos saem contra ele (`mudanca_grande`).
+  - Saída: o JSON no formato Q3 (sem `Id`, `TagName` como no banco, `DataTreinamento` = fim, sem `simulacaoId`) e `<nome>.avisos.md` ao lado (pontos, atual → candidato, bloqueios, avisos e informações).
+  - Tag com bloqueio fica fora do JSON e vai para o relatório; código 1. Sem bloqueio, código 0.
+  - **Limitação offline:** o banco em memória não tem anomalias nem regime cadastrados; `anomalias_no_periodo` e `regime_ativo` não são avaliados.
+- **Equivalência:** `simular-perfis` num período e `--perfis` com o JSON gerado dão a **mesma saída, byte a byte,** que `--treino-inicio/--treino-fim` no mesmo período (teste `Perfis_DoSimularPerfis_SaidaIgualAoTreinoPorPeriodo_ByteAByte`).
 
 ## 3. O que é igual à produção
 

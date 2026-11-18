@@ -111,6 +111,11 @@ Ordem: primeiro medição e diagnóstico, depois correções. **Nenhuma tarefa e
 > - **Falta a fase 7:** conferir o log na próxima sessão com a API, com aprovação própria.
 > - Detalhe na tarefa 37, "D3c".
 
+> **Atualização 2026-11-18 (tarefa 27: plano da 27.1/27.2 aprovado; 27.1 feita, sem commit, aguardando aprovação):**
+> - O replay ganhou `--perfis <json>` (formato Q3, substitui só o treino) e o subcomando `simular-perfis` (`SimularPerfilPorPeriodo` de produção sobre o CSV). Período candidato: 12/11 15:00 a 13/11 15:00. **Pendente:** confirmar quanto tempo de histórico o PSi4 guarda.
+> - **[teste]** 31 testes novos; suíte **1490/1490**; `Compare-Replay.ps1` com 0 diferenças em 12, normal e com `-HistoricoCausal`; golden intacto. INV §4.3 reproduzida com o Q3.
+> - Não muda a detecção. Detalhe na tarefa 27, "27.1 e 27.2" e "27.1".
+
 **O que mudou nesta sessão**
 - A antiga tarefa 1 (recuperar a tabela de cenários) foi **concluída**: `CENARIOS_CP300.md`. O que falta virou a nova tarefa 1 (exportar o histórico).
 - O inventário do banco (antiga 5) **subiu para 2**: é a forma mais barata de confirmar três achados (rótulo como `TagRegime`, `TipoRepresentacao` e perfil colapsado em zero).
@@ -1158,6 +1163,52 @@ Tudo nesta tabela foi **confirmado no código**. Os efeitos em teste real estão
   - 8, que esta tarefa absorve no 27.3.
   - 27.1 e 27.2 podem ser feitos sem o Bridge, sem a API e sem a 25.
 - **Continua valendo:** P01 (IQR na TAG24) e P02 (reserva parada) não se resolvem com o retreino; ver as tarefas 9, 12 e 24.
+
+#### 27.1 e 27.2 — plano e decisões (aprovados pela responsável em 2026-11-18)
+- **Achados que mudaram o desenho [arquivo/código]:**
+  - no `PerfisIa` (e no JSON Q3), o `TagName` é `PK2.TAG22`; no `dados/cp300_09a13nov.csv`, é `TAG22` (com `ClienteId = PK2`);
+  - o Q3 tem o formato `{origem, tabela, clienteId, colunas, linhas[]}`, com as 20 colunas; as datas vêm como texto do SQLite e os `bool` como 0/1;
+  - a regra P21 já está no subcomando `placar`; falta só comparar dois placares;
+  - o mapa do placar não tem tag de estado das bombas.
+- **Decisões:**
+  1. **Formato único:** o do Q3 (o mesmo do `tools/D3c/d3c_ler_copia.py`); o candidato sai no mesmo formato.
+  2. **Nomes:** na leitura, aceita `PK2.TAG22` e `TAG22` (retira o prefixo `<cliente>.`, sem diferenciar maiúsculas); o candidato é gravado como no banco (`PK2.TAG22`).
+  3. **Tag de `--tags` sem perfil no JSON:** erro (código 2). Sem `--tags`, só as tags que estão no JSON e no CSV; as outras aparecem como `Ignorada: sem perfil`.
+  4. **Campos obrigatórios:** `TagName` e os 4 da detecção (`Media`, `DesvioPadrao`, `VariacaoMinimaRelevante`, `ConfiancaDeadband`), finitos. As outras colunas são carregadas se vierem; `Id` é ignorado; coluna desconhecida é recusada.
+  5. **Candidato com bloqueio:** o JSON é gravado sem essa tag, o bloqueio vai para o relatório, e a saída é código 1.
+  6. **Período candidato:** só **12/11 15:00 a 13/11 15:00** por enquanto. **Pendente:** confirmar quanto tempo de histórico o PSi4 guarda; na demo, esse período precisa estar disponível no Bridge (liga-se ao risco de demo acima e à 27.5).
+  7. **Configuração:** sem regime e com `--historico-causal`.
+  8. **B-02:** falsos de TAG28/30/32 contados por valor da **TAG43** (contagem por valor, sem definir "parada").
+  9. **Regra para aceitar o candidato numa tag:** nenhum evento detectado pelo banco é perdido; atraso no máximo **2 min** maior; falsos fora no máximo **10 % acima** do banco; **TAG24 na madrugada sem piorar**.
+  10. O rascunho do inventário não vem para o repositório: o `--perfis` cobre o uso dele; fica em `dados/inventario_pk2/` como registro.
+  11. Orquestração da 27.2 num script (`Medir-Perfis.ps1`).
+  12. **Commits:** (1) `--perfis` + `simular-perfis`; (2) `placar-comparar` + script; depois a execução da 27.2, com a tabela registrada aqui. O Q3 é copiado para `dados/27_2/` conferindo o hash; as rodadas nunca leem nem escrevem na pasta do backup.
+- **27.1 (`--perfis <json>`):** substitui **só o treino**: as linhas do JSON entram no `PerfisIa` em memória em vez do `TreinarPerfil`; a detecção, o histórico móvel, o regime e as colunas da saída não mudam. Não combina com `--treino-*`; exige `--inicio`. Recusas (código 2, nada gravado): cliente diferente do CSV, tag repetida, rótulo TAG60–TAG81, campo da detecção ausente ou não finito, coluna desconhecida, tag pedida sem perfil.
+- **`simular-perfis`:** `PerfilTagService.SimularPerfilPorPeriodo` sem mudança, com o histórico do CSV (`[inicio, fim)`), `agora = fim` e os limites padrão de `TreinoPerfil`; trava da TAG73 no período; `--perfis-atuais <q3>` carrega o perfil do banco antes, para os avisos contra ele (prévia offline da 27.5). Saída: JSON no formato Q3 (`DataTreinamento = fim`, sem `simulacaoId`) e um relatório `.avisos.md`.
+- **27.2:** 4 janelas fora da amostra (preset 1, madrugada de 11/11, preset 6, preset 3 de 13/11 15:00–22:59) × {banco, candidato}; `placar-comparar` (reaproveita `Cp300Placar.Calcular`) por tag e por evento, por janela e somado, com a contagem por valor da TAG43; confirmação final com o JSON misto (as tags aceitas do candidato e as outras do banco).
+- **Aceite do 27.1:** `Compare-Replay.ps1` normal e com `-HistoricoCausal` com 0 diferenças; golden intacto; suíte completa (base 1459) mais os testes novos; teste de ponta a ponta (`simular-perfis` → `--perfis` igual, byte a byte, ao `--treino-inicio/--treino-fim` no mesmo período); INV §4.3 com o Q3 (antes, conferir que os 4 campos do Q3 são iguais aos do `perfil_real_entrada.json`).
+
+#### 27.1 — `--perfis` e `simular-perfis` (✅ feito em 2026-11-18; sem commit, aguardando aprovação)
+- **O que faz [código]:** como no plano acima (decisões 1 a 5). Detalhe de uso no `tools/Cp300OfflineReplay/README.md` §2.5.
+  - `--perfis`: um ramo no `ResolveTrainingPeriod` e um `if/else` no bloco do treino de `Cp300Replay.RunAsync`. **O caminho sem a opção ficou o mesmo** (só reindentado dentro do `else`); nenhuma linha de log nova nele.
+  - `simular-perfis`: subcomando novo; chama o `PerfilTagService.SimularPerfilPorPeriodo` **sem mudança** (nada em `Services/` foi alterado).
+- **Arquivos:**
+  - alterados: `tools/Cp300OfflineReplay/Cp300Replay.cs` (`PerfisPath`, `PerfisArquivo`/`PerfisSha256` no resumo, `FiltrarTagsComPerfil`; `SelectTags`, `CountLabelMinutes` e `CheckLabel` de `private` para `internal`, para o subcomando reaproveitar), `Program.cs` (`--perfis`, subcomando `simular-perfis`, `ParseDate` `internal`), `README.md` (§2 e §2.5), `IAApi.Tests/Cp300Replay/Cp300OfflineReplayTests.cs` (só `partial`, para os testes novos reaproveitarem a fixture);
+  - novos: `tools/Cp300OfflineReplay/Cp300Perfis.cs` (ler e gravar no formato Q3; `simular-perfis`) e `IAApi.Tests/Cp300Replay/Cp300OfflineReplayPerfisTests.cs`.
+  - **Por que um arquivo novo:** não havia leitor de perfis no repositório; o rascunho do inventário fica fora (decisão 10).
+- **Testes [teste]:** 31 novos (com os casos de `[Theory]`), offline (arquivos temporários e SQLite em memória).
+  - Cobrem: **`simular-perfis` → `--perfis` com saída igual, byte a byte, ao `--treino-inicio/--treino-fim`**; formato Q3 com as 20 colunas substituindo o perfil na detecção; 16 recusas sem gravar a saída; sem `--tags`; trava do treino que não se aplica; trava da TAG73 no `simular-perfis`; bloqueio (JSON sem a tag, relatório); avisos contra os perfis atuais; ida e volta de todas as colunas (carimbo igual); colunas = propriedades de `TagPerfilIa`; nome curto.
+  - Mutação (revertida): gravar os `double` arredondados a 4 casas → 2 falhas (ponta a ponta e ida e volta).
+  - **Suíte completa: 1490/1490** (1459 + 31). `IAAPI_ATUALIZAR_GOLDEN` vazia; golden sem mudança (os 2 testes golden passam, com a chave desligada e ligada).
+  - **`Compare-Replay.ps1`: 0 diferenças em 12 execuções** (`dados/rc2_rodadas/20261118_133532`); **com `-HistoricoCausal`: 0 diferenças em 12** (`dados/rc2_rodadas/20261118_134113`).
+- **Conferência com dados observados [arquivo, offline]:** em `dados/27_2/` (fora do git).
+  - Q3 copiado do backup do D3c com o mesmo SHA-256 (`D33500D8…F121`); os 4 campos da detecção são iguais aos do `perfil_real_entrada.json` (cópia de 13/11) nas 12 tags.
+  - **INV §4.3 reproduzida com `--perfis` e o Q3** (12/11 14:20–14:52, 12 tags, sem regime): nas 50 decisões, **média 32,2, máx. 53,0, mín. 13,9, 0 alarmes**; diferença máxima de nota 0,0005 (arredondamento do CSV do inventário); 0 decisões diferentes.
+  - **`simular-perfis` no período aprovado** (12/11 15:00 a 13/11 15:00, `--perfis-atuais` = Q3): 1.437 pontos por tag, 0 bloqueios, TAG73 = 0; **média, desvio, deadband, usados e outliers iguais aos do `dados/p3b_sem.stdout` nas 12 tags**; avisos **iguais aos esperados na 27.5**: `pontos_removidos` só na TAG24 e `mudanca_grande` em TAG24/27/28/30/31/32. Candidato em `dados/27_2/cand_1215_1315.json` (SHA-256 `ACA562E4…C22B`), relatório `cand_1215_1315.avisos.md`. Isso só prepara a 27.2; a medição não foi feita.
+- **Não testado:** a linha de comando pelos testes automatizados (os testes chamam a API pública da ferramenta; a linha de comando foi exercitada só nas duas execuções acima).
+- A API não foi subida, o Bridge não foi chamado e o `ia_config.db` não foi aberto.
+- **Impacto na detecção:** nenhum; só ferramenta offline.
+- **Rollback:** reverter o commit. Não há migration nem dados.
 
 ### 28. (LiveMonitor, demo) Toda nota exibida na escala 0–100, ao lado do limiar na mesma escala (P30)
 *Planejada em 2026-11-13; **não implementada, exige aprovação**. Liga-se ao P30 (pendência da tarefa 26) e à demo (mesma regra das tarefas 17–20: não muda decisão, pesos, limiares nem contratos HTTP).*
