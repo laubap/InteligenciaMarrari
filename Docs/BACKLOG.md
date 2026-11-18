@@ -111,10 +111,11 @@ Ordem: primeiro medição e diagnóstico, depois correções. **Nenhuma tarefa e
 > - **Falta a fase 7:** conferir o log na próxima sessão com a API, com aprovação própria.
 > - Detalhe na tarefa 37, "D3c".
 
-> **Atualização 2026-11-18 (tarefa 27: plano da 27.1/27.2 aprovado; 27.1 feita, sem commit, aguardando aprovação):**
+> **Atualização 2026-11-18 (tarefa 27: plano da 27.1/27.2 aprovado; 27.1 feita, ~~sem commit~~ commit `1ca4a0a`):**
 > - O replay ganhou `--perfis <json>` (formato Q3, substitui só o treino) e o subcomando `simular-perfis` (`SimularPerfilPorPeriodo` de produção sobre o CSV). Período candidato: 12/11 15:00 a 13/11 15:00. **Pendente:** confirmar quanto tempo de histórico o PSi4 guarda.
 > - **[teste]** 31 testes novos; suíte **1490/1490**; `Compare-Replay.ps1` com 0 diferenças em 12, normal e com `-HistoricoCausal`; golden intacto. INV §4.3 reproduzida com o Q3.
 > - Não muda a detecção. Detalhe na tarefa 27, "27.1 e 27.2" e "27.1".
+> - **Ainda em 18/11 (ferramentas da 27.2, sem commit, aguardando aprovação):** subcomando `placar-comparar` (regra da decisão 9 por tag, falsos por valor da TAG43) e `Medir-Perfis.ps1` (orquestra a medição, com manifesto). **[teste]** 20 testes novos; suíte **1510/1510**; `Compare-Replay.ps1` com 0 diferenças em 12, normal e com `-HistoricoCausal`; saídas do `placar` iguais byte a byte; `Medir-Perfis.Tests.ps1` 41 de 41. **A medição da 27.2 ainda não foi rodada.** Detalhe na tarefa 27, "27.2 (ferramentas)".
 
 **O que mudou nesta sessão**
 - A antiga tarefa 1 (recuperar a tabela de cenários) foi **concluída**: `CENARIOS_CP300.md`. O que falta virou a nova tarefa 1 (exportar o histórico).
@@ -1188,7 +1189,7 @@ Tudo nesta tabela foi **confirmado no código**. Os efeitos em teste real estão
 - **27.2:** 4 janelas fora da amostra (preset 1, madrugada de 11/11, preset 6, preset 3 de 13/11 15:00–22:59) × {banco, candidato}; `placar-comparar` (reaproveita `Cp300Placar.Calcular`) por tag e por evento, por janela e somado, com a contagem por valor da TAG43; confirmação final com o JSON misto (as tags aceitas do candidato e as outras do banco).
 - **Aceite do 27.1:** `Compare-Replay.ps1` normal e com `-HistoricoCausal` com 0 diferenças; golden intacto; suíte completa (base 1459) mais os testes novos; teste de ponta a ponta (`simular-perfis` → `--perfis` igual, byte a byte, ao `--treino-inicio/--treino-fim` no mesmo período); INV §4.3 com o Q3 (antes, conferir que os 4 campos do Q3 são iguais aos do `perfil_real_entrada.json`).
 
-#### 27.1 — `--perfis` e `simular-perfis` (✅ feito em 2026-11-18; sem commit, aguardando aprovação)
+#### 27.1 — `--perfis` e `simular-perfis` (✅ feito em 2026-11-18; commit `1ca4a0a`)
 - **O que faz [código]:** como no plano acima (decisões 1 a 5). Detalhe de uso no `tools/Cp300OfflineReplay/README.md` §2.5.
   - `--perfis`: um ramo no `ResolveTrainingPeriod` e um `if/else` no bloco do treino de `Cp300Replay.RunAsync`. **O caminho sem a opção ficou o mesmo** (só reindentado dentro do `else`); nenhuma linha de log nova nele.
   - `simular-perfis`: subcomando novo; chama o `PerfilTagService.SimularPerfilPorPeriodo` **sem mudança** (nada em `Services/` foi alterado).
@@ -1206,6 +1207,27 @@ Tudo nesta tabela foi **confirmado no código**. Os efeitos em teste real estão
   - **INV §4.3 reproduzida com `--perfis` e o Q3** (12/11 14:20–14:52, 12 tags, sem regime): nas 50 decisões, **média 32,2, máx. 53,0, mín. 13,9, 0 alarmes**; diferença máxima de nota 0,0005 (arredondamento do CSV do inventário); 0 decisões diferentes.
   - **`simular-perfis` no período aprovado** (12/11 15:00 a 13/11 15:00, `--perfis-atuais` = Q3): 1.437 pontos por tag, 0 bloqueios, TAG73 = 0; **média, desvio, deadband, usados e outliers iguais aos do `dados/p3b_sem.stdout` nas 12 tags**; avisos **iguais aos esperados na 27.5**: `pontos_removidos` só na TAG24 e `mudanca_grande` em TAG24/27/28/30/31/32. Candidato em `dados/27_2/cand_1215_1315.json` (SHA-256 `ACA562E4…C22B`), relatório `cand_1215_1315.avisos.md`. Isso só prepara a 27.2; a medição não foi feita.
 - **Não testado:** a linha de comando pelos testes automatizados (os testes chamam a API pública da ferramenta; a linha de comando foi exercitada só nas duas execuções acima).
+- A API não foi subida, o Bridge não foi chamado e o `ia_config.db` não foi aberto.
+- **Impacto na detecção:** nenhum; só ferramenta offline.
+- **Rollback:** reverter o commit. Não há migration nem dados.
+- **[18/11] Commit `1ca4a0a`** (aprovado pela responsável).
+
+#### 27.2 (ferramentas) — `placar-comparar` e `Medir-Perfis.ps1` (✅ feito em 2026-11-18; sem commit, aguardando aprovação; a medição ainda não foi rodada)
+- **O que faz [código]:** como no plano (decisões 7 a 9, 11 e 12). Uso no `tools/Cp300OfflineReplay/README.md` §6.3 e §6.4.
+  - `placar-comparar`: roda o `Cp300Placar.Calcular` uma vez por rodada (janela × conjunto), recusa rodadas não comparáveis (tags, trecho, eventos ou minutos avaliados diferentes) e aplica a regra da decisão 9 **por tag, somando as janelas**. A detecção da tag é o início da primeira sequência de ≥ 3 min dela no evento (uma tag excluída pela janela de 20 min antes não detecta). Separa os falsos de TAG28/30/32 pelo valor da TAG43 (alinhamento de 2 min, o do relatório de regime).
+  - `Medir-Perfis.ps1`: `simular-perfis` → replays (`--perfis`, sem regime, `--historico-causal`) → `placar-comparar`, com `manifesto.json`. Confere antes de rodar (código 2, nenhuma pasta): arquivos, SHA-256 do Q3, nomes, datas e **período candidato fora das janelas**. `-SoPlanejar` só mostra os comandos.
+  - **Placar:** ganhou `DeteccaoPorTag` (evento) e `MinutosFalsosFora` (tag), só informativos. **As saídas do `placar` não mudaram:** 15 arquivos de 3 replays reais (`preset1_sem`, `preset6_rec`, `madrugada_sem`) iguais, byte a byte, aos do código anterior (o stdout, menos a linha `Saida:`).
+- **Arquivos:**
+  - alterados: `tools/Cp300OfflineReplay/Cp300Placar.cs` (as duas propriedades), `Program.cs` (subcomando `placar-comparar`), `README.md` (§6.3 e §6.4), `IAApi.Tests/Cp300Replay/Cp300PlacarTests.cs` (só `partial`, para reaproveitar a fixture);
+  - novos: `tools/Cp300OfflineReplay/Cp300PlacarComparacao.cs`, `tools/Cp300OfflineReplay/Medir-Perfis.ps1`, `tools/Cp300OfflineReplay/Medir-Perfis.Tests.ps1`, `IAApi.Tests/Cp300Replay/Cp300PlacarComparacaoTests.cs`.
+  - **Por que arquivos novos:** o `placar` compara um replay com o gabarito, não um replay com outro; a comparação reaproveita o cálculo dele em vez de repetir. Não havia script para orquestrar a medição.
+- **Testes [teste]:**
+  - `Cp300PlacarComparacaoTests` (parte da classe `Cp300PlacarTests`): **20 novos**. Cobrem a detecção por tag e os minutos dos falsos no placar; detecção perdida; atraso de +2 min aceito e +3 recusado; ganho só informado; falsos +10 % aceitos, acima recusados, base 0 com 1 a mais recusada; soma das janelas com a regra da noite só na janela da noite; falsos por valor da tag de estado com `sem_estado`; 8 recusas de uso; rodadas não comparáveis; leitura de `--rodada` com caminho `C:\...`; os 5 arquivos de saída.
+  - Mutações (revertidas): atraso `>` → `>=` → 1 falha; limite de falsos sem a margem de 10 % → 1 falha. (A troca `<=` → `<` no limite não muda nada por causa da tolerância de `1e-9` da comparação: mutação equivalente.)
+  - **Suíte completa: 1510/1510** (1490 + 20). `IAAPI_ATUALIZAR_GOLDEN` vazia.
+  - **`Compare-Replay.ps1`: 0 diferenças em 12** (`dados/rc2_rodadas/20261118_140520`); **com `-HistoricoCausal`: 0 diferenças em 12** (`dados/rc2_rodadas/20261118_141019`).
+  - **`Medir-Perfis.Tests.ps1`: 41 de 41.** Sintaxe; `-SoPlanejar` (comandos, sem pasta); 9 recusas com código 2 sem pasta; uma execução de verdade sobre CSV e perfis sintéticos (6 passos, manifesto, relatórios). Na 1ª rodada, a execução pegou um defeito do script: o `ConvertTo-Json` do Windows PowerShell 5.1 falhava com `[ordered]` dentro de uma `List` ao gravar o manifesto; trocado por `[pscustomobject]`.
+- **Não testado:** a medição da 27.2 com os dados reais (próximo passo, com aprovação); a linha de comando do `placar-comparar` só pelo script de teste (os testes C# chamam a classe).
 - A API não foi subida, o Bridge não foi chamado e o `ia_config.db` não foi aberto.
 - **Impacto na detecção:** nenhum; só ferramenta offline.
 - **Rollback:** reverter o commit. Não há migration nem dados.

@@ -273,3 +273,37 @@ Código de saída: 0 = ok; 1 = erro de leitura; 2 = uso incorreto.
 - A regra é mecânica. A duração mínima separa alarmes de 1–2 minutos (ex.: preset 1 com regime combinado, 13:37, 2 min → sinal breve), mas também empurra a detecção quando há um buraco curto no alarme (ex.: preset 6 com regime combinado: 15:32 vira sinal breve de 1 min e a detecção passa a 15:35). Por isso as duas leituras saem lado a lado.
 - Alarmes atribuídos incluem tudo o que a tag elegível alarmou durante o evento, inclusive efeitos indiretos (ex.: TAG29 com a B-01 parada depois do failover do preset 6).
 - Atraso e severidade têm resolução de 1 minuto (amostragem do histórico); o início exato da falha pode estar até 1 min antes.
+
+### 6.3 Comparar conjuntos de perfis (`placar-comparar`) — BACKLOG 27.2
+
+```powershell
+dotnet run --project tools/Cp300OfflineReplay -- placar-comparar `
+    --gabarito .\dados\cp300_09a13nov.csv --saida .\dados\27_2\comparacao --base banco `
+    --rodada preset3:banco=.\dados\27_2\preset3_banco.csv --rodada preset3:cand1215=.\dados\27_2\preset3_cand1215.csv `
+    --estado TAG43=TAG28,TAG30,TAG32 --noite TAG24@madrugada
+```
+
+- Roda o `placar` (mesma regra P21, mesmo mapa) uma vez por `--rodada janela:conjunto=replay.csv`. Toda janela precisa de uma rodada de cada conjunto. As rodadas de uma janela precisam ter as mesmas tags, o mesmo trecho, os mesmos eventos e os mesmos minutos avaliados; senão, a comparação é recusada (código 1).
+- **Regra por tag (decisão 9 de 18/11, somando as janelas), para cada candidato contra a `--base`:**
+  - nenhum evento detectado **pela tag** com a base pode ser perdido com o candidato. A detecção da tag é o início da primeira sequência de ≥ D min dela dentro do evento; uma tag excluída por alarme antes do evento (P21) não detecta;
+  - atraso da tag no máximo `--atraso-maximo` (padrão 2) min maior;
+  - falsos fora no máximo `--falsos-maximo-percentual` (padrão 10) % acima da base; com base 0, nenhum a mais;
+  - `--noite TAG@janela` (padrão `TAG24@madrugada`): falsos fora da tag na janela sem piorar. `--noite nenhuma` desliga.
+  - Detecções ganhas aparecem, mas não mudam a regra.
+- `--estado TAGe=TAGa,TAGb`: falsos fora de TAGa e TAGb contados pelo valor da TAGe (último valor até 2 min antes; senão `sem_estado`), o mesmo alinhamento do relatório de regime (§2.3).
+- **Saídas:** `<prefixo>.md` (resumo por janela e total, regra por tag com os motivos de cada recusa, eventos lado a lado, falsos por estado), `_regra.csv`, `_por_tag.csv`, `_eventos.csv` (com a detecção de cada tag) e `_estado.csv`.
+- Recusas de uso (código 2): base ausente das rodadas, só a base, rodada faltando ou repetida, nome com `:`/`=`, replay inexistente, `--estado` sem as tags.
+- O `placar` ganhou duas informações para isso (`DeteccaoPorTag` no evento e `MinutosFalsosFora` na tag). As saídas dele não mudaram (conferido byte a byte em 3 replays reais).
+
+### 6.4 Medição completa da 27.2 (`Medir-Perfis.ps1`)
+
+```powershell
+.\tools\Cp300OfflineReplay\Medir-Perfis.ps1 -SoPlanejar   # só mostra os comandos
+.\tools\Cp300OfflineReplay\Medir-Perfis.ps1               # roda tudo em dados\27_2\medicao_<data_hora>
+```
+
+- **Passos:** `simular-perfis` para cada `-Candidatos nome=inicio/fim` (com `--perfis-atuais` = o banco); um replay com `--perfis` por janela e conjunto (sem regime, com `--historico-causal`); `placar-comparar` com todas as rodadas, `-Estado` e `-Noite`.
+- **Padrões (decisões de 18/11):** entrada `dados\cp300_09a13nov.csv`; banco `dados\27_2\q3_PerfisIa_PK2.json`, conferido pelo SHA-256 do Q3 do D3c (`-Sha256Banco`); candidato `cand1215` (12/11 15:00 a 13/11 15:00); janelas `preset1`, `madrugada`, `preset6` (11/11) e `preset3` (13/11 15:00–22:59); TAG22 a TAG33; `TAG43=TAG28,TAG30,TAG32`; `TAG24@madrugada`.
+- **Antes de rodar qualquer coisa (código 2, nenhuma pasta criada):** arquivos de entrada, hash do banco, nomes e datas, pasta já existente e **fora da amostra**: o período de um candidato `[inicio, fim)` não pode encostar em nenhuma janela `[inicio, fim]`.
+- Grava `manifesto.json` (commit, SHA-256 da entrada, do banco e de cada saída, comandos e códigos). Para no primeiro passo com código diferente de 0 (código 1), inclusive candidato com bloqueio.
+- Teste do script, sem dados industriais: `powershell -NoProfile -File .\tools\Cp300OfflineReplay\Medir-Perfis.Tests.ps1` (inclui uma execução de verdade sobre CSV sintético, com `-SemBuild`).

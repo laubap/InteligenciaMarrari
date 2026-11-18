@@ -68,11 +68,24 @@ public sealed record Cp300PlacarEvento
     public int MinutosTagAtribuidos { get; init; }
     /// <summary>Minutos-tag com alarme dentro do evento nas demais tags (P21).</summary>
     public int MinutosTagCoincidencia { get; init; }
+    /// <summary>
+    /// BACKLOG 27.2: inicio da primeira sequencia de alarme com >= D minutos de
+    /// cada tag elegivel que detectou o evento (a deteccao do evento e a menor).
+    /// So informativo: nao entra nas saidas do placar.
+    /// </summary>
+    public IReadOnlyDictionary<string, DateTime> DeteccaoPorTag { get; init; } = new Dictionary<string, DateTime>();
     public IReadOnlyList<string> Observacoes { get; init; } = [];
 }
 
 public sealed record Cp300PlacarTag(
-    string Tag, int Avaliados, int AvaliadosFora, int Alarmes, int Atribuidos, int Coincidencias, int FalsosFora);
+    string Tag, int Avaliados, int AvaliadosFora, int Alarmes, int Atribuidos, int Coincidencias, int FalsosFora)
+{
+    /// <summary>
+    /// BACKLOG 27.2: os minutos dos alarmes falsos fora das falhas, em ordem
+    /// (para separar por estado). So informativo: nao entra nas saidas do placar.
+    /// </summary>
+    public IReadOnlyList<DateTime> MinutosFalsosFora { get; init; } = [];
+}
 
 public sealed record Cp300PlacarHora(
     int Hora, int AvaliadosFora, int FalsosFora, IReadOnlyList<(string Tag, int Alarmes)> PorTag);
@@ -389,6 +402,7 @@ public static class Cp300Placar
             var deteccao = new Candidato();
             var breve = new Candidato();
             var atribuidosEvento = 0;
+            var deteccaoPorTag = new Dictionary<string, DateTime>(StringComparer.Ordinal);
             foreach (var tag in elegiveis)
             {
                 var dentro = replay.Alarmes[tag].GetViewBetween(bruto.Inicio, bruto.Fim);
@@ -400,6 +414,7 @@ public static class Cp300Placar
                     if (dur >= d)
                     {
                         deteccao.Considerar(tag, ini, dur);
+                        deteccaoPorTag[tag] = ini;
                         break; // so a primeira sequencia longa de cada tag interessa
                     }
 
@@ -439,6 +454,7 @@ public static class Cp300Placar
                 SeveridadeSinalBreve = breve.Minuto is { } b2 ? Arredondar(ValorEm(series, bruto.Slot.Severidade, b2)) : null,
                 FaseSinalBreve = breve.Minuto is { } b3 ? Arredondar(ValorEm(series, bruto.Slot.Fase, b3)) : null,
                 MinutosTagAtribuidos = atribuidosEvento,
+                DeteccaoPorTag = deteccaoPorTag,
                 Observacoes = obs
             });
         }
@@ -458,6 +474,7 @@ public static class Cp300Placar
         foreach (var tag in tagsReplay)
         {
             int avaliadosFora = 0, alarmes = 0, atrib = 0, coinc = 0, fora = 0;
+            var minutosFora = new List<DateTime>();
             var alarmesTag = replay.Alarmes[tag];
             foreach (var m in replay.Avaliados[tag])
             {
@@ -478,6 +495,7 @@ public static class Cp300Placar
                 else
                 {
                     fora++;
+                    minutosFora.Add(m);
                     var h = porHora[m.Hour];
                     h.Item2++;
                     h.Item3[tag] = h.Item3.GetValueOrDefault(tag) + 1;
@@ -485,7 +503,10 @@ public static class Cp300Placar
                 }
             }
 
-            porTag.Add(new Cp300PlacarTag(tag, replay.Avaliados[tag].Count, avaliadosFora, alarmes, atrib, coinc, fora));
+            porTag.Add(new Cp300PlacarTag(tag, replay.Avaliados[tag].Count, avaliadosFora, alarmes, atrib, coinc, fora)
+            {
+                MinutosFalsosFora = minutosFora
+            });
             total += alarmes; totalAtrib += atrib; totalCoinc += coinc; totalFora += fora;
         }
 

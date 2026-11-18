@@ -13,7 +13,7 @@ namespace IAApi.Tests.Cp300OfflineReplayTool;
 /// Linha do tempo: 1 leitura/min de 00:00 a 02:59 (180 min).
 /// Slots A/B no layout do CP300 (TAG61-68), TAG44 = bomba principal, TAG73 = anomalia ativa.
 /// </summary>
-public sealed class Cp300PlacarTests : IDisposable
+public sealed partial class Cp300PlacarTests : IDisposable
 {
     private static readonly DateTime T0 = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Unspecified);
     private const int Minutos = 180;

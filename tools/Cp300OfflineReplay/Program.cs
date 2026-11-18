@@ -10,7 +10,120 @@ if (args.Length > 0 && string.Equals(args[0], "placar", StringComparison.Ordinal
 // atuais, se vier) e grava o JSON dos candidatos e o relatorio.
 if (args.Length > 0 && string.Equals(args[0], "simular-perfis", StringComparison.OrdinalIgnoreCase))
     return await Cp300SimularPerfisCli.RunAsync(args[1..]);
+// Subcomando "placar-comparar" (BACKLOG 27.2): so le CSVs de replay, o
+// gabarito e o mapa, e grava os relatorios.
+if (args.Length > 0 && string.Equals(args[0], "placar-comparar", StringComparison.OrdinalIgnoreCase))
+    return Cp300PlacarComparacaoCli.Run(args[1..]);
 return await Cp300ReplayCli.RunAsync(args);
+
+internal static class Cp300PlacarComparacaoCli
+{
+    private const string Usage =
+        "Uso: dotnet run --project tools/Cp300OfflineReplay -- placar-comparar " +
+        "--gabarito <dados.csv> --saida <prefixo> --base <perfil> --rodada <janela>:<perfil>=<replay.csv> [--rodada ...]... " +
+        "[--mapa placar_falhas_cp300.json] [--cliente PK2] [--janela-antes 20] [--duracao-minima 3] [--tolerancia-buraco 2] " +
+        "[--estado TAG43=TAG28,TAG30,TAG32] [--atraso-maximo 2] [--falsos-maximo-percentual 10] [--noite TAG24@madrugada | --noite nenhuma]";
+
+    public static int Run(string[] args)
+    {
+        try
+        {
+            var parsed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var rodadas = new List<Cp300Rodada>();
+            string[] valued = ["gabarito", "saida", "base", "mapa", "cliente", "janela-antes", "duracao-minima", "tolerancia-buraco",
+                "estado", "atraso-maximo", "falsos-maximo-percentual", "noite"];
+            for (var i = 0; i < args.Length; i++)
+            {
+                var name = args[i].StartsWith("--", StringComparison.Ordinal) ? args[i][2..] : null;
+                if (name is null || i + 1 >= args.Length)
+                    throw new ArgumentException(name is null ? $"Argumento inesperado: {args[i]}" : $"Falta valor para {args[i]}");
+                var valor = args[++i];
+                if (string.Equals(name, "rodada", StringComparison.OrdinalIgnoreCase))
+                    rodadas.Add(Cp300PlacarComparacao.ParseRodada(valor));
+                else if (valued.Contains(name, StringComparer.OrdinalIgnoreCase))
+                    parsed[name] = valor;
+                else
+                    throw new ArgumentException($"Opcao desconhecida: --{name}");
+            }
+
+            if (!parsed.ContainsKey("gabarito") || !parsed.ContainsKey("saida") || !parsed.ContainsKey("base"))
+                throw new ArgumentException("Informe --gabarito, --saida e --base.");
+
+            int Inteiro(string nome, int padrao) => parsed.TryGetValue(nome, out var t)
+                ? int.Parse(t, NumberStyles.Integer, CultureInfo.InvariantCulture) : padrao;
+
+            string? tagEstado = null;
+            IReadOnlyList<string> tagsPorEstado = [];
+            if (parsed.TryGetValue("estado", out var estado))
+            {
+                var partes = estado.Split('=', 2, StringSplitOptions.TrimEntries);
+                if (partes.Length != 2 || partes[0].Length == 0 || partes[1].Length == 0)
+                    throw new ArgumentException("--estado deve ser TAGestado=TAGa,TAGb,... (ex.: TAG43=TAG28,TAG30,TAG32).");
+                tagEstado = partes[0];
+                tagsPorEstado = partes[1].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            }
+
+            string? noiteTag = "TAG24", noiteJanela = "madrugada";
+            if (parsed.TryGetValue("noite", out var noite))
+            {
+                if (string.Equals(noite, "nenhuma", StringComparison.OrdinalIgnoreCase))
+                    noiteTag = noiteJanela = null;
+                else
+                {
+                    var partes = noite.Split('@', 2, StringSplitOptions.TrimEntries);
+                    if (partes.Length != 2 || partes[0].Length == 0 || partes[1].Length == 0)
+                        throw new ArgumentException("--noite deve ser TAG@janela (ex.: TAG24@madrugada) ou 'nenhuma'.");
+                    (noiteTag, noiteJanela) = (partes[0], partes[1]);
+                }
+            }
+
+            var options = new Cp300PlacarComparacaoOptions
+            {
+                CsvGabarito = parsed["gabarito"],
+                Base = parsed["base"],
+                Rodadas = rodadas,
+                MapaPath = parsed.GetValueOrDefault("mapa"),
+                ClienteId = parsed.GetValueOrDefault("cliente"),
+                JanelaAntesMinutos = Inteiro("janela-antes", 20),
+                DuracaoMinimaMinutos = Inteiro("duracao-minima", 3),
+                ToleranciaBuracoMinutos = Inteiro("tolerancia-buraco", 2),
+                TagEstado = tagEstado,
+                TagsPorEstado = tagsPorEstado,
+                AtrasoMaximoMinutos = Inteiro("atraso-maximo", 2),
+                FalsosMaximoPercentual = parsed.TryGetValue("falsos-maximo-percentual", out var pct)
+                    ? double.Parse(pct, NumberStyles.Float, CultureInfo.InvariantCulture) : 10,
+                NoiteTag = noiteTag,
+                NoiteJanela = noiteJanela
+            };
+
+            var resultado = Cp300PlacarComparacao.Calcular(options);
+            foreach (var aviso in resultado.Avisos)
+                Console.WriteLine("AVISO " + aviso);
+            foreach (var candidato in resultado.Perfis.Skip(1))
+            {
+                var regras = resultado.Regras.Where(x => x.Candidato == candidato).ToList();
+                Console.WriteLine($"{candidato} contra {options.Base}: aceitas " +
+                                  $"{(regras.Any(x => x.Aceita) ? string.Join(",", regras.Where(x => x.Aceita).Select(x => x.Tag)) : "nenhuma")}; " +
+                                  $"recusadas {(regras.Any(x => !x.Aceita) ? string.Join(",", regras.Where(x => !x.Aceita).Select(x => x.Tag)) : "nenhuma")}");
+            }
+
+            foreach (var arquivo in Cp300PlacarComparacaoRelatorio.Gravar(resultado, parsed["saida"]))
+                Console.WriteLine("Saida: " + arquivo);
+            return 0;
+        }
+        catch (Exception ex) when (ex is ArgumentException or FormatException)
+        {
+            Console.Error.WriteLine(ex.Message);
+            Console.Error.WriteLine(Usage);
+            return 2;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"PLACAR-COMPARAR FALHOU: {ex.Message}");
+            return 1;
+        }
+    }
+}
 
 internal static class Cp300SimularPerfisCli
 {
