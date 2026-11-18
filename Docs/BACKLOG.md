@@ -2652,6 +2652,18 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
 - **Esforço:** 39.0 P; 39.1 P; 39.2 P; 39.3 M; 39.5 M (Bridge + IAApi).
 - **Depende de:** aprovação da responsável e da equipe do Bridge; sessão com acesso ao PSi4. Para medir na IAApi: LiveMonitor fechado ou tarefa 34 aceita.
 
+### 40. (Correção, isolamento entre clientes) `GET /api/tags/bridge/{clienteId}` devolve tags de outros clientes cujo nome começa igual (PK2 → PK29) — ⏳ **ABERTA (registrada em 2026-11-18 a pedido da responsável; não corrigir sem aprovação)**
+- **Problema** (observado em 18/11 com GETs na API local e confirmado no código): `BridgeTagsService.BuscarTagsCliente` (`Services/BridgeTagsService.cs:21`) repassa `tags?cliente={clienteId}` ao Bridge, e o `BridgeTagsController` (`Controllers/BridgeTagsController.cs:20-30`) devolve a lista sem filtrar.
+  - O Bridge filtra pelo começo do nome: `GET /api/tags/bridge/PK2` devolveu **10.200 tags**: 5.200 `PK2.TAG1`…`PK2.TAG5200` e **5.000 `PK29.TAG1`…`PK29.TAG5000`**.
+  - O mesmo vale para `GET /api/clientes/{clienteId}/tags` (`ClienteTagsController`), que usa o mesmo serviço e repassa o JSON cru.
+- **Efeito:**
+  - **IAFront** (D1 do `PLANO_PRODUTO.md`): a tela Cadastrar Tag oferecia as tags do PK29 como se fossem do PK2. **Contornado no IAFront em 18/11**: o `ClienteContext` mantém só os nomes com prefixo `<cliente>.`.
+  - **LiveMonitor:** usa a mesma rota como metadados (`/monitor-api/metadata`, `server/proxy.ts:32`); recebe as tags a mais. Efeito na tela não conferido.
+  - **Isolamento:** um cliente cujo id seja prefixo de outro vê o catálogo do outro. Entra no P34 e no P1 do `PLANO_PRODUTO.md`.
+- **Correção proposta (não aprovada):** na IAApi, filtrar a resposta por `FullName` começando com `<clienteId>.` (sem diferenciar maiúsculas) num ponto só, usado pelos dois controllers. Conferir antes com a equipe do Bridge se existe filtro exato no próprio Bridge, que seria a correção na origem.
+- **Aceite:** `GET /api/tags/bridge/PK2` só com `PK2.*` (5.200 no ambiente atual); `PK29` continua com as suas; teste com Bridge falso devolvendo `PK2.*` e `PK29.*`. Depois, o filtro do IAFront pode sair ou ficar como defesa.
+- **Esforço:** P. **Efeito na detecção:** nenhum (só a listagem do catálogo). **Rollback:** reverter o commit.
+
 ---
 
 *Tarefas RC-0 a RC-12 acrescentadas em 2026-11-12: implementação do item 12 (Opção A, regime combinado com 3 componentes). O detalhe de cada uma (objetivo, arquivos, aceite) está em `PLANO_REGIME_COMBINADO.md` §6. Cada tarefa cabe numa sessão e exige aprovação própria.*
