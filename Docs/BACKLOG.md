@@ -102,7 +102,14 @@ Ordem: primeiro medição e diagnóstico, depois correções. **Nenhuma tarefa e
 
 > **Atualização 2026-11-17 (tarefa 37, D2b dividido; D2b-1 feito, aprovado pela responsável):** o D2b foi dividido em **D2b-1** (escrita) e **D2b-2** (avisos, série, limites por cliente), na ordem **D2b-1 → D3 → D2b-2**. Os avisos "pontos usados abaixo dos recebidos" e "muitos outliers" viram **um só**, com o limite `OutliersMaximoPercentual = 10` que já existe. **Regra: `gravar: true` não é usado contra o banco real antes do D3 aplicado.** D2b-1: `simulacaoId` (15 min), gravação do candidato guardado, `409` (id vencido, desconhecido ou usado; perfil mudado) e Bridge sem pontos como `400` com detalhe. **[teste]** 37 testes novos; suíte **1360/1360**. A API não foi subida e o Bridge não foi chamado. **Escopo do D3 ampliado:** toda gravação de perfil (simulada, treino sem período e `retreinar-perfil`) guarda a versão anterior e passa pelo mesmo lock, o que fecha o risco residual do D2b-1. Detalhe na tarefa 37, "D2b", "D2b-1" e "D3".
 
-> **Atualização 2026-11-17 (tarefa 37, D2b-2 feito; sem commit, aguardando aprovação):** a simulação do treino por período passa a devolver `avisos` e `informacoes` do `PLANO_PRODUTO.md` §3.2 (com o aviso único `pontos_removidos`) e a `serie` por minuto, e os limites valem por cliente (`TreinoPerfil:LimitesPorCliente`, campo a campo, inclusive os bloqueios do D2a). Quatro detalhes fora dos documentos foram decididos pela responsável antes de implementar. **[teste]** 47 testes novos; suíte **1459/1459**; `Compare-Replay.ps1` com **0 diferenças em 12 execuções**. Conferência com o `dados/cp300_09a13nov.csv` no período validado: números iguais aos do script de calibração e avisos iguais aos esperados no §3.2. Não muda a detecção. A API não foi subida, o Bridge não foi chamado e nenhum `dotnet ef` rodou. Detalhe na tarefa 37, "D2b-2".
+> **Atualização 2026-11-17 (tarefa 37, D2b-2 feito; ~~sem commit, aguardando aprovação~~ commit `1a5a31d`):** a simulação do treino por período passa a devolver `avisos` e `informacoes` do `PLANO_PRODUTO.md` §3.2 (com o aviso único `pontos_removidos`) e a `serie` por minuto, e os limites valem por cliente (`TreinoPerfil:LimitesPorCliente`, campo a campo, inclusive os bloqueios do D2a). Quatro detalhes fora dos documentos foram decididos pela responsável antes de implementar. **[teste]** 47 testes novos; suíte **1459/1459**; `Compare-Replay.ps1` com **0 diferenças em 12 execuções**. Conferência com o `dados/cp300_09a13nov.csv` no período validado: números iguais aos do script de calibração e avisos iguais aos esperados no §3.2. Não muda a detecção. A API não foi subida, o Bridge não foi chamado e nenhum `dotnet ef` rodou. Detalhe na tarefa 37, "D2b-2".
+
+> **Atualização 2026-11-18 (tarefa 37, D3c feito nas fases 0 a 6; executado pela responsável seguindo o `Docs/ROTEIRO_D3C.md`):**
+> - Com a IAApi parada, foi feito o backup do `ia_config.db` com SHA-256 e o JSON Q3 do `PerfisIa` do PK2 (12 linhas). A T37 foi ensaiada numa cópia e depois aplicada no original.
+> - **Resultado:** 33 → 34 migrations. Só entraram a tabela `PerfisVersoesIa` (0 linhas) e o seu índice; as outras 29 tabelas ficaram com conteúdo igual, inclusive `PerfisIa` (13 linhas). Não muda a detecção.
+> - Os avisos "⚠️ Até o D3c" do D3a e do D3b deixaram de valer e foram retirados.
+> - **Falta a fase 7:** conferir o log na próxima sessão com a API, com aprovação própria.
+> - Detalhe na tarefa 37, "D3c".
 
 **O que mudou nesta sessão**
 - A antiga tarefa 1 (recuperar a tabela de cenários) foi **concluída**: `CENARIOS_CP300.md`. O que falta virou a nova tarefa 1 (exportar o histórico).
@@ -1919,7 +1926,7 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
 - **Rollback:** reverter o script e o README. **Risco:** baixo. **Esforço:** P.
 - **Relação:** P27 (passo a, "com data e hora"); tarefa 17 (`Console.WriteLine` continua sem horário); tarefa 6 (tabela por ciclo).
 
-### 37. (Produto, demo) Configuração pela interface: tags monitoradas, janela de treino por tag e associações entre tags — ⏳ **ABERTA (registrada em 2026-11-17; decisões de desenho tomadas em 17/11; [17/11] D2a feito; [17/11] D2b-1 feito; [17/11] D3a feito (commit `a8b1a3f`); [17/11] D3b feito (commit `d240b6d`); [17/11] D2b-2 feito, sem commit, aguardando aprovação; os demais passos sem aprovação)**
+### 37. (Produto, demo) Configuração pela interface: tags monitoradas, janela de treino por tag e associações entre tags — ⏳ **ABERTA (registrada em 2026-11-17; decisões de desenho tomadas em 17/11; [17/11] D2a feito; [17/11] D2b-1 feito; [17/11] D3a feito (commit `a8b1a3f`); [17/11] D3b feito (commit `d240b6d`); [17/11] D2b-2 feito (commit `1a5a31d`); [18/11] D3c feito nas fases 0 a 6 (T37 aplicada no `ia_config.db`; fase 7 pendente); os demais passos sem aprovação)**
 - **Documento:** `Docs/PLANO_PRODUTO.md`, com o levantamento completo, o nível de evidência de cada item, o desenho e as decisões.
 - **Decisões da responsável (17/11; `PLANO_PRODUTO.md` §8):**
   1. Configuração no IAFront; o LiveMonitor continua só de leitura.
@@ -2175,8 +2182,7 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
   - **Não testado:** o registro real em `AddIAApiApplicationServices` (logger vindo do host); concorrência real entre requisições (o teste do lock é determinístico, não de carga); o banco real (D3c).
   - A API não foi subida, o Bridge não foi chamado e nenhum `dotnet ef` rodou contra o `ia_config.db`.
 - **Impacto na detecção:** nenhum por si só. A `PredictionContextLoader` não foi tocada; a predição não lê `PerfisVersoesIa`.
-- **⚠️ Até o D3c:** com este código e sem a T37 no `ia_config.db`, `treinar-perfil` sem período, `retreinar-perfil` e a gravação simulada de uma tag **que já tem perfil** dão `500` sem gravar (decisão 3). A predição não é afetada.
-- **Rollback:** reverter o commit. Não há dados (a migration só é aplicada no D3c).
+- **Rollback:** reverter o commit. **[18/11] Depois do D3c**, a T37 está no `ia_config.db`: desfazer antes pelo rollback (a) do D3c.
 
 #### D3b — `GET` do perfil e `restaurar-anterior` (✅ feito em 2026-11-17; commit `d240b6d`)
 - **Detalhes decididos pela responsável antes de implementar (17/11)** (não estavam no plano):
@@ -2198,10 +2204,9 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
   - A API não foi subida, o Bridge não foi chamado e nenhum `dotnet ef` rodou contra o `ia_config.db`.
 - **Contrato HTTP:** só acrescenta as duas rotas; as existentes não mudam (teste de rota).
 - **Impacto na detecção:** nenhum por si só; a `PredictionContextLoader` não foi tocada. O voltar muda a detecção da tag como qualquer gravação (o conteúdo restaurado em `PerfisIa`).
-- **⚠️ Até o D3c:** contra o `ia_config.db` sem a T37, o `GET` de uma tag com perfil e o voltar dão `500` (decisão acima). Não usar o voltar no banco real antes do D3c.
 - **Rollback:** reverter o commit. Não há migration nem dados novos.
 
-#### D2b-2 — avisos, informações, série por minuto e limites por cliente (✅ feito em 2026-11-17; sem commit, aguardando aprovação)
+#### D2b-2 — avisos, informações, série por minuto e limites por cliente (✅ feito em 2026-11-17; commit `1a5a31d`)
 - **Detalhes decididos pela responsável antes de implementar (17/11)** (não estavam no plano):
   1. **com bloqueio, o `400` traz só os bloqueios**: sem série, avisos ou informações;
   2. **buraco, cobertura e valor congelado são medidos sobre a série por minuto** (minuto de relógio, último valor). Cobertura = minutos com leitura ÷ minutos do período; buraco = minutos seguidos sem leitura, contando as pontas como o script; congelado = minutos seguidos com o mesmo valor não nulo. Com 1 ponto por minuto, dá o número do script, e não depende da taxa do Bridge. **Os zeros continuam sobre os pontos recebidos**, antes do IQR (cuidado do D2b);
@@ -2230,6 +2235,78 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
 - **Contrato HTTP:** só acrescenta `avisos`, `informacoes` e `serie` à resposta da simulação com período. Sem período e na gravação, nada muda.
 - **Impacto na detecção:** nenhum. Os avisos só leem o banco e não entram no candidato nem no carimbo.
 - **Rollback:** reverter o commit. Não há migration nem dados.
+
+#### D3c — backup do `ia_config.db`, JSON Q3 e aplicação da T37 (✅ fases 0 a 6 feitas em 2026-11-18; fase 7 pendente)
+- **Roteiro:** `Docs/ROTEIRO_D3C.md`, com o script só de leitura `tools/D3c/d3c_ler_copia.py` (commit `ddf455c`). Executado pela responsável em 18/11, fases 0 a 6. **Todos os critérios de "Conferir" foram atendidos e nenhum "PARAR se" disparou** [relatado pela responsável].
+- **Nível de evidência:**
+  - **[arquivo, conferido por Claude em 18/11]** O que vem dos `resumo.json` de `dados/d3c_20261118/{antes,ensaio,depois}`, do `t37.sql`, e do `SHA256SUMS.txt` e do `q3_PerfisIa_PK2.json` do backup. Os SHA-256 dos 4 arquivos do backup foram recalculados.
+  - Nessa conferência, nenhum `.db` foi aberto pelo SQLite. A pasta `dados/` está no `.gitignore`.
+  - **[relatado]** Fica só pelo relato o que não deixou arquivo: o build, o `has-pending-model-changes`, a fase 1 (`Stop-IAApi`, processos, portas, abertura exclusiva), as 34 pendentes da 4a, os `Compare-Object` da 4c e da fase 5, e as saídas do `dotnet ef` (`Applying migration…`, `migrations list`).
+- **Backup** (`..\backup_ia_config_2026-11-18_D3c`, fora do repositório) **[arquivo]**: os 4 hashes recalculados batem com o `SHA256SUMS.txt`.
+
+  | Arquivo | Bytes | SHA-256 |
+  |---|---|---|
+  | `ia_config.db` | 1.568.768 | `4DA79235FDF30870D9AC34BD862A04941A3BB9F8A27511567C26EBC96FF081A7` |
+  | `ia_config.db-shm` | 32.768 | `9BD8B3292EE5366E5C87E4A2769D5D552E7C35A343963B5E14E4EBC0C47982C1` |
+  | `ia_config.db-wal` | 4.124.152 | `18B8B0B9D05D08E72F979D38106D795492BFCDB5AB2C3EFCAAB847117540ABE7` |
+  | `q3_PerfisIa_PK2.json` | 11.823 | `D33500D8DB853CBD6088BA49122E302BFA3D3C99A8C79E5CCDDBDA0D88DDF121` |
+
+- **Script da T37** (`dados/d3c_20261118/t37.sql`, SHA-256 `F13BDD38646BFCBA39D66D68A74496916F878B49966C8C1EEA81F76144758A22`) **[arquivo]**:
+  - 0 linhas com `ALTER|DROP|ef_temp|UPDATE |DELETE `;
+  - 3 linhas com `CREATE|INSERT`.
+- **Antes** (cópia do backup; o `.db` tem o mesmo hash do backup) **[arquivo]**:
+  - `integrity_check = ok` e `journal_mode = wal`;
+  - 33 migrations, a última é a `20261113160248_RC5_AddTagRegimeComponente`;
+  - `PerfisVersoesIa` não existe, e `__EFMigrationsLock` tem 0 linhas;
+  - **`PerfisIa` tem 13 linhas: PK2 12 e PK7 1**, como na 35.1. Não há `ClienteId` inesperado.
+- **JSON Q3** **[arquivo]**:
+  - **12 linhas × 20 colunas**, todas do PK2 e da tabela `PerfisIa`, o mesmo número do PK2 em `perfis_por_cliente`;
+  - o hash do arquivo do backup é `D33500D8…F121`, igual ao do `SHA256SUMS.txt` e ao da cópia em `antes/`.
+  - É a base da 27.5 e da 27.6.
+- **Contagens e conteúdo por tabela** **[arquivo]**:
+  - o SHA-256 abaixo é do conteúdo (linhas em ordem de `rowid`), não do arquivo;
+  - **em `antes`, `ensaio` e `depois`, as 30 tabelas de `depois` têm as mesmas linhas e o mesmo hash, com 2 exceções (as marcadas)**;
+  - as 19 tabelas que não aparecem na tabela estão vazias nas três cópias.
+
+  | Tabela | Linhas (antes → depois) | SHA-256 do conteúdo (antes) |
+  |---|---|---|
+  | `__EFMigrationsHistory` | **33 → 34** | `9d55f45da61fcac892c99ad2177030091d4f3eb1b0690fac8b69727f92dfb58f` (muda: entra a T37) |
+  | `PerfisVersoesIa` | **não existe → 0** | — |
+  | `PerfisIa` | 13 → 13 | `1ee233260dab610b48d66f80ee1eb9d7cf7166a2be735a8972eb1c178dd2d013` |
+  | `TagsIaConfig` | 13 → 13 | `5e0c52bfe08cf27a4529a23bcd529eb6f30929eb71b955420bf8503bb3b85de7` |
+  | `AnomaliasDetectadas` | 3.777 → 3.777 | `22521bd3138d924887b6ab02a8e68a14dc6f299fe2c93bca7f653f08f3c5ce3a` |
+  | `RuntimeRolloutSnapshots` | 449 → 449 | `82eb25b7554ac334c1caad84c8ab86fa0cacab12af58cf2cf6037c86d34cefa2` |
+  | `TagsComportamentosOcorrenciasIa` | 10 → 10 | `428ab4003ee1c6a30a0245949aa49436e16a06fefc1f7ce873d261121403f88f` |
+  | `TagsComportamentosSnapshotsIa` | 6 → 6 | `74d5869964e4ff522f8ca5d2a670d8b2bded1cbb17cc5cc9fd7c3cf0bc390231` |
+  | `GrupoAnaliseTagsIa` | 3 → 3 | `c5ffe80ce052ace4b7baf87b0fb11bdd1abf5b5a746fad55bb57c2883888bda5` |
+  | `TagsComportamentosIa` | 2 → 2 | `2eb58cd7b56ae32f7f818ba65108744e95250a7566745fb953de281a4f1979ae` |
+  | `GruposAnaliseIa` | 1 → 1 | `9cb36188a0376553d421b3b616a52e9e9ce3f2d48cadbf867e145f992a0dd8ad` |
+
+  - `TagsRegimesOperacionaisIa`, `TagsRegimesComponentesIa`, `JanelasTreinamentoTagsIa` e `__EFMigrationsLock` continuam com 0 linhas.
+- **Comparações** **[arquivo]**:
+  - **antes → ensaio** e **antes → depois**:
+    - schema: entram só `table PerfisVersoesIa` e `index IX_PerfisVersoesIa_ClienteId_TagName_DataVersao`, e nada sai;
+    - migration nova: só a `20261117185507_T37_AddTagPerfilVersao`;
+    - `integrity_check = ok` nas três cópias;
+  - **ensaio → depois:** tudo igual (tabelas, schema e migrations). O que foi aplicado no original é o que foi ensaiado.
+  - O `.db` de `ensaio` tem SHA-256 `E2F135AF…0D20338` e o de `depois` tem `8F9E2551…4F753` (1.626.112 bytes cada). Os dois arquivos diferem em bytes, mas são iguais por conteúdo e schema. A comparação do roteiro é por conteúdo, não pelos bytes do arquivo.
+  - Em `depois/`, o `-wal` tem 0 bytes. Isso é coerente com o EF ter consolidado o `-wal` ao fechar, como na 35.1.
+- **Efeitos:**
+  - a T37 está no `ia_config.db`. Com o código do D3a e do D3b, já não acontece o `500` "sem a T37" (avisos "⚠️ Até o D3c" retirados em 18/11);
+  - a condição da regra do D2b ("`gravar: true` não é usado contra o banco real antes do D3 aplicado") está cumprida no banco;
+  - mesmo assim, treinar, retreinar, gravar ou voltar no banco real continua sendo a **27.5**, que tem aprovação própria e vem depois da fase 7.
+- **Impacto na detecção:** nenhum. `PerfisIa` ficou igual (hash acima), e a predição não lê `PerfisVersoesIa`.
+- **Pendente:**
+  - **Fase 7** (próxima sessão com a API; aprovação própria; padrão da 35.2):
+    - `Select-String -Pattern 'no such table|PerfisVersoesIa|T37_AddTagPerfilVersao|SQLite Error'` no log deve dar 0 linhas;
+    - `Preparation.RegimeBaseline` deve continuar `Succeeded`, e "Baseline estatístico: global" deve aparecer em todas as predições;
+    - `GET /api/tags/perfis/PK2/<TAG>` (só leitura) deve dar `200` com `versaoAnterior: null`;
+    - não chamar `treinar-perfil`, `retreinar-perfil`, a gravação nem o `restaurar-anterior`.
+  - Cópia do backup fora da máquina (regra do Q3): não constava nos arquivos conferidos.
+  - O script de `UPDATE` gerado a partir do Q3 ainda não existe. Ele precisa ser escrito e aprovado antes da 27.5 (rollback (c) do roteiro).
+- **Rollback** (`ROTEIRO_D3C.md`, "Rollback"):
+  - **(a)** com a API parada e as conferências da fase 1, `dotnet ef database update 20261113160248_RC5_AddTagRegimeComponente --no-build`. Só apaga `PerfisVersoesIa` e não toca em `PerfisIa`.
+  - **(b)** restaurar os arquivos do backup, conferindo o `SHA256SUMS.txt` antes de abrir. Perde o que foi gravado depois de 18/11.
 
 - **Fica para o produto:**
   - **P1** autenticação e política por cliente (P34 definitiva) e login no IAFront;

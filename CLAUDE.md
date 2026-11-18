@@ -25,6 +25,7 @@
 
 ## Forma de trabalho
 
+- Responda sempre em português do Brasil.
 - Antes de propor mudanças, explicar evidências, hipóteses, arquivos envolvidos, impacto sobre a detecção, riscos, testes de aceite e rollback. Aguardar aprovação para implementar; preferir alterações pequenas e reversíveis.
 - Relatar comandos executados, testes aprovados/falhos/não executados e limitações. Não afirmar que um cenário CP300 foi validado sem dados observados.
 - Na **primeira sessão**, seguir as entregas e a exceção documental restrita descritas em `docs/IAAPI_HANDOFF_CLAUDE.md`: somente `docs/MAPA_DETECCAO.md` pode ser criado; nenhum código deve ser alterado.
