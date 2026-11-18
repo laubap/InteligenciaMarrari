@@ -9,7 +9,8 @@
          PerfilTagService.SimularPerfilPorPeriodo de producao e os avisos contra
          o perfil do banco (--perfis-atuais);
       2. replay com --perfis em cada janela (-Janelas) para o banco e para cada
-         candidato, sem regime e com --historico-causal (decisao 7);
+         candidato, com --historico-causal e sem regime (decisao 7); -ArgsReplay
+         acrescenta opcoes a todo replay (ex.: o regime combinado da RES3, secao 4);
       3. placar-comparar com todas as rodadas: placar P21 por janela, por tag e
          somado, falsos por valor da tag de estado (-Estado, decisao 8) e a regra
          da decisao 9 (-Noite para a TAG24 na madrugada).
@@ -59,6 +60,10 @@ param(
     [string]$Estado = 'TAG43=TAG28,TAG30,TAG32',
     # Decisao 9 (TAG24 na madrugada sem piorar). Vazio = regra da noite desligada.
     [string]$Noite = 'TAG24@madrugada',
+    # Opcoes extras repassadas a cada replay (ex.: regime e --permitir-falha-no-treino).
+    # Chame o script do PowerShell (com -File, a lista chega como um texto so).
+    # Nao aceita as opcoes que o proprio script controla.
+    [string[]]$ArgsReplay = @(),
     [string]$Pasta,
     [string]$Configuracao = 'Debug',
     [switch]$SemBuild,
@@ -123,6 +128,12 @@ if ($Sha256Banco -and ($shaBanco -ne $Sha256Banco.ToUpperInvariant())) {
     ErroDeUso "SHA-256 de $bancoCheio e $shaBanco, diferente do esperado ($Sha256Banco). Copie de novo do backup do D3c."
 }
 if ($Base -notmatch '^[A-Za-z0-9_-]+$') { ErroDeUso "-Base '$Base' invalido (so letras, numeros, _ e -)." }
+$ArgsReplay = @($ArgsReplay | Where-Object { $null -ne $_ })
+$controladas = '--entrada', '--saida', '--cliente', '--tags', '--perfis', '--inicio', '--fim',
+    '--treino-ate', '--treino-inicio', '--treino-fim', '--historico-causal'
+$proibidas = @($ArgsReplay | Where-Object { $controladas -contains $_ })
+if ($proibidas.Count -gt 0) { ErroDeUso "-ArgsReplay nao pode trazer $($proibidas -join ', '): o script ja controla essas opcoes." }
+$descricaoReplay = '--historico-causal' + $(if ($ArgsReplay.Count -gt 0) { ' ' + ($ArgsReplay -join ' ') } else { ', sem regime' })
 
 $cands = @(Lista $Candidatos | ForEach-Object { LerIntervalo $_ 'Candidato' })
 $jans = @(Lista $Janelas | ForEach-Object { LerIntervalo $_ 'Janela' })
@@ -169,7 +180,8 @@ foreach ($j in $jans) {
         $passos.Add([pscustomobject]@{
             Tipo = 'replay'; Nome = "$($j.Nome)_$p"; Saida = $csv; Log = Join-Path $pastaCheia "$($j.Nome)_$p.log"
             Args = @('--entrada', $entradaCheia, '--saida', $csv, '--cliente', $Cliente, '--tags', $Tags,
-                '--perfis', $jsonPorPerfil[$p], '--inicio', $j.InicioTexto, '--fim', $j.FimTexto, '--historico-causal')
+                '--perfis', $jsonPorPerfil[$p], '--inicio', $j.InicioTexto, '--fim', $j.FimTexto, '--historico-causal') +
+                @($ArgsReplay)
         })
     }
 }
@@ -193,7 +205,7 @@ Write-Host "Entrada: $entradaCheia (SHA-256 $shaEntrada)"
 Write-Host "Perfis do banco ($Base): $bancoCheio (SHA-256 $shaBanco)"
 Write-Host ("Candidatos: " + (($cands | ForEach-Object { "$($_.Nome) [$($_.InicioTexto), $($_.FimTexto))" }) -join '; '))
 Write-Host ("Janelas: " + (($jans | ForEach-Object { "$($_.Nome) [$($_.InicioTexto), $($_.FimTexto)]" }) -join '; '))
-Write-Host "Sem regime, com --historico-causal. Estado: $(if ($Estado) { $Estado } else { '(nenhum)' }). Noite: $(if ($Noite) { $Noite } else { '(desligada)' })."
+Write-Host "Replay: $descricaoReplay. Estado: $(if ($Estado) { $Estado } else { '(nenhum)' }). Noite: $(if ($Noite) { $Noite } else { '(desligada)' })."
 
 if ($SoPlanejar) {
     Write-Host "PLANO ($($passos.Count) passos; nada foi executado e nenhuma pasta foi criada; pasta prevista: $pastaCheia):"
@@ -224,7 +236,8 @@ function GravarManifesto([int]$codigoFinal) {
         candidatos = @($cands | ForEach-Object { [pscustomobject]@{ nome = $_.Nome; inicio = $_.InicioTexto; fim = $_.FimTexto } })
         janelas = @($jans | ForEach-Object { [pscustomobject]@{ nome = $_.Nome; inicio = $_.InicioTexto; fim = $_.FimTexto } })
         tags = $Tags; cliente = $Cliente; estado = $Estado; noite = $Noite
-        configuracao = 'sem regime, --historico-causal'
+        configuracao = $descricaoReplay
+        args_replay = @($ArgsReplay)
         passos = $executados.ToArray()
         codigo_final = $codigoFinal
     }

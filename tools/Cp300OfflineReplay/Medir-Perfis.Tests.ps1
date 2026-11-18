@@ -111,6 +111,16 @@ try {
     $r = Rodar @{ Pasta = (Join-Path $tmp 'plano2'); SoPlanejar = $true; Candidatos = 'a=2026-01-01T00:00/2026-01-01T12:00,b=2026-01-01T12:00/2026-01-02T00:00'; Estado = ''; Noite = '' }
     Confere ($r.Codigo -eq 0 -and $r.Texto -match 'PLANO \(9 passos') 'lista em texto unico com virgula: 2 candidatos, 9 passos'
     Confere ($r.Texto -notmatch '--estado' -and $r.Texto -match '--noite nenhuma') 'sem -Estado e sem -Noite: sem --estado e --noite nenhuma'
+    Confere ($r.Texto -match 'Replay: --historico-causal, sem regime\.') 'sem -ArgsReplay: replay so com --historico-causal, sem regime'
+
+    $extras = @('--regime-combinado', '--regime', 'TAG22=TAG43+TAG28', '--regime-mapa', 'TAG43=2:2;*:0', '--permitir-falha-no-treino')
+    $r = Rodar @{ Pasta = (Join-Path $tmp 'plano3'); SoPlanejar = $true; ArgsReplay = $extras }
+    $linhas = @($r.Texto -split "`n")
+    $replays = @($linhas | Where-Object { $_ -like '*`[replay`]*' })
+    $outros = @($linhas | Where-Object { $_ -like '*`[simular-perfis`]*' -or $_ -like '*`[placar-comparar`]*' })
+    Confere ($r.Codigo -eq 0 -and $replays.Count -eq 4) '-ArgsReplay: codigo 0 e 4 replays'
+    Confere (@($replays | Where-Object { $_.EndsWith("--historico-causal --regime-combinado --regime TAG22=TAG43+TAG28 --regime-mapa TAG43=2:2;*:0 --permitir-falha-no-treino") }).Count -eq 4) '-ArgsReplay: todo replay termina com as opcoes extras, na ordem'
+    Confere ($outros.Count -eq 2 -and @($outros | Where-Object { $_ -match '--regime|--permitir' }).Count -eq 0) '-ArgsReplay: simular-perfis e placar-comparar sem as opcoes extras'
 
     # --- 3. Recusas -------------------------------------------------------
     Write-Host '3. Recusas (codigo 2, sem pasta)'
@@ -123,6 +133,7 @@ try {
         'data invalida'               = @{ Janelas = @('x=2026-13-02T02:00/2026-01-02T02:20') }
         'fim antes do inicio'         = @{ Janelas = @('x=2026-01-02T03:00/2026-01-02T02:20') }
         'nome invalido'               = @{ Janelas = @('a:b=2026-01-02T02:00/2026-01-02T02:20') }
+        '-ArgsReplay com opcao controlada' = @{ ArgsReplay = @('--regime-combinado', '--treino-fim', '2026-01-01T00:00') }
     }
     $n = 0
     foreach ($caso in $casos.Keys) {
