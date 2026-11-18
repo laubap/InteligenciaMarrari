@@ -115,7 +115,14 @@ Ordem: primeiro medição e diagnóstico, depois correções. **Nenhuma tarefa e
 > - O replay ganhou `--perfis <json>` (formato Q3, substitui só o treino) e o subcomando `simular-perfis` (`SimularPerfilPorPeriodo` de produção sobre o CSV). Período candidato: 12/11 15:00 a 13/11 15:00. **Pendente:** confirmar quanto tempo de histórico o PSi4 guarda.
 > - **[teste]** 31 testes novos; suíte **1490/1490**; `Compare-Replay.ps1` com 0 diferenças em 12, normal e com `-HistoricoCausal`; golden intacto. INV §4.3 reproduzida com o Q3.
 > - Não muda a detecção. Detalhe na tarefa 27, "27.1 e 27.2" e "27.1".
-> - **Ainda em 18/11 (ferramentas da 27.2, sem commit, aguardando aprovação):** subcomando `placar-comparar` (regra da decisão 9 por tag, falsos por valor da TAG43) e `Medir-Perfis.ps1` (orquestra a medição, com manifesto). **[teste]** 20 testes novos; suíte **1510/1510**; `Compare-Replay.ps1` com 0 diferenças em 12, normal e com `-HistoricoCausal`; saídas do `placar` iguais byte a byte; `Medir-Perfis.Tests.ps1` 41 de 41. **A medição da 27.2 ainda não foi rodada.** Detalhe na tarefa 27, "27.2 (ferramentas)".
+> - **Ainda em 18/11 (ferramentas da 27.2, ~~sem commit~~ commits `883f0fe` e `50d5556`):** subcomando `placar-comparar` (regra da decisão 9 por tag, falsos por valor da TAG43) e `Medir-Perfis.ps1` (orquestra a medição, com manifesto; `-ArgsReplay` repassa opções ao replay). **[teste]** 20 testes novos; suíte **1510/1510**; `Compare-Replay.ps1` com 0 diferenças em 12, normal e com `-HistoricoCausal`; saídas do `placar` iguais byte a byte; `Medir-Perfis.Tests.ps1` 46 de 46. Detalhe na tarefa 27, "27.2 (ferramentas)".
+
+> **Atualização 2026-11-18 (tarefa 27, 27.2 medida sem regime e com a `combr`; conclusões da responsável):**
+> - **[replay]** O regime combinado reduz os falsos fora das falhas de **~1.830 para ~130** nas 4 janelas e sobe as detecções de **4 para 6 de 11**, com o perfil do banco ou com o candidato.
+> - **Com regime, o retreino faz diferença em poucas tags.** Para a demo: **retreinar TAG29 e TAG27 (TAG31 opcional); não retreinar TAG22 e TAG23.**
+> - **Pendências:** TAG23 com falsos de madrugada; TAG26 com 55 falsos; os 5 eventos não detectados (tarefa 33); tempo de histórico do PSi4.
+> - **Metas da demo registradas na tarefa 37:** cobrir todos os presets (faltam 2, 4 e 5); regime combinado e `HistoricoCausal` ligados por padrão (RC-12), cadastrando os regimes do PK2 no banco; versão limpa da demo (tarefa 21).
+> - Detalhe na tarefa 27, "27.2 — medição".
 
 **O que mudou nesta sessão**
 - A antiga tarefa 1 (recuperar a tabela de cenários) foi **concluída**: `CENARIOS_CP300.md`. O que falta virou a nova tarefa 1 (exportar o histórico).
@@ -1212,7 +1219,7 @@ Tudo nesta tabela foi **confirmado no código**. Os efeitos em teste real estão
 - **Rollback:** reverter o commit. Não há migration nem dados.
 - **[18/11] Commit `1ca4a0a`** (aprovado pela responsável).
 
-#### 27.2 (ferramentas) — `placar-comparar` e `Medir-Perfis.ps1` (✅ feito em 2026-11-18; sem commit, aguardando aprovação; a medição ainda não foi rodada)
+#### 27.2 (ferramentas) — `placar-comparar` e `Medir-Perfis.ps1` (✅ feito em 2026-11-18; commit `883f0fe`; `-ArgsReplay` no commit `50d5556`; medições em "27.2 — medição")
 - **O que faz [código]:** como no plano (decisões 7 a 9, 11 e 12). Uso no `tools/Cp300OfflineReplay/README.md` §6.3 e §6.4.
   - `placar-comparar`: roda o `Cp300Placar.Calcular` uma vez por rodada (janela × conjunto), recusa rodadas não comparáveis (tags, trecho, eventos ou minutos avaliados diferentes) e aplica a regra da decisão 9 **por tag, somando as janelas**. A detecção da tag é o início da primeira sequência de ≥ 3 min dela no evento (uma tag excluída pela janela de 20 min antes não detecta). Separa os falsos de TAG28/30/32 pelo valor da TAG43 (alinhamento de 2 min, o do relatório de regime).
   - `Medir-Perfis.ps1`: `simular-perfis` → replays (`--perfis`, sem regime, `--historico-causal`) → `placar-comparar`, com `manifesto.json`. Confere antes de rodar (código 2, nenhuma pasta): arquivos, SHA-256 do Q3, nomes, datas e **período candidato fora das janelas**. `-SoPlanejar` só mostra os comandos.
@@ -1231,6 +1238,62 @@ Tudo nesta tabela foi **confirmado no código**. Os efeitos em teste real estão
 - A API não foi subida, o Bridge não foi chamado e o `ia_config.db` não foi aberto.
 - **Impacto na detecção:** nenhum; só ferramenta offline.
 - **Rollback:** reverter o commit. Não há migration nem dados.
+
+#### 27.2 — medição: perfil do banco × candidato, sem regime e com a `combr` (✅ medida em 2026-11-18)
+- **Como foi medido [replay, offline]:** `Medir-Perfis.ps1`, sem API e sem Bridge.
+  - Entrada `dados/cp300_09a13nov.csv` (SHA-256 `2E9843E1…DC3EC`); banco = Q3 do D3c (`D33500D8…F121`); candidato `cand1215` = 12/11 15:00 a 13/11 15:00, gerado pelo `simular-perfis` (`ACA562E4…C22B`, o mesmo nas duas medições).
+  - 4 janelas fora da amostra: preset 1 (11/11 12:55–14:25), madrugada (11/11 00:00–05:30), preset 6 (11/11 15:06–17:40) e preset 3 (13/11 15:00–22:59); TAG22 a TAG33; `--historico-causal`; regra P21 do placar (N = 20 min, D = 3 min); regra da decisão 9.
+  - **Sem regime:** `dados/27_2/medicao_20261118_141834/` (commit `883f0fe`).
+  - **Com a `combr`** (a configuração da RES3 §4: 3 componentes nas bombas, TAG26 ← TAG45, TAG24 ← TAG46, mapas de §6.2) e `--permitir-falha-no-treino`, necessário só no preset 6, cuja janela móvel de 24 h tem 12 min da obstrução do preset 1: `dados/27_2/medicao_20261118_143225_combr/` (commit `50d5556`, sem alterações locais).
+- **Regra da decisão 9, por tag (falsos fora somando as 4 janelas, banco → candidato):** nenhuma tag perdeu detecção nem atrasou mais de 2 min nas duas medições.
+
+  | Tag | Sem regime | Resultado | Com a `combr` | Resultado |
+  |---|---|---|---|---|
+  | TAG22 | 2 → 5 (+150 %) | recusada (falsos) | 2 → 5 (+150 %) | recusada (falsos) |
+  | TAG23 | 24 → 38 (+58 %) | recusada (falsos) | 24 → 38 (+58 %) | recusada (falsos) |
+  | TAG24 | 297 → 301 (+1,3 %) | recusada (madrugada 296 → 300) | 2 → 2 | aceita (madrugada 1 → 1) |
+  | TAG25 | 0 → 0 | aceita | 0 → 0 | aceita |
+  | TAG26 | 254 → 252 | aceita | 55 → 55 | aceita |
+  | TAG27 | 288 → 277 | aceita | 15 → 12 (−20 %) | aceita |
+  | TAG28 | 105 → 92 | aceita | 3 → 3 | aceita |
+  | TAG29 | 362 → 265 | aceita | 5 → 2 (−60 %) | aceita |
+  | TAG30 | 57 → 129 (+126 %) | recusada (falsos) | 2 → 2 | aceita |
+  | TAG31 | 309 → 298 | aceita | 17 → 14 (−18 %) | aceita |
+  | TAG32 | 137 → 171 (+25 %) | recusada (falsos) | 3 → 3 | aceita |
+  | TAG33 | 1 → 0 | aceita | 1 → 0 | aceita |
+
+  - Nenhuma tag foi recusada só por ter 0 falsos no banco.
+- **Totais das 4 janelas:**
+
+  | | Sem regime: banco | Sem regime: candidato | `combr`: banco | `combr`: candidato |
+  |---|---|---|---|---|
+  | Eventos detectados (de 11) | 4 | 4 | 6 | 6 |
+  | Atraso médio dos detectados | 7,25 min | 7,0 min | 6,2 min | 6,2 min |
+  | Falsos fora: preset 1 | 55 | 168 | 24 | 24 |
+  | Falsos fora: madrugada | 1.314 | 1.396 | 56 | 62 |
+  | Falsos fora: preset 6 | 22 | 53 | 13 | 13 |
+  | Falsos fora: preset 3 | 445 | 211 | 36 | 37 |
+  | **Falsos fora: total** | **1.836** | **1.828** | **129** | **136** |
+  | Coincidências | 659 | 512 | 156 | 176 |
+
+  - **Detectados sem regime** (os mesmos com os dois perfis): desbalanceamento (TAG29, +4), ruído (TAG27, +9/+8), intermitente (TAG22, +16), saturação (TAG23, +0).
+  - **Detectados com a `combr`** (os mesmos com os dois perfis): desbalanceamento (TAG29, +7), sensor congelado (TAG32, +14), intermitente (TAG22, +16), ganho (TAG27 + TAG28, +0), circuito aberto (TAG29, +0), saturação (TAG23, +0). O ruído (22) sai, como na RES3 §4, e entram o congelado, o ganho e o circuito aberto.
+  - **Não detectados com a `combr`:** obstrução (preset 1), lubrificação (preset 6), drift, ruído e sem atualização (preset 3).
+- **Madrugada (331 min por tag, sem falhas):**
+  - TAG24: sem regime 296 (banco) e 300 (candidato); com a `combr` 1 e 1.
+  - **B-02 sem regime, falsos por valor da TAG43:** banco TAG28 9 com TAG43 = 0 e 21 com TAG43 = 2, TAG30 3 e 1, TAG32 16 e 24; candidato **TAG28 45, TAG30 45 e TAG32 87, todos com TAG43 = 0**. Somando as janelas: banco 25/80, 14/43, 38/99 (TAG43 = 0 / 2); candidato 88/4, 121/8, 169/2.
+  - **B-02 com a `combr`:** 0 falsos na madrugada com os dois perfis. Somando as janelas, iguais nos dois: TAG28 3 (TAG43 = 2), TAG30 1 (= 2) e 1 (= 3), TAG32 3 (= 2).
+  - **Falsos da madrugada com a `combr`, por tag (banco → candidato):** TAG22 0 → 1, TAG23 20 → 34, TAG24 1 → 1, TAG26 5 → 5, TAG27 12 → 9, TAG29 4 → 1, TAG31 14 → 11.
+- **Leitura [inferência a partir dos números]:** sem regime, cada perfil global aprendeu um estado da B-02 e alarma no outro: o do banco (30/10, B-02 parada no treino) alarma com a B-02 ligada (TAG43 = 2); o candidato (dia inteiro, B-02 ligada na maior parte) alarma com ela parada (TAG43 = 0). Com o regime combinado, a referência das bombas vem do estado, e o perfil global só serve de reserva; por isso as diferenças entre os dois perfis caem nas tags de bomba. TAG22, TAG23, TAG25 e TAG33 não têm regime e dão os mesmos números nas duas medições.
+- **Conclusões (responsável, 18/11):**
+  1. O regime combinado reduz os falsos de ~1.830 para ~130 e sobe as detecções de 4 para 6 de 11.
+  2. Com regime, o retreino faz diferença em poucas tags. **Para a demo: retreinar TAG29 e TAG27 (TAG31 opcional); não retreinar TAG22 e TAG23.** As outras tags ficam com o perfil atual.
+- **Pendências:**
+  - **TAG23** com falsos de madrugada: 20 com o banco e 34 com o candidato, com a `combr`. A TAG23 não tem regime, então o perfil global é toda a referência dela;
+  - **TAG26** com 55 falsos com a `combr` (regime de 1 componente, TAG45), iguais com os dois perfis;
+  - **os 5 eventos não detectados** com a `combr`: obstrução, lubrificação, drift, ruído e sem atualização. Ligados à **tarefa 33** (qualidade do sinal; o congelado/sem atualização é a 33.C) e aos limites do método univariado (P06, P41);
+  - **tempo de histórico do PSi4** (decisão 6): na demo, o período de 12/11 15:00 a 13/11 15:00 precisa estar disponível no Bridge.
+- **Muda a decisão?** Não: só medição offline. O que muda a decisão é gravar o perfil das tags escolhidas (27.5 e 27.6) e ativar o regime (RC-12).
 
 ### 28. (LiveMonitor, demo) Toda nota exibida na escala 0–100, ao lado do limiar na mesma escala (P30)
 *Planejada em 2026-11-13; **não implementada, exige aprovação**. Liga-se ao P30 (pendência da tarefa 26) e à demo (mesma regra das tarefas 17–20: não muda decisão, pesos, limiares nem contratos HTTP).*
@@ -2057,6 +2120,10 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
   - **D9** demo.
   - **Ativar** o regime (`PATCH /api/regimes-operacionais/{id}/ativar`) é a RC-12. A ativação recusa configuração com mais de 1 componente ou com mapa quando a chave está desligada.
   - **Recomendação:** na demo, o regime é **configurado e simulado, sem ativar**, a não ser que a RC-12 seja aprovada na sessão e haja decisão sobre a tarefa 6, que é pré-requisito dela. **[17/11]** A decisão sobre a 6 foi tomada (6.0b basta); falta passar no ensaio da D8 e a aprovação no dia.
+- **Metas da demo (decisão da responsável, 2026-11-18, depois da 27.2):** nenhuma aprovada para implementar; cada uma com aprovação própria.
+  1. **Cobrir todos os presets do simulador.** Já medidos no replay: 1, 3 e 6. **Faltam o 2, o 4 e o 5.**
+  2. **Regime combinado e `HistoricoCausal` ligados por padrão (RC-12)**, incluindo cadastrar no banco os regimes do PK2. **Hoje `TagsRegimesOperacionaisIa` e `TagsRegimesComponentesIa` estão vazias** (0 linhas no D3c). Base: a 27.2 com a `combr` (falsos de ~1.830 para ~130; detecções de 4 para 6 de 11). Continuam valendo os passos D5 a D9 acima e os pré-requisitos da RC-12 (`PLANO_REGIME_COMBINADO.md` §7.9.1).
+  3. **Versão limpa da demo** (ligada à **tarefa 21**), nos últimos dias antes da demo.
 
 #### D2a — simulação do treino por período (✅ feito em 2026-11-17; aprovado pela responsável)
 - **O que faz [código]:**
