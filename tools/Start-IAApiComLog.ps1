@@ -36,15 +36,26 @@
       Logging__Console__FormatterOptions__TimestampFormat  = "yyyy-MM-dd HH:mm:ss "
       Logging__Console__FormatterOptions__ColorBehavior    = Disabled
       Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command = Warning
-      AnomalyDetection__HistoricoCausal__Habilitado        = true so com -HistoricoCausal
-      AnomalyDetection__RegimeCombinado__Habilitado        = true so com -RegimeCombinado
+      AnomalyDetection__HistoricoCausal__Habilitado        = valor efetivo (ver abaixo)
+      AnomalyDetection__RegimeCombinado__Habilitado        = valor efetivo (ver abaixo)
       IAAPI_PERF_DIAGNOSTICS                               = 1 so com -PerfDiag (senao 0)
       IAAPI_EXPERIMENT_REUSE_PREDICTION_HISTORY            = 1 so com -ReusarHistorico (senao 0)
-    As chaves de deteccao e as duas variaveis IAAPI_* sao SEMPRE definidas
-    (false/0 quando o switch nao e passado), para que o estado fique explicito e
-    registrado no config.json do log. O 0 explicito tambem impede que um
-    IAAPI_PERF_DIAGNOSTICS=1 ou IAAPI_EXPERIMENT_REUSE_PREDICTION_HISTORY=1
-    esquecido na sessao do PowerShell ligue o recurso sem querer.
+    As chaves de deteccao e as duas variaveis IAAPI_* sao SEMPRE definidas,
+    para que o estado fique explicito e registrado no config.json do log. O
+    valor explicito tambem impede que uma variavel esquecida na sessao do
+    PowerShell (IAAPI_PERF_DIAGNOSTICS=1, AnomalyDetection__...=false etc.)
+    mude a subida sem querer.
+
+    Valor efetivo das chaves de deteccao (RC-12, decisao D4 de 18/11/2026):
+      - sem switch: o valor de appsettings.json + appsettings.<Ambiente>.json
+        (o mesmo que a API leria). Hoje: LIGADAS em Development (o
+        appsettings.Development.json liga as duas) e desligadas fora dele;
+      - -SemHistoricoCausal / -SemRegimeCombinado: desliga (false);
+      - -HistoricoCausal / -RegimeCombinado: forca ligado (mantidos para os
+        roteiros anteriores; em Development nao mudam nada).
+    O config.json registra o valor e a origem (arquivo ou switch). A lista de
+    tags proibidas como regime (TAG60-TAG81 do PK2) nao e variavel do script:
+    vem do appsettings.Development.json.
 
     Data e hora no log (P44, tarefa 36): o FormatterName=simple e OBRIGATORIO.
     Sem ele, o provedor de console escolhe o formatador "simple" copiando as
@@ -66,10 +77,23 @@
     parada e pelo Stop-IAApi.ps1 (encerramento forcado, sem Ctrl+C).
 
 .PARAMETER HistoricoCausal
-    Liga AnomalyDetection:HistoricoCausal:Habilitado (P31). Desligado por padrao.
+    Forca AnomalyDetection:HistoricoCausal:Habilitado = true (P31). Sem switch,
+    vale o appsettings do ambiente (ligado em Development desde a RC-12).
 
 .PARAMETER RegimeCombinado
-    Liga AnomalyDetection:RegimeCombinado:Habilitado (RC-8). Desligado por padrao.
+    Forca AnomalyDetection:RegimeCombinado:Habilitado = true (RC-8). Sem switch,
+    vale o appsettings do ambiente (ligado em Development desde a RC-12).
+
+.PARAMETER SemHistoricoCausal
+    Desliga AnomalyDetection:HistoricoCausal:Habilitado nesta subida.
+    Nao combina com -HistoricoCausal.
+
+.PARAMETER SemRegimeCombinado
+    Desliga AnomalyDetection:RegimeCombinado:Habilitado nesta subida.
+    Nao combina com -RegimeCombinado. ATENCAO: com regimes cadastrados e
+    Ativo = 1 no banco, desligar a chave NAO desliga o regime: as tags passam
+    a usar so o componente 1, sem mapa (e TAG24/TAG26 continuam com regime).
+    O rollback do regime e o "cadastrar-regimes --desativar" (Docs/ROTEIRO_RC12.md).
 
 .PARAMETER PerfDiag
     Liga o PERF_DIAG (IAAPI_PERF_DIAGNOSTICS=1; Docs/performance-diagnostics.md),
@@ -113,17 +137,20 @@
     .\tools\Start-IAApiComLog.ps1
 
 .EXAMPLE
-    .\tools\Start-IAApiComLog.ps1 -HistoricoCausal -RegimeCombinado
+    .\tools\Start-IAApiComLog.ps1 -PerfDiag -ReusarHistorico
+
+    Sessao da RC-12 (Docs/ROTEIRO_RC12.md): Development com HistoricoCausal e
+    regime combinado ligados pelo appsettings, PERF_DIAG e reuso do historico.
 
 .EXAMPLE
-    .\tools\Start-IAApiComLog.ps1 -HistoricoCausal -PerfDiag
+    .\tools\Start-IAApiComLog.ps1 -SemHistoricoCausal -SemRegimeCombinado
 
-    Sessao da etapa 0 da BACKLOG 6 (6.0): recorte causal (P31) e PERF_DIAG ligados.
+    Subida com as duas chaves desligadas (comportamento anterior a RC-12).
 
 .EXAMPLE
     .\tools\Start-IAApiComLog.ps1 -HistoricoCausal -PerfDiag -ReusarHistorico
 
-    Sessao 6.0b da BACKLOG 6: igual a 6.0, com o reuso do historico ligado.
+    Sessao 6.0b da BACKLOG 6 (em Development, o -HistoricoCausal ja e o padrao).
 
 .EXAMPLE
     Get-Content (Get-Content .\dados\logs\iaapi.pid.json | ConvertFrom-Json).Log -Wait -Tail 50
@@ -132,6 +159,8 @@
 param(
     [switch]$HistoricoCausal,
     [switch]$RegimeCombinado,
+    [switch]$SemHistoricoCausal,
+    [switch]$SemRegimeCombinado,
     [switch]$PerfDiag,
     [switch]$ReusarHistorico,
     [ValidateSet('Debug', 'Release')]
@@ -180,10 +209,54 @@ if ($ReusarHistorico -and -not [string]::Equals($Ambiente, 'Development', [Strin
         "fica desligado mesmo com IAAPI_EXPERIMENT_REUSE_PREDICTION_HISTORY=1. Nao subi nada.") -f $Ambiente)
 }
 
+# 0d. Ligar e desligar a mesma chave e contraditorio.
+if ($HistoricoCausal -and $SemHistoricoCausal) {
+    throw '-HistoricoCausal e -SemHistoricoCausal juntos sao contraditorios. Nao subi nada.'
+}
+if ($RegimeCombinado -and $SemRegimeCombinado) {
+    throw '-RegimeCombinado e -SemRegimeCombinado juntos sao contraditorios. Nao subi nada.'
+}
+
 $raiz = Split-Path -Parent $PSScriptRoot
 $projeto = Join-Path $raiz 'IAApi.csproj'
 if (-not (Test-Path -LiteralPath $projeto)) {
     throw "IAApi.csproj nao encontrado em '$raiz'. O script deve ficar em <raiz>\tools."
+}
+
+# 0e. Valor de AnomalyDetection:<Secao>:Habilitado como a API leria dos arquivos:
+# appsettings.json e depois appsettings.<Ambiente>.json (o ultimo que define vale).
+# Sem nenhum dos dois, o padrao do codigo (false).
+function Get-ChaveAppsettings([string]$Raiz, [string]$NomeAmbiente, [string]$Secao) {
+    $valor = $false
+    $origem = 'padrao do codigo'
+    foreach ($nome in @('appsettings.json', ('appsettings.{0}.json' -f $NomeAmbiente))) {
+        $arquivo = Join-Path $Raiz $nome
+        if (-not (Test-Path -LiteralPath $arquivo)) { continue }
+        $json = Get-Content -LiteralPath $arquivo -Raw -Encoding UTF8 | ConvertFrom-Json
+        $ad = $json.PSObject.Properties['AnomalyDetection']
+        if (-not $ad -or $null -eq $ad.Value) { continue }
+        $sec = $ad.Value.PSObject.Properties[$Secao]
+        if (-not $sec -or $null -eq $sec.Value) { continue }
+        $hab = $sec.Value.PSObject.Properties['Habilitado']
+        if (-not $hab -or $null -eq $hab.Value) { continue }
+        $valor = [bool]::Parse([string]$hab.Value)
+        $origem = $nome
+    }
+    return [pscustomobject]@{ Valor = $valor; Origem = $origem }
+}
+
+function Resolve-ChaveDeteccao([string]$Secao, [bool]$Forcar, [bool]$Desligar) {
+    if ($Forcar) { return [pscustomobject]@{ Valor = $true; Origem = ('-{0}' -f $Secao) } }
+    if ($Desligar) { return [pscustomobject]@{ Valor = $false; Origem = ('-Sem{0}' -f $Secao) } }
+    return Get-ChaveAppsettings $raiz $Ambiente $Secao
+}
+
+$chaveHistoricoCausal = Resolve-ChaveDeteccao 'HistoricoCausal' ([bool]$HistoricoCausal) ([bool]$SemHistoricoCausal)
+$chaveRegimeCombinado = Resolve-ChaveDeteccao 'RegimeCombinado' ([bool]$RegimeCombinado) ([bool]$SemRegimeCombinado)
+if ($chaveRegimeCombinado.Valor -and
+    -not [string]::Equals($Ambiente, 'Development', [StringComparison]::OrdinalIgnoreCase)) {
+    Write-Warning (('Regime combinado ligado fora de Development ({0}): a lista TAG60-TAG81 do PK2 ' +
+        'so existe no appsettings.Development.json.') -f $Ambiente)
 }
 if (-not $PastaLogs) { $PastaLogs = Join-Path $raiz 'dados\logs' }
 if (-not (Test-Path -LiteralPath $PastaLogs)) {
@@ -248,8 +321,8 @@ $variaveis = [ordered]@{
     'Logging__Console__FormatterOptions__ColorBehavior'   = 'Disabled'
     # So a sessao: o SQL "Executed DbCommand" (Information) sai do log; Warning/Error do EF ficam.
     'Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command' = 'Warning'
-    'AnomalyDetection__HistoricoCausal__Habilitado'       = $(if ($HistoricoCausal) { 'true' } else { 'false' })
-    'AnomalyDetection__RegimeCombinado__Habilitado'       = $(if ($RegimeCombinado) { 'true' } else { 'false' })
+    'AnomalyDetection__HistoricoCausal__Habilitado'       = $(if ($chaveHistoricoCausal.Valor) { 'true' } else { 'false' })
+    'AnomalyDetection__RegimeCombinado__Habilitado'       = $(if ($chaveRegimeCombinado.Valor) { 'true' } else { 'false' })
     'IAAPI_PERF_DIAGNOSTICS'                              = $(if ($PerfDiag) { '1' } else { '0' })
     'IAAPI_EXPERIMENT_REUSE_PREDICTION_HISTORY'           = $(if ($ReusarHistorico) { '1' } else { '0' })
 }
@@ -299,8 +372,10 @@ $registro = [ordered]@{
     Url             = $Url
     Ambiente        = $Ambiente
     Configuracao    = $Configuracao
-    HistoricoCausal = [bool]$HistoricoCausal
-    RegimeCombinado = [bool]$RegimeCombinado
+    HistoricoCausal = [bool]$chaveHistoricoCausal.Valor
+    OrigemHistoricoCausal = $chaveHistoricoCausal.Origem
+    RegimeCombinado = [bool]$chaveRegimeCombinado.Valor
+    OrigemRegimeCombinado = $chaveRegimeCombinado.Origem
     PerfDiag        = [bool]$PerfDiag
     ReusarHistorico = [bool]$ReusarHistorico
     Variaveis      = $variaveis
@@ -311,8 +386,9 @@ Set-Content -LiteralPath $arquivoConfig -Value $json -Encoding UTF8
 
 Write-Host ''
 Write-Host ("IAApi rodando: PID {0}, {1}" -f $proc.Id, $Url)
-Write-Host ("  HistoricoCausal = {0}; RegimeCombinado = {1}; PerfDiag = {2}; ReusarHistorico = {3}" -f
-    [bool]$HistoricoCausal, [bool]$RegimeCombinado, [bool]$PerfDiag, [bool]$ReusarHistorico)
+Write-Host ("  HistoricoCausal = {0} ({1}); RegimeCombinado = {2} ({3}); PerfDiag = {4}; ReusarHistorico = {5}" -f
+    [bool]$chaveHistoricoCausal.Valor, $chaveHistoricoCausal.Origem,
+    [bool]$chaveRegimeCombinado.Valor, $chaveRegimeCombinado.Origem, [bool]$PerfDiag, [bool]$ReusarHistorico)
 Write-Host ("  Log:      {0}" -f $log)
 Write-Host ("  Erros:    {0}" -f $logErro)
 Write-Host ("  PID em:   {0}" -f $arquivoPid)

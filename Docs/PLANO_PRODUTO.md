@@ -433,7 +433,7 @@ Ordem: primeiro tudo o que o retreino precisa, depois o regime. Se o prazo apert
 | `treinar-perfil` sem período (24 h, grava na hora) e `retreinar-perfil` (idêntico) | `treinar-perfil` com período e simulação | Manter os dois por compatibilidade. No produto, o caminho sem período também passa a gravar versão; `retreinar-perfil` vira alias documentado ou é removido depois de conferir os consumidores |
 | `JanelasTreinamentoTagsIa` (IF) × período na requisição (perfil) | Período guardado na versão do perfil | Decidir no produto se o IF passa a usar o mesmo fluxo (simular → gravar → versão) e se as janelas viram só "períodos salvos" na tela |
 | Rollback por script SQL com a API parada (27 Q3) | "Voltar" pela tela | O script continua como reserva até o P2 estar maduro |
-| Cadastro do regime direto no banco (RC-12 original: "nenhum código") | API e tela de regime (D5–D7) | A RC-12 passa a cadastrar pela tela; não haverá script paralelo de cadastro |
+| Cadastro do regime direto no banco (RC-12 original: "nenhum código") | API e tela de regime (D5–D7) | ~~A RC-12 passa a cadastrar pela tela; não haverá script paralelo de cadastro~~ **[18/11, decisão D1 da RC-12]** Os regimes do PK2 entram por **carga única** (`cadastrar-regimes`, `tools/Cp300OfflineReplay`), nas mesmas tabelas; **a D5 passa a editar essas linhas**. O subcomando sai quando a D5 tiver desativar e excluir (BACKLOG 37, "Plano de remoção") |
 
 ---
 

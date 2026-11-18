@@ -15,6 +15,12 @@
          horario, filtro do SQL do EF, -ReusarHistorico (0 por padrao, 1 so com o
          switch, recusa fora de Development), variaveis esquecidas na sessao e o
          config.json. Pula a secao se bin\Debug\net10.0\IAApi.dll nao existir.
+         RC-12 (D4, 18/11/2026): HistoricoCausal e RegimeCombinado seguem o
+         appsettings do ambiente (ligados em Development, pelo
+         appsettings.Development.json REAL do repositorio; desligados em
+         Production), -SemHistoricoCausal/-SemRegimeCombinado desligam,
+         -HistoricoCausal/-RegimeCombinado forcam, e os pares contraditorios sao
+         recusados antes de criar qualquer arquivo.
 
     Nao ha infraestrutura de teste para scripts no repositorio (nem Pester em uso);
     por isso este arquivo e um script simples, com codigo de saida 0 (passou) ou
@@ -183,7 +189,8 @@ else {
     }
 
     try {
-        # 3a. Padrao: formatador explicito, horario, SQL do EF em Warning, tudo desligado.
+        # 3a. Padrao (Development): formatador explicito, horario, SQL do EF em Warning,
+        #     instrumentacao desligada e as duas chaves de deteccao ligadas pelo appsettings.
         $pastaA = Join-Path $tmp 'logsA'
         $rA = Invoke-ScriptComDotnetFalso $pastaA @()
         Confere ($rA.Codigo -eq 0) 'padrao: o script termina com codigo 0'
@@ -196,14 +203,17 @@ else {
             Confere ($m['Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command'] -eq 'Warning') 'padrao: SQL do EF (Database.Command) em Warning'
             Confere ($m['IAAPI_EXPERIMENT_REUSE_PREDICTION_HISTORY'] -eq '0') 'padrao: reuso do historico desligado (0)'
             Confere ($m['IAAPI_PERF_DIAGNOSTICS'] -eq '0') 'padrao: PERF_DIAG desligado (0)'
-            Confere ($m['AnomalyDetection__HistoricoCausal__Habilitado'] -eq 'false') 'padrao: HistoricoCausal = false'
-            Confere ($m['AnomalyDetection__RegimeCombinado__Habilitado'] -eq 'false') 'padrao: RegimeCombinado = false'
+            Confere ($m['AnomalyDetection__HistoricoCausal__Habilitado'] -eq 'true') 'padrao (Development): HistoricoCausal = true (appsettings.Development.json)'
+            Confere ($m['AnomalyDetection__RegimeCombinado__Habilitado'] -eq 'true') 'padrao (Development): RegimeCombinado = true (appsettings.Development.json)'
             # Nao pode haver filtro global: so a categoria do SQL do EF muda; o resto segue o appsettings.
             Confere (-not $m.ContainsKey('Logging__LogLevel__Default')) 'padrao: nao mexe em Logging:LogLevel:Default (o appsettings continua valendo)'
 
             # config.json: registra os mesmos valores e o estado das chaves.
             $cfgA = Get-Content -LiteralPath (Get-ChildItem -LiteralPath $pastaA -Filter 'iaapi_*.config.json' | Select-Object -First 1).FullName -Raw | ConvertFrom-Json
             Confere ($cfgA.ReusarHistorico -eq $false) 'config.json (padrao): ReusarHistorico = false'
+            Confere ($cfgA.HistoricoCausal -eq $true -and $cfgA.OrigemHistoricoCausal -eq 'appsettings.Development.json') 'config.json (padrao): HistoricoCausal = true, origem appsettings.Development.json'
+            Confere ($cfgA.RegimeCombinado -eq $true -and $cfgA.OrigemRegimeCombinado -eq 'appsettings.Development.json') 'config.json (padrao): RegimeCombinado = true, origem appsettings.Development.json'
+            Confere ($cfgA.Variaveis.'AnomalyDetection__RegimeCombinado__Habilitado' -eq 'true') 'config.json (padrao): variavel do regime combinado = true'
             $vars = $cfgA.Variaveis
             Confere ($vars.'Logging__Console__FormatterName' -eq 'simple') 'config.json: registra FormatterName = simple'
             Confere ($vars.'Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command' -eq 'Warning') 'config.json: registra o filtro do SQL do EF'
@@ -251,6 +261,72 @@ else {
         Confere ($rD.Codigo -ne 0) '-ReusarHistorico -Ambiente Production: o script recusa (codigo diferente de 0)'
         Confere ($rD.Saida -match 'ReusarHistorico exige -Ambiente Development') '-ReusarHistorico -Ambiente Production: mensagem de recusa esperada'
         Confere (-not (Test-Path -LiteralPath $pastaD)) '-ReusarHistorico -Ambiente Production: nenhuma pasta/arquivo criado'
+
+        # 3e. RC-12: -SemHistoricoCausal -SemRegimeCombinado desligam as duas chaves.
+        $pastaE = Join-Path $tmp 'logsE'
+        $rE = Invoke-ScriptComDotnetFalso $pastaE @('-SemHistoricoCausal', '-SemRegimeCombinado')
+        Confere ($rE.Codigo -eq 0) '-SemHistoricoCausal -SemRegimeCombinado: o script termina com codigo 0'
+        $lidoE = Read-VariaveisDoLog $pastaE
+        try {
+            Confere ($lidoE.Mapa['AnomalyDetection__HistoricoCausal__Habilitado'] -eq 'false') '-SemHistoricoCausal: HistoricoCausal = false'
+            Confere ($lidoE.Mapa['AnomalyDetection__RegimeCombinado__Habilitado'] -eq 'false') '-SemRegimeCombinado: RegimeCombinado = false'
+            Confere ($lidoE.Registro.OrigemHistoricoCausal -eq '-SemHistoricoCausal') 'config (-SemHistoricoCausal): origem registrada'
+            Confere ($lidoE.Registro.OrigemRegimeCombinado -eq '-SemRegimeCombinado') 'config (-SemRegimeCombinado): origem registrada'
+        }
+        finally { Stop-ProcessoFalso $lidoE.Pid }
+
+        # 3f. RC-12 (D4): fora de Development, sem switch, as duas continuam desligadas.
+        $pastaF = Join-Path $tmp 'logsF'
+        $rF = Invoke-ScriptComDotnetFalso $pastaF @('-Ambiente', 'Production')
+        Confere ($rF.Codigo -eq 0) '-Ambiente Production: o script termina com codigo 0'
+        $lidoF = Read-VariaveisDoLog $pastaF
+        try {
+            Confere ($lidoF.Mapa['ASPNETCORE_ENVIRONMENT'] -eq 'Production') '-Ambiente Production: ASPNETCORE_ENVIRONMENT = Production'
+            Confere ($lidoF.Mapa['AnomalyDetection__HistoricoCausal__Habilitado'] -eq 'false') 'Production sem switch: HistoricoCausal = false'
+            Confere ($lidoF.Mapa['AnomalyDetection__RegimeCombinado__Habilitado'] -eq 'false') 'Production sem switch: RegimeCombinado = false'
+            Confere ($lidoF.Registro.OrigemRegimeCombinado -eq 'padrao do codigo') 'Production sem switch: origem = padrao do codigo'
+            Confere (-not ($rF.Saida -match 'Regime combinado ligado fora de Development')) 'Production sem switch: sem aviso do regime'
+        }
+        finally { Stop-ProcessoFalso $lidoF.Pid }
+
+        # 3g. Pares contraditorios: recusa antes de criar qualquer arquivo.
+        foreach ($par in @(@('-HistoricoCausal', '-SemHistoricoCausal'), @('-RegimeCombinado', '-SemRegimeCombinado'))) {
+            $pastaG = Join-Path $tmp ('logsG_' + $par[0].TrimStart('-'))
+            $rG = Invoke-ScriptComDotnetFalso $pastaG $par
+            Confere ($rG.Codigo -ne 0) ('{0} {1}: o script recusa' -f $par[0], $par[1])
+            Confere ($rG.Saida -match 'contraditorios') ('{0} {1}: mensagem de recusa esperada' -f $par[0], $par[1])
+            Confere (-not (Test-Path -LiteralPath $pastaG)) ('{0} {1}: nenhuma pasta/arquivo criado' -f $par[0], $par[1])
+        }
+
+        # 3h. Chave esquecida na sessao (=false) nao vence o appsettings do ambiente.
+        $pastaH = Join-Path $tmp 'logsH'
+        $hcOriginal = [Environment]::GetEnvironmentVariable('AnomalyDetection__HistoricoCausal__Habilitado', 'Process')
+        try {
+            [Environment]::SetEnvironmentVariable('AnomalyDetection__HistoricoCausal__Habilitado', 'false', 'Process')
+            $rH = Invoke-ScriptComDotnetFalso $pastaH @()
+        }
+        finally {
+            [Environment]::SetEnvironmentVariable('AnomalyDetection__HistoricoCausal__Habilitado', $hcOriginal, 'Process')
+        }
+        $lidoH = Read-VariaveisDoLog $pastaH
+        try {
+            Confere ($rH.Codigo -eq 0) 'sessao com a chave esquecida: o script termina com codigo 0'
+            Confere ($lidoH.Mapa['AnomalyDetection__HistoricoCausal__Habilitado'] -eq 'true') 'AnomalyDetection__HistoricoCausal__Habilitado=false esquecido na sessao e substituido pelo valor do appsettings (true)'
+        }
+        finally { Stop-ProcessoFalso $lidoH.Pid }
+
+        # 3i. -RegimeCombinado fora de Development: forca ligado e avisa da lista TAG60-TAG81.
+        $pastaI = Join-Path $tmp 'logsI'
+        $rI = Invoke-ScriptComDotnetFalso $pastaI @('-RegimeCombinado', '-Ambiente', 'Production')
+        Confere ($rI.Codigo -eq 0) '-RegimeCombinado -Ambiente Production: o script termina com codigo 0'
+        $lidoI = Read-VariaveisDoLog $pastaI
+        try {
+            Confere ($lidoI.Mapa['AnomalyDetection__RegimeCombinado__Habilitado'] -eq 'true') '-RegimeCombinado em Production: RegimeCombinado = true'
+            Confere ($lidoI.Mapa['AnomalyDetection__HistoricoCausal__Habilitado'] -eq 'false') '-RegimeCombinado em Production: HistoricoCausal continua false'
+            Confere ($lidoI.Registro.OrigemRegimeCombinado -eq '-RegimeCombinado') '-RegimeCombinado em Production: origem registrada'
+            Confere ($rI.Saida -match 'Regime combinado ligado fora de Development') '-RegimeCombinado em Production: aviso da lista TAG60-TAG81'
+        }
+        finally { Stop-ProcessoFalso $lidoI.Pid }
     }
     finally {
         [Environment]::SetEnvironmentVariable('PATH', $pathOriginal, 'Process')

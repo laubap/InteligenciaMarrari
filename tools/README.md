@@ -22,11 +22,11 @@ Origem: passo **a** do P27 ("Como confirmar", [Docs/PROBLEMAS_ENCONTRADOS.md](..
 
 ```powershell
 cd 'C:\Users\Laura Marrari\Documents\IA MARRARI\IAApi_RECUPERADO'
-.\tools\Start-IAApiComLog.ps1                                     # chaves desligadas (padrão)
-.\tools\Start-IAApiComLog.ps1 -HistoricoCausal                    # só P31
-.\tools\Start-IAApiComLog.ps1 -HistoricoCausal -RegimeCombinado   # as duas
-.\tools\Start-IAApiComLog.ps1 -HistoricoCausal -PerfDiag          # etapa 0 da BACKLOG 6 (6.0): P31 + PERF_DIAG
-.\tools\Start-IAApiComLog.ps1 -HistoricoCausal -PerfDiag -ReusarHistorico   # sessão 6.0b: igual à 6.0, com o reuso do histórico
+.\tools\Start-IAApiComLog.ps1                                       # Development: HistoricoCausal e regime combinado LIGADOS (appsettings.Development.json, RC-12)
+.\tools\Start-IAApiComLog.ps1 -PerfDiag -ReusarHistorico              # sessão da RC-12 (Docs/ROTEIRO_RC12.md)
+.\tools\Start-IAApiComLog.ps1 -SemHistoricoCausal -SemRegimeCombinado # as duas desligadas (como antes da RC-12)
+.\tools\Start-IAApiComLog.ps1 -SemRegimeCombinado                     # só P31
+.\tools\Start-IAApiComLog.ps1 -Ambiente Production                    # fora de Development: as duas desligadas
 ```
 
 O script:
@@ -46,12 +46,14 @@ Variáveis de ambiente definidas só para o processo da IAApi. Os valores anteri
 | `Logging__Console__FormatterOptions__TimestampFormat` | `yyyy-MM-dd HH:mm:ss ` |
 | `Logging__Console__FormatterOptions__ColorBehavior` | `Disabled` (sem códigos de cor no arquivo) |
 | `Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command` | `Warning` (some o SQL do EF; ver abaixo) |
-| `AnomalyDetection__HistoricoCausal__Habilitado` | `true` só com `-HistoricoCausal`; senão `false` |
-| `AnomalyDetection__RegimeCombinado__Habilitado` | `true` só com `-RegimeCombinado`; senão `false` |
+| `AnomalyDetection__HistoricoCausal__Habilitado` | valor do `appsettings.json` + `appsettings.<Ambiente>.json` (hoje `true` em Development); `false` com `-SemHistoricoCausal`; `true` com `-HistoricoCausal` |
+| `AnomalyDetection__RegimeCombinado__Habilitado` | idem, com `-SemRegimeCombinado` / `-RegimeCombinado` |
 | `IAAPI_PERF_DIAGNOSTICS` | `1` só com `-PerfDiag`; senão `0` |
 | `IAAPI_EXPERIMENT_REUSE_PREDICTION_HISTORY` | `1` só com `-ReusarHistorico`; senão `0` |
 
-As duas chaves de detecção e as duas variáveis `IAAPI_*` são **sempre** definidas, inclusive como `false`/`0`. Assim, o estado de cada subida fica explícito no `config.json` do log. As chaves de detecção não existem hoje em `appsettings*.json`, e o padrão das classes de opções também é `false`.
+As duas chaves de detecção e as duas variáveis `IAAPI_*` são **sempre** definidas, inclusive como `false`/`0`. Assim, o estado de cada subida fica explícito no `config.json` do log, com a origem de cada chave (`OrigemHistoricoCausal`, `OrigemRegimeCombinado`: o arquivo ou o switch), e uma variável esquecida na sessão não muda a subida.
+
+**RC-12 (decisão D4, 18/11/2026):** o `appsettings.Development.json` liga `HistoricoCausal`, `RegimeCombinado` e a lista TAG60–TAG81 do PK2 (`RegimeOperacional:TagsProibidasPorCliente`). O `appsettings.json` (base e Production) continua sem as seções, e o padrão das classes de opções continua `false`; ligar em Production fica para a tarefa 21. `-HistoricoCausal` e `-RegimeCombinado` forçam ligado (mantidos para os roteiros anteriores); `-X` e `-SemX` juntos são recusados. **Atenção:** com regimes ativos no banco, `-SemRegimeCombinado` não desliga o regime (só o reduz ao componente 1); o rollback é o `cadastrar-regimes --desativar` (`tools/Cp300OfflineReplay/README.md` §2.6).
 
 **Data e hora no log (P44, tarefa 36).**
 - **Causa (confirmada em teste):** sem `Logging:Console:FormatterName`, o provedor de console escolhe o formatador `simple` copiando as opções **antigas** (`Logging:Console:TimestampFormat`) e **descarta** `Logging:Console:FormatterOptions`. O script de 16/11 só definia `FormatterOptions__TimestampFormat`, então o horário nunca saiu (`info: Microsoft.Hosting.Lifetime[14]`, sem data). O `ColorBehavior` caiu no mesmo descarte; não deu para notar porque a saída redirecionada para arquivo já não tem cores.

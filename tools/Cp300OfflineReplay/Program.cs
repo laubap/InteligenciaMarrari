@@ -2,10 +2,16 @@ using System.Globalization;
 using IAApi.Cp300OfflineReplay;
 
 // Replay offline CP300: nao inicia a API, nao consulta o Bridge, nao abre o
-// banco operacional (ia_config.db) e nao altera configuracao.
+// banco operacional (ia_config.db) e nao altera configuracao. A UNICA excecao
+// e o subcomando "cadastrar-regimes" (RC-12), que abre o banco informado em
+// --db: so leitura sem --gravar; com --gravar, so as linhas de regime do cliente.
 // Subcomando "placar": so le CSVs (replay + gabarito) e o mapa JSON.
 if (args.Length > 0 && string.Equals(args[0], "placar", StringComparison.OrdinalIgnoreCase))
     return Cp300PlacarCli.Run(args[1..]);
+// Subcomando "cadastrar-regimes" (RC-12): carga unica dos regimes no banco
+// (Docs/ROTEIRO_RC12.md). Sem --gravar, simula.
+if (args.Length > 0 && string.Equals(args[0], "cadastrar-regimes", StringComparison.OrdinalIgnoreCase))
+    return await Cp300CadastroRegimesCli.RunAsync(args[1..]);
 // Subcomando "simular-perfis" (BACKLOG 27.1): so le o CSV (e o JSON de perfis
 // atuais, se vier) e grava o JSON dos candidatos e o relatorio.
 if (args.Length > 0 && string.Equals(args[0], "simular-perfis", StringComparison.OrdinalIgnoreCase))
@@ -120,6 +126,88 @@ internal static class Cp300PlacarComparacaoCli
         catch (Exception ex)
         {
             Console.Error.WriteLine($"PLACAR-COMPARAR FALHOU: {ex.Message}");
+            return 1;
+        }
+    }
+}
+
+internal static class Cp300CadastroRegimesCli
+{
+    private const string Usage =
+        "Uso: dotnet run --project tools/Cp300OfflineReplay -- cadastrar-regimes --db <ia_config.db> --cliente PK2 " +
+        "(--regime TAGx=TAGa+TAGb+TAGc... [--regime-mapa \"TAGa=2:2;*:0\"]... | --listar | --desativar | --remover) [--gravar]";
+
+    public static async Task<int> RunAsync(string[] args)
+    {
+        try
+        {
+            var parsed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var regimeArgs = new List<string>();
+            var mapaArgs = new List<string>();
+            var acoes = new List<Cp300CadastroRegimesAcao>();
+            var gravar = false;
+            for (var i = 0; i < args.Length; i++)
+            {
+                var name = args[i].StartsWith("--", StringComparison.Ordinal) ? args[i][2..] : null;
+                switch (name?.ToLowerInvariant())
+                {
+                    case null:
+                        throw new ArgumentException($"Argumento inesperado: {args[i]}");
+                    case "gravar":
+                        gravar = true;
+                        continue;
+                    case "listar":
+                        acoes.Add(Cp300CadastroRegimesAcao.Listar);
+                        continue;
+                    case "desativar":
+                        acoes.Add(Cp300CadastroRegimesAcao.Desativar);
+                        continue;
+                    case "remover":
+                        acoes.Add(Cp300CadastroRegimesAcao.Remover);
+                        continue;
+                }
+
+                if (i + 1 >= args.Length)
+                    throw new ArgumentException($"Falta valor para {args[i]}");
+                var valor = args[++i];
+                switch (name.ToLowerInvariant())
+                {
+                    case "regime": regimeArgs.Add(valor); break;
+                    case "regime-mapa": mapaArgs.Add(valor); break;
+                    case "db" or "cliente": parsed[name] = valor; break;
+                    default: throw new ArgumentException($"Opcao desconhecida: --{name}");
+                }
+            }
+
+            if (!parsed.ContainsKey("db") || !parsed.ContainsKey("cliente"))
+                throw new ArgumentException("Informe --db e --cliente.");
+            if (acoes.Count > 1)
+                throw new ArgumentException("Use so uma entre --listar, --desativar e --remover.");
+            var acao = acoes.Count == 1 ? acoes[0] : Cp300CadastroRegimesAcao.Cadastrar;
+            if (acao == Cp300CadastroRegimesAcao.Listar && gravar)
+                throw new ArgumentException("--listar nao grava; retire --gravar.");
+
+            var resultado = await Cp300CadastroRegimes.RunAsync(new Cp300CadastroRegimesOptions
+            {
+                BancoPath = parsed["db"],
+                ClienteId = parsed["cliente"],
+                Acao = acao,
+                Regimes = Cp300Replay.ParseRegimes(regimeArgs, regimeCombinado: true),
+                Mapas = Cp300Replay.ParseRegimeMapas(mapaArgs),
+                Gravar = gravar,
+                Log = Console.Out
+            });
+            return resultado.Gravado || !gravar ? 0 : 1;
+        }
+        catch (Exception ex) when (ex is ArgumentException or FormatException)
+        {
+            Console.Error.WriteLine(ex.Message);
+            Console.Error.WriteLine(Usage);
+            return 2;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"CADASTRAR-REGIMES FALHOU: {ex.Message}");
             return 1;
         }
     }

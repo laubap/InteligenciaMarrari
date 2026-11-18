@@ -188,6 +188,29 @@ dotnet run --project tools/Cp300OfflineReplay -- `
   - **Limitação offline:** o banco em memória não tem anomalias nem regime cadastrados; `anomalias_no_periodo` e `regime_ativo` não são avaliados.
 - **Equivalência:** `simular-perfis` num período e `--perfis` com o JSON gerado dão a **mesma saída, byte a byte,** que `--treino-inicio/--treino-fim` no mesmo período (teste `Perfis_DoSimularPerfis_SaidaIgualAoTreinoPorPeriodo_ByteAByte`).
 
+### 2.6 Cadastro dos regimes no banco (`cadastrar-regimes`) — RC-12
+
+**Carga única** dos regimes do PK2 iguais à `combr` (decisão D1 da RC-12, 18/11/2026). Depois, a API de regime (tarefa 37, D5) passa a editar as mesmas linhas. É a **única** parte desta ferramenta que abre um banco em arquivo; o roteiro é o `Docs/ROTEIRO_RC12.md` (IAApi parada, cópia de segurança antes).
+
+```powershell
+# Simulação (padrão): abre o banco SÓ PARA LEITURA e mostra o que gravaria
+dotnet run --project tools/Cp300OfflineReplay -- cadastrar-regimes --db <copia>\ia_config.db --cliente PK2 `
+    --regime TAG27=TAG42+TAG43+TAG46 --regime TAG29=TAG42+TAG43+TAG46 --regime TAG31=TAG42+TAG43+TAG46 `
+    --regime TAG28=TAG43+TAG42+TAG46 --regime TAG30=TAG43+TAG42+TAG46 --regime TAG32=TAG43+TAG42+TAG46 `
+    --regime TAG26=TAG45 --regime TAG24=TAG46 `
+    --regime-mapa "TAG42=2:2;*:0" --regime-mapa "TAG43=2:2;*:0" --regime-mapa "TAG46=380:380;*:450"
+# Acrescente --gravar para gravar. Outras ações (sem --regime): --listar, --desativar [--gravar], --remover [--gravar]
+```
+
+- **Mesmas linhas do replay:** a montagem é a do banco em memória do replay com `--regime-combinado` (`Cp300Replay.MontarConfiguracoesRegime`), com os padrões do modelo (`Ativo = 1`, lag 0, tolerância de alinhamento 2 min, `ToleranciaEstado` 0,001, mínimo 30). A única diferença: num regime de **1 componente** (TAG24, TAG26) o mapa **não é gravado**, porque o runtime o ignora nesse caminho (`OperationalRegimeHistoryResolver` só lê `MapaEstados` com componentes); o replay grava e avisa.
+- **Validação:** as regras do `--regime-combinado` (rótulo TAG60–TAG81 em qualquer posição, componente repetido, tag de regime de si mesma, mapa de tag que não é componente, sintaxe do mapa). A tag analisada tem de estar em `TagsIaConfig` do cliente; a grafia gravada é a do banco (o provider compara exato).
+- **Recusas (nada gravado):** banco inexistente (nunca cria), banco sem `__EFMigrationsHistory` ou sem a migration RC-5, cliente sem tags em `TagsIaConfig`, cliente que **já tem** alguma configuração de regime (sem diferenciar caixa; carga única: `--remover` antes).
+- **Gravação:** uma transação; as linhas são lidas de volta **antes do commit** e comparadas com o planejado (diferença ⇒ desfaz). Só toca nas linhas do cliente informado.
+- **Rollback:** `--desativar --gravar` (`Ativo = 0`, mantém as linhas) ou `--remover --gravar` (apaga componentes e configurações). **Desligar a chave `RegimeCombinado` não é rollback** com as linhas ativas: as bombas passariam a usar só o componente 1, sem mapa, e TAG24/TAG26 continuariam com regime (teste `Provider_ChaveDesligada_ComAsLinhasAtivas_AplicaSoOComponente1`).
+- **Simulação e WAL:** abrir um banco em modo WAL só para leitura pode criar um `-wal` vazio ao lado; o `.db` não muda. Por isso o roteiro simula numa **cópia**.
+- Códigos: 0 = ok (simulação ou gravado); 1 = recusa ou falha; 2 = uso incorreto.
+- Testes: `IAApi.Tests/Cp300Replay/Cp300CadastroRegimesTests.cs` (SQLite temporário com a cadeia de migrations; inclui o provider real lendo as linhas gravadas).
+
 ## 3. O que é igual à produção
 
 - `PredictionService.Detectar` real, com `PredictionContextLoader`, preparação, ensemble, decisão, pós-decisão e gravação em `AnomaliaDetectada` (no SQLite em memória).
@@ -200,7 +223,7 @@ dotnet run --project tools/Cp300OfflineReplay -- `
 - **Isolation Forest:** desligado. O PK2 não tem modelo no repositório.
 - **Multivariado** (shadow e fusão): desligado.
 - **Decisão runtime/canário:** desligada, então a decisão é a legada do ensemble. Isso vale para o PK2, que está fora do canário.
-- **Baseline por regime:** só com `--regime`. Nesse caso usa o `OperationalRegimeBaselineProvider` real, nas duas instâncias da preparação. Sem a opção, a coluna `origem_baseline` sai sempre `Global`, como antes. Regime combinado só com `--regime-combinado` (chave ligada só no replay; a API continua com o padrão `false`).
+- **Baseline por regime:** só com `--regime`. Nesse caso usa o `OperationalRegimeBaselineProvider` real, nas duas instâncias da preparação. Sem a opção, a coluna `origem_baseline` sai sempre `Global`, como antes. Regime combinado só com `--regime-combinado` (chave ligada só no replay). Na API, o padrão do código continua `false`; desde a RC-12 o `appsettings.Development.json` liga a chave (e o `HistoricoCausal`) em Development.
 - **Baseline por comportamento:** não instanciado. O banco do PK2 não foi inventariado (BACKLOG, tarefa 2).
 - **Latência, ciclo de 60 s e processamento sequencial:** não reproduzidos. Cada leitura do CSV é avaliada no próprio minuto.
 - **Contexto da tag** (`TipoRepresentacao`) do banco real: não usado.

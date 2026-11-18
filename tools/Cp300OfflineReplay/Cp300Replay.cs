@@ -271,7 +271,7 @@ public static class Cp300Replay
     }
 
     /// <summary>Componentes de um valor de <see cref="Cp300ReplayOptions.Regimes"/>, na ordem.</summary>
-    private static string[] Componentes(string regime) =>
+    internal static string[] Componentes(string regime) =>
         regime.Split(SeparadorComponentes, StringSplitOptions.TrimEntries);
 
     /// <summary>
@@ -279,10 +279,13 @@ public static class Cp300Replay
     /// do regime, regime igual a propria tag, componente repetido, tag analisada
     /// fora do replay e componente ausente do CSV. Sem --regime-combinado,
     /// recusa '+' e --regime-mapa; com ela, recusa mapa de tag que nao e componente.
+    /// Sem <paramref name="tags"/> e <paramref name="dataset"/> (subcomando
+    /// cadastrar-regimes, RC-12), as duas checagens que dependem do CSV sao
+    /// puladas; as demais, e a ordem delas, sao as mesmas.
     /// </summary>
-    private static void ValidateRegimes(
+    internal static void ValidateRegimes(
         IReadOnlyDictionary<string, string> regimes, IReadOnlyDictionary<string, string> mapas,
-        bool regimeCombinado, IReadOnlyCollection<string> tags, Cp300Dataset dataset)
+        bool regimeCombinado, IReadOnlyCollection<string>? tags, Cp300Dataset? dataset)
     {
         if (!regimeCombinado)
         {
@@ -315,11 +318,11 @@ public static class Cp300Replay
                 throw new InvalidOperationException($"{alvo} nao pode ser tag de regime de si mesma.");
             if (componentes.Distinct(StringComparer.OrdinalIgnoreCase).Count() != componentes.Length)
                 throw new InvalidOperationException($"--regime {alvo}={regime}: componente repetido.");
-            if (!tags.Contains(alvo, StringComparer.OrdinalIgnoreCase))
+            if (tags is not null && !tags.Contains(alvo, StringComparer.OrdinalIgnoreCase))
                 throw new InvalidOperationException($"--regime: {alvo} nao esta entre as tags reproduzidas.");
             foreach (var componente in componentes)
             {
-                if (!dataset.Readings.ContainsKey(componente))
+                if (dataset is not null && !dataset.Readings.ContainsKey(componente))
                     throw new InvalidOperationException($"--regime: tag de regime {componente} nao existe no CSV.");
             }
         }
@@ -336,6 +339,49 @@ public static class Cp300Replay
     /// <summary>Nome da tag como aparece no CSV (o --regime nao diferencia caixa).</summary>
     private static string NomeNoCsv(Cp300Dataset dataset, string tag) =>
         dataset.Readings.Keys.First(t => string.Equals(t, tag, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Monta as linhas de TagsRegimesOperacionaisIa (e, com o regime combinado,
+    /// os componentes 2..N de TagsRegimesComponentesIa) de cada --regime, com os
+    /// valores padrao do modelo. Usada pelo replay (banco em memoria) e pelo
+    /// subcomando cadastrar-regimes (RC-12), para que as linhas gravadas no
+    /// banco sejam as mesmas que o replay usa. Nao grava nada.
+    /// Sem o regime combinado: so a linha principal, sem mapa (caminho atual).
+    /// Com ele: componente 1 na linha principal (com MapaEstados), 2..N nos
+    /// componentes (Ordem 2..N), como a configuracao alvo de §6.2.
+    /// </summary>
+    internal static List<(string Alvo, TagRegimeOperacionalIa Configuracao, List<TagRegimeComponenteIa> Extras)> MontarConfiguracoesRegime(
+        string clienteId, IReadOnlyDictionary<string, string> regimes, IReadOnlyDictionary<string, string> mapas,
+        bool regimeCombinado, Func<string, string> nomeAlvo, Func<string, string> nomeRegime)
+    {
+        var configuracoes = new List<(string Alvo, TagRegimeOperacionalIa Configuracao, List<TagRegimeComponenteIa> Extras)>();
+        foreach (var (alvo, regime) in regimes)
+        {
+            var nome = nomeAlvo(alvo);
+            if (!regimeCombinado)
+            {
+                configuracoes.Add((nome, new TagRegimeOperacionalIa
+                {
+                    ClienteId = clienteId, TagName = nome, TagRegime = nomeRegime(regime), Ativo = true
+                }, []));
+                continue;
+            }
+
+            var nomes = Componentes(regime).Select(nomeRegime).ToArray();
+            var configuracao = new TagRegimeOperacionalIa
+            {
+                ClienteId = clienteId, TagName = nome, TagRegime = nomes[0], Ativo = true,
+                MapaEstados = mapas.GetValueOrDefault(nomes[0])
+            };
+            var extras = nomes.Skip(1).Select((componente, k) => new TagRegimeComponenteIa
+            {
+                Ordem = k + 2, TagRegime = componente, MapaEstados = mapas.GetValueOrDefault(componente)
+            }).ToList();
+            configuracoes.Add((nome, configuracao, extras));
+        }
+
+        return configuracoes;
+    }
 
     public static async Task<Cp300ReplaySummary> RunAsync(Cp300ReplayOptions options)
     {
@@ -435,35 +481,23 @@ public static class Cp300Replay
             log.WriteLine("Detector de valor congelado: ligado (AnomalyDetection:ValorCongelado:Habilitado = true no replay, " +
                           $"cliente {clienteId}; {valorCongelado.MinimoPontos} pontos, {valorCongelado.MinimoMinutos:G} min, " +
                           $"repouso {valorCongelado.MinutosRepouso:G} min).");
-        var configuracoes = new List<(string Alvo, TagRegimeOperacionalIa Configuracao, List<TagRegimeComponenteIa> Extras)>();
-        foreach (var (alvo, regime) in regimes)
+        // RC-10: componente 1 na linha principal (com MapaEstados), 2..N na
+        // tabela de componentes, como a configuracao alvo de §6.2. A montagem e
+        // compartilhada com o subcomando cadastrar-regimes (RC-12).
+        var configuracoes = MontarConfiguracoesRegime(
+            clienteId, regimes, mapas, regimeCombinado,
+            alvo => tags.First(t => string.Equals(t, alvo, StringComparison.OrdinalIgnoreCase)),
+            tag => NomeNoCsv(dataset, tag));
+        foreach (var (nomeAlvo, configuracao, extras) in configuracoes)
         {
-            var nomeAlvo = tags.First(t => string.Equals(t, alvo, StringComparison.OrdinalIgnoreCase));
+            db.TagsRegimesOperacionaisIa.Add(configuracao);
             if (!regimeCombinado)
             {
-                var nomeRegime = NomeNoCsv(dataset, regime);
-                db.TagsRegimesOperacionaisIa.Add(new TagRegimeOperacionalIa
-                {
-                    ClienteId = clienteId, TagName = nomeAlvo, TagRegime = nomeRegime, Ativo = true
-                });
-                log.WriteLine($"Regime: {nomeAlvo} <- {nomeRegime}");
+                log.WriteLine($"Regime: {nomeAlvo} <- {configuracao.TagRegime}");
                 continue;
             }
 
-            // RC-10: componente 1 na linha principal (com MapaEstados), 2..N na
-            // tabela de componentes, como a configuracao alvo de §6.2.
-            var nomes = Componentes(regime).Select(c => NomeNoCsv(dataset, c)).ToArray();
-            var configuracao = new TagRegimeOperacionalIa
-            {
-                ClienteId = clienteId, TagName = nomeAlvo, TagRegime = nomes[0], Ativo = true,
-                MapaEstados = mapas.GetValueOrDefault(nomes[0])
-            };
-            var extras = nomes.Skip(1).Select((nome, k) => new TagRegimeComponenteIa
-            {
-                Ordem = k + 2, TagRegime = nome, MapaEstados = mapas.GetValueOrDefault(nome)
-            }).ToList();
-            db.TagsRegimesOperacionaisIa.Add(configuracao);
-            configuracoes.Add((nomeAlvo, configuracao, extras));
+            string[] nomes = [configuracao.TagRegime, .. extras.Select(e => e.TagRegime)];
             log.WriteLine($"Regime: {nomeAlvo} <- {string.Join(SeparadorComponentes, nomes)}" +
                           $" | mapas: {string.Join(" ", nomes.Select(n => $"{n}={mapas.GetValueOrDefault(n) ?? "(sem)"}"))}");
             if (nomes.Length == 1 && configuracao.MapaEstados is not null)
