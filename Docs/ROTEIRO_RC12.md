@@ -121,6 +121,12 @@ Get-FileHash -Algorithm SHA256 "$B\q3_PerfisIa_PK2.json" |
   ForEach-Object { '{0}  {1,12}  {2}' -f $_.Hash, (Get-Item $_.Path).Length, 'q3_PerfisIa_PK2.json' } |
   Add-Content -Encoding utf8 (Join-Path $B 'SHA256SUMS.txt')
 & $Cad cadastrar-regimes --db "$W\antes\ia_config.db" --cliente PK2 --listar
+# Q3: compara so as linhas (e as colunas) com o Q3 do D3c; o hash do arquivo muda com o campo "origem"
+$q3    = Get-Content "$W\antes\q3_PerfisIa_PK2.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+$q3ref = Get-Content "$R\..\backup_ia_config_2026-11-18_D3c\q3_PerfisIa_PK2.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+'Q3 linhas iguais ao D3c: {0} ({1} e {2} linhas); colunas iguais: {3}' -f `
+  (($q3.linhas | ConvertTo-Json -Depth 5 -Compress) -ceq ($q3ref.linhas | ConvertTo-Json -Depth 5 -Compress)),
+  @($q3.linhas).Count, @($q3ref.linhas).Count, ((@($q3.colunas) -join ',') -ceq (@($q3ref.colunas) -join ','))
 ```
 
 **Conferir:**
@@ -129,7 +135,8 @@ Get-FileHash -Algorithm SHA256 "$B\q3_PerfisIa_PK2.json" |
 - `__EFMigrationsLock: 0`.
 - `TagsRegimesOperacionaisIa: 0` e `TagsRegimesComponentesIa: 0`; o `--listar` mostra `Antes: 0 configuracao(oes)`.
 - `PerfisIa: 13` e `TagsIaConfig: 13` (12 do PK2 e 1 do PK7 em 18/11).
-- **Q3:** o hash deve ser o do D3c (`D33500D8…F121`), porque não houve retreino (decisão D5). Se for diferente, alguém gravou perfil depois de 18/11: entenda antes de seguir. A sessão C usa **este** Q3 no `--perfis`.
+- **Q3:** `Q3 linhas iguais ao D3c: True (12 e 12 linhas); colunas iguais: True`, porque não houve retreino (decisão D5). Se der `False`, alguém gravou perfil depois de 18/11: entenda antes de seguir. A sessão C usa **este** Q3 no `--perfis`.
+  - **[Corrigido em 23/11]** ~~o hash deve ser o do D3c (`D33500D8…F121`)~~. **Não compare o hash do arquivo:** o JSON traz em `origem` o caminho da cópia lida, e o caminho muda a cada sessão. Em 19/11, o Q3 saiu com SHA-256 `BB4C3C15…05DF`, diferente do D3c só por esse campo; as 12 linhas eram idênticas.
 
 **PARAR se:**
 - `integrity_check` não for `ok`;

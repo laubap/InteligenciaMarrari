@@ -868,10 +868,11 @@ RC-0, RC-1, RC-2 e RC-7 são independentes entre si. RC-3 pode começar logo dep
   - Metas de §3.1 atendidas, com a B-01 de madrugada no limite (30). TAG29 confirmada às 15:37, no limite. CPU +8 %, dentro da variação.
   - Ressalvas: 174 minutos-tag de fallback por poucos pontos nas bombas (72 com alarme), na primeira noite depois de um rodízio (item 24); custo de I/O não medido.
   - Tabela com e sem set-point em §7.6. **Decisão da responsável (16/11/2026): 3 componentes** (§7.9).
-  - **RC-12 não aprovada:** fica para depois das tarefas 6 e 27, numa sessão acompanhada, junto com a chave do `HistoricoCausal` (§7.9). **[17/11]** Da tarefa 6, só a 6.0b (feita); ver §7.9.1.
+  - **[23/11] RC-12 aceita com ressalvas (§8).** ~~**RC-12 não aprovada:**~~ fica para depois das tarefas 6 e 27, numa sessão acompanhada, junto com a chave do `HistoricoCausal` (§7.9). **[17/11]** Da tarefa 6, só a 6.0b (feita); ver §7.9.1.
 
 #### RC-12. Ativação no ambiente de teste do PK2 (última etapa; exige aprovação explícita)
-- **Situação (16/11/2026): NÃO aprovada.** Por decisão da responsável (§7.9), vem depois da **tarefa 6** (cadência do ciclo) e da **tarefa 27** (retreino do perfil do PK2). **[17/11] Pré-requisitos revistos em §7.9.1:** da tarefa 6, só a 6.0b (feita); preparação recomendada: tarefa 38 do backlog. Será feita numa **sessão acompanhada**, junto com a ativação da chave `AnomalyDetection:HistoricoCausal`. Componentes: os 3 de §6.2.
+- **[23/11/2026] Aceita com ressalvas** (ensaio de 19/11 no preset 5; resultado em §8). O regime continua ligado por padrão em Development.
+- ~~**Situação (16/11/2026): NÃO aprovada.**~~ Por decisão da responsável (§7.9), vem depois da **tarefa 6** (cadência do ciclo) e da **tarefa 27** (retreino do perfil do PK2). **[17/11] Pré-requisitos revistos em §7.9.1:** da tarefa 6, só a 6.0b (feita); preparação recomendada: tarefa 38 do backlog. Será feita numa **sessão acompanhada**, junto com a ativação da chave `AnomalyDetection:HistoricoCausal`. Componentes: os 3 de §6.2.
 - **Objetivo:**
   - aplicar a migration da RC-5 no banco do PK2, com backup antes;
   - cadastrar a lista de rótulos TAG60–TAG81 do PK2 (RC-7);
@@ -1126,3 +1127,132 @@ Preset 6 (2.015 leituras), com a mesma entrada (`cp300_09a13nov_derivado.csv`) e
   - com ~4 s por requisição (6.0b), o ciclo do PK2 iria de ~61 s para ~140 s (~3,5 min por tag), **não medido**.
   - As 6 tags usam as mesmas 3 tags de estado (TAG42, TAG43, TAG46). **Preparação da RC-12: tarefa 38 do backlog** (buscar cada tag de regime uma vez por ciclo e cliente e reaproveitar): 18 → 3 requisições.
 - **Nada foi alterado** no código, na configuração nem no banco por esta revisão.
+
+---
+
+## 8. Resultado da RC-12 (ensaio de 19/11/2026; análise da sessão C em 23/11/2026)
+
+**Veredito da responsável (23/11/2026): RC-12 aceita com ressalvas. O regime combinado continua ligado por padrão** (Development; decisões D3 e D4).
+
+**Nível de evidência:** validação **no simulador**, não em planta. Números da API: log (`PERF_DIAG`) e Dump do Intelligence Lab. Números do replay: `tools/Cp300OfflineReplay`, offline. **Todos os falsos foram medidos com o preset 2 de 18/11 nas 24 h** e tendem a ser otimistas (início do `ROTEIRO_RC12.md`); não se comparam direto com a 27.2.
+
+### 8.1 Sessão B (19/11) e coleta (fase 10)
+
+- **Cadastro no original:** `GRAVADO: Cadastrar no cliente PK2 (8 configuracao(oes), 12 componente(s) agora)` (`dados/rc12_20261119/cadastro_original.txt`).
+- **Backup:** `backup_ia_config_2026-11-19_RC12`, `ia_config.db` com 1.777.664 bytes, SHA-256 `1E213C65…E950`.
+- **API:** subida às 11:52:38 (Development; `HistoricoCausal`, `RegimeCombinado`, `PerfDiag` e `ReusarHistorico` ligados; log `dados/logs/iaapi_20261119_115238.log`).
+- **`$T0` = 19/11 13:12.** O ensaio foi cortado às **17:00** (não em `$T0` + 330 min). A API foi parada à força às ~17:15: o `Stop-IAApi.ps1` passou dos 15 s (P45).
+- **A API parou de avaliar às 16:37:44** por falha do Bridge (§8.5). A janela estável 2 (16:42 em diante) não tem leitura da API.
+- **Dump:** uma passada de teste às 13:05 e a coleta contínua de 13:16 a 16:50 (62 passadas; última gravação às 16:50:18). Sem lacunas nem detalhes perdidos; `evictedTotal` = 1.051 no fim, sem perda (lido antes do descarte).
+- **CSV do Bridge:** `cp300_preset5.csv`, de 18/11 11:12 a 19/11 17:10, exportado às 17:17–17:18.
+- **TAG73 nas 24 h antes do `$T0`:** **235 min** em [18/11 13:12, 19/11 13:12), com 1.439 pontos na janela (`tag73_24h_antes_T0.txt`). Trechos: 15:24–15:28 (5), 16:14–16:53, 17:24–18:03, 18:24–19:03, 19:24–20:03 (40 cada), 20:24–20:53 (30) e 21:14–21:53 (40). O replay com regime avisou o mesmo número.
+- **`SHA256SUMS.txt`** com 10 arquivos (CSV, pedaços, TAG73, log da API e 6 do Dump). O log e o `config.json` foram copiados para `logs\` **antes** do hash, para o log entrar na lista.
+- **Q3 da fase 3:** SHA-256 `BB4C3C15…05DF`, diferente do D3c (`D33500D8…F121`) só pelo campo `origem` (caminho da cópia). As 12 linhas são idênticas. O roteiro passou a comparar só as linhas.
+- **Pendente:** exportar as anomalias da API (`Export-AnomaliasIaReal.ps1`). A API já estava parada.
+
+### 8.2 Critérios de aceite (D6 e D7)
+
+| # | Critério | Medido | Situação |
+|---|---|---|---|
+| 1 | Saúde (sessão B) | 0 erros de banco e 0 `RECUSADO`/`FAIL-OPEN` na sessão inteira; 0 timeouts até 16:37:44. Depois: 4 timeouts de tag e 44 falhas de lote (Bridge, §8.5) | ✅ até a falha do Bridge |
+| 2 | Ciclo ≤ 10 s; idade p95 ≤ 2 min; intervalo por tag ≤ 1,5 min; 18 buscas de regime por ciclo | Ciclo médio **14,4 s** (p50 11,7; p95 23,0; 165 ciclos; ~12,9 s sem o último, cortado pelo Bridge). Idade p95 **1,09 min** (máx. 2,04). Intervalo por tag 1,25 min em média (p95 1,45; máx. 1,99). **20** buscas de regime por ciclo | ❌ ciclo · ✅ idade · ✅ intervalo · 20 ≠ 18, explicado |
+| 3 | Dump ≥ 95 % | **1.976 de 1.976** predições do preset capturadas (2.816 de 2.816 desde a subida) | ✅, com a ressalva abaixo |
+| 4 | Regime nas bombas ≥ 95 % na janela estável; TAG24/TAG26 com chave nula; fallbacks com causa | Janela estável 1: TAG27–32 com `OperationalRegime` e `RegimeKey` em **99 de 99** leituras cada; TAG24/TAG26 com regime e chave nula em 99 de 99 | ✅ (janela estável 2 não medida) |
+| 5 | Falsos na janela estável ≤ ~15/h e ≤ 25 % do replay sem regime | **45 em 138 min = 19,6/h**, contra 167 sem regime (72,6/h): **26,9 %** | ❌ nos dois limites |
+| 6 | Equivalência API × replay ≥ 99 % / ≥ 99 % / ≥ 95 % | Origem e chave iguais em **97,93 %**; decisão igual em **99,19 %**; \|Δnota\| ≤ 1 em **97,77 %** | ❌ · ✅ · ✅ (divergências explicadas, §8.4) |
+
+- **Critério 2:**
+  - o ciclo cresce ao longo do dia: 12h 7,0 s; 13h 9,6; 14h 11,2; 15h 15,9; 16h 24,2 (p50 de 16,0). Causa em §8.5;
+  - as 20 buscas são as 18 das bombas e mais 1 da TAG24 (TAG46) e 1 da TAG26 (TAG45) [log]. O critério não contou o regime de 1 componente. Com a busca do histórico de cada tag, são 32 requisições ao Bridge por ciclo do PK2;
+  - a API avaliou 1.952 dos 2.472 minutos-tag possíveis até 16:37 (79 %); 24 leituras foram avaliadas duas vezes.
+- **Critério 3, ressalva:** de 13:12 a 16:59, só 71 % dos minutos-tag têm avaliação, porque a API parou às 16:37.
+- **Critério 4, fallbacks** (todos no trecho transitório; a causa vem dos valores do CSV, o motivo do Dump é genérico):
+  - **TAG24, 15:34–15:54 (16 leituras):** TAG46 = 500 (set-point 5,00), valor que não existia nas 24 h (450: 1.120 min; 380: 319). Era o previsto no roteiro;
+  - **TAG27–32, 15:54–16:03 (8 leituras cada):** parada da estação. A chave com TAG42 = TAG43 = 0 aparece só 1 min nas 24 h;
+  - **TAG26, 16:06 (1 leitura):** TAG45 = 3 às 16:05, estado com 3 pontos nas 24 h.
+  - No trecho transitório, a cobertura do regime foi de 87,7–87,9 % nas bombas, 75,8 % na TAG24 e 98,5 % na TAG26.
+
+### 8.3 Falsos do preset 5 (replay, 13:12–16:59; preset 5 = tudo é falso)
+
+Replays com o Q3 da fase 3 no `--perfis`, `--historico-causal`, de 13:12 a 16:59. Com regime: `combr` + `--permitir-falha-no-treino`. Saídas em `dados/rc12_20261119/sessao_c/` (`p5_combr`, `p5_sem`).
+
+| Janela | Minutos | Com regime | Sem regime |
+|---|---|---|---|
+| Estável 1 (13:12–15:12) | 120 | 45 | 85 |
+| Estável 2 (16:42–16:59, cortada) | 18 | 0 | 82 |
+| **Estável, total** | **138** | **45 (19,6/h)** | **167 (72,6/h)** |
+| Transitório (15:12–16:42) | 90 | 125 | 185 |
+
+- **Por tag na janela estável (com regime / sem):** TAG23 17/17, TAG28 9/22, TAG26 7/22, TAG27 4/15, TAG24 2/1, TAG31 2/15, TAG33 2/2, TAG25 1/1, TAG29 1/15, TAG30 0/21, TAG32 0/36, TAG22 0/0.
+  - **A TAG23 (sem regime) é a principal fonte de falsos estáveis:** 17 de 45. Sem ela, 28 contra 150.
+  - A janela estável 2 tem 18 min em vez de 120. Com ela inteira, a razão provavelmente cairia [inferência].
+- **Transitórios (com regime / sem):** set-point 3,80: 39/34 (TAG27 e TAG31, 18 cada); set-point 5,00: 29/43 (TAG24, 18); parada: 45/48; partida: 12/41; rodízio: 0/19.
+- **API (Dump), nos minutos que ela avaliou:** janela estável 1 com 47 anomalias em 1.188 leituras (o replay, nos mesmos minutos, deu 41); transitório com 95 em 788 (replay: 92). A diferença vem do minuto da troca de estado (§8.4).
+
+### 8.4 Equivalência API × replay (critério 6)
+
+- **Pares:** 1.976 (tag, minuto da leitura), com a chave sem o prefixo `PK2.`; nenhuma leitura da API sem par no replay. 1.564 pares com nota exatamente igual; p95 de \|Δnota\| = 0,13.
+- **72 das 74 divergências** caem no minuto em que um componente do regime mudou de valor: TAG43 às 14:15, 14:46 e 16:18; TAG45 às 14:07, 14:22, 15:09, 15:34, 16:05–16:06 e 16:23; TAG46 às 15:13 e 15:33; parada às 15:53 e partida às 16:03. Nesse minuto, **a API usa o estado anterior e o replay usa o novo**.
+- **As outras 2:** TAG27 às 14:27 e 14:28 (\|Δnota\| 1,7 e 1,4). A classe tem 1 ponto de diferença (borda da janela de 24 h).
+- **Fora dos minutos de troca:** 0 divergências de origem, chave ou decisão.
+- **Causa [código + dados]:**
+  - o provider pede ao Bridge o histórico de cada componente com `fim = t` (`OperationalRegimeBaselineProvider.cs:302-341`, `:389-409`);
+  - o Bridge devolve `[inicio, fim)`: na exportação, cada pedaço de 2 h tem no máximo 120 pontos e começa no `inicio`;
+  - o replay serve `[inicio, fim]` (`Cp300Replay.cs:1388`, `inclusiveEnd: true`).
+- **Efeito em produção:** a cada troca de estado, a API compara a leitura com a classe do estado anterior. Isso gerou **6 dos 47** falsos da API na janela estável 1 (TAG26 às 14:07, 14:22 e 15:09; TAG30 às 14:15; TAG28 e TAG32 às 14:46); 1 falso só no replay (TAG28 às 14:15). Nesses minutos, o replay é otimista em relação à API.
+- **Decisão da responsável (23/11):** corrigir **do lado da API**, incluindo o minuto atual na busca do componente. Nova tarefa 41 do backlog (prioridade alta), só planejamento por enquanto.
+
+### 8.5 Lentidão à tarde e falha do Bridge
+
+- **Lentidão [log]:**
+  - tempo por predição do PK2: 585 ms (12h) → 801 (13h) → 929 (14h) → 1.323 (15h) → 1.510 ms (16h);
+  - ciclo às 12:30: 6,6 s = 4,3 de transporte do Bridge + 0,5 de decodificação + 1,8 do resto da IAApi; às 16:00: 16,9 s = 7,9 + 2,3 + 6,7;
+  - cada busca ao Bridge: 130 ms (12h) → 210 (15h) → 318 ms (16h), com o mesmo tamanho de resposta (~1.437 pontos);
+  - etapas internas da IAApi também 2 a 3 vezes mais lentas (`BehaviorBaseline` de 38 para 123 ms; `Finalization` de 40 para 138; `Decision` de 16 para 45; `Bridge.Decode` de 64 para 173);
+  - o número de buscas de regime é constante (20 por ciclo) e não explica o aumento; a lentidão cresce de forma contínua, sem padrão periódico.
+- **Memória [eventos do Windows]:** a máquina tem 7,7 GB de RAM; "pouca memória virtual" às 14:59, 15:26 e 16:00 (java.exe ~1,7 GB, chrome 1,77 GB, node ~1,2 GB, powershell.exe PID 90380 de 0,9 a 1,2 GB). O Kestrel avisou de travamento de mais de 1 s às 12:52 e às 16:00:52.
+- **Dump [código + arquivos]:** a cada passada, ele reescreve o JSON inteiro (87 MB no fim) e o CSV inteiro; a última passada levou 4 min 19 s só no CSV.
+- **Hipótese mais forte [inferência]:** falta de memória na máquina deixou o Bridge e a IAApi mais lentos ao longo da tarde, com contribuição do Dump. Não foi confirmado que o PID 90380 era o Dump. As decisões não foram afetadas (§8.4).
+- **Falha do Bridge [log]:**
+  - 16:37:44–16:50:40: o Bridge aceita a conexão e não responde; timeouts de 60 s nas TAG30–33 (o ciclo fechou 8 de 12 em 253 s) e depois nos lotes;
+  - 16:50:40: conexão derrubada pelo Bridge (10054): o processo terminou;
+  - 16:51:44–17:13:03: conexão recusada em `localhost:5001` (10061) a cada ciclo. O erro das 17:13 é a última dessas falhas;
+  - **[eventos do Windows]** o VS Code foi declarado travado e fechado às 16:50:35, 5 s antes da queda; o Dump gravou pela última vez às 16:50:18. Se o Bridge e o Dump estavam em terminais do VS Code, isso explica a queda dos dois [inferência, não confirmado]. Nenhum evento de falha do Bridge; ele estava de volta às 17:17;
+  - a causa do travamento das 16:37 não é visível do lado da IAApi; é compatível com a falta de memória [inferência].
+
+### 8.6 Preset 2 de 18/11 (14:53–22:25): perfil do banco × candidato, como na 27.2
+
+- **Como foi medido [replay, offline]:** mesmos passos do `Medir-Perfis.ps1`, rodados à mão, porque o script regera o candidato a partir do CSV e este não cobre 12–13/11. Banco = Q3 da fase 3; candidato = `dados/27_2/cand_1215_1315.json` (`ACA562E4…C22B`, o mesmo da 27.2); TAG22–TAG33; `--historico-causal`; regra P21; regra da decisão 9; estado TAG43; sem regra de noite. Saídas em `dados/rc12_20261119/sessao_c/preset2_sem` e `preset2_combr`.
+- **Limitação:** o CSV começa em 18/11 11:12. O histórico tinha **221 min** no início da janela e 673 min no fim, nunca 24 h. **Não se compara direto com a 27.2;** medir de novo com 24 h de histórico (pendência).
+
+| | Sem regime: banco | Sem regime: candidato | `combr`: banco | `combr`: candidato |
+|---|---|---|---|---|
+| Eventos detectados (de 7) | 4 | 3 | 3 | 2 |
+| Falsos fora das falhas | 295 | 283 | 98 | 87 |
+| Coincidências | 115 | 160 | 119 | 117 |
+
+- **Eventos:**
+  - sem regime, banco: parada do inversor (A01, +0, TAG31+TAG28+TAG30+TAG32), entupimento (A03, +9, TAG23), oscilação (A12, +6, TAG32+TAG28) e vazamento do reservatório (A07, +36, TAG26);
+  - com a `combr`: perde a oscilação e o vazamento do reservatório e ganha o desgaste do rotor (A04, +25, TAG27);
+  - o candidato perde a parada do inversor nos dois modos (causa não investigada).
+- **Regra da decisão 9 (igual nos dois modos):** aceitas TAG23, TAG24, TAG25, TAG26, TAG29 e TAG33; recusadas TAG22 (falsos de 4 → 6) e TAG27, TAG28, TAG30, TAG31 e TAG32 (perdem a detecção da parada do inversor).
+- **Falsos por tag com a `combr` (banco → candidato):** TAG22 4 → 6, TAG25 1 → 0, TAG26 30 → 30, TAG27 12 → 12, TAG28 19 → 12, TAG29 11 → 11, TAG30 4 → 0, TAG31 13 → 13, TAG32 4 → 3.
+- **B-02 sem regime:** o mesmo padrão da 27.2 (o banco alarma com TAG43 = 2; o candidato, com TAG43 = 0). Com a `combr`, só há falsos com TAG43 = 2.
+- **Decisão da responsável (23/11): na demo, retreinar só a TAG29** (a TAG27 foi recusada no preset 2). Substitui "TAG29 e TAG27 (TAG31 opcional)" da 27.2.
+
+### 8.7 Decisões, pendências e lições para a demo (responsável, 23/11/2026)
+
+- **RC-12 aceita com ressalvas;** o regime continua ligado por padrão.
+- **Nova tarefa (prioridade alta):** tarefa 41 do backlog (estado do componente no minuto da troca). Só planejar depois; nada implementado.
+- **Pendências:**
+  - TAG23 sem regime, principal fonte de falsos estáveis;
+  - medir o preset 2 de novo com 24 h de histórico;
+  - exportar as anomalias da API do ensaio;
+  - o Dump reescreve o JSON inteiro a cada passada.
+- **Lições para a demo:**
+  - o PC tem pouca RAM (7,7 GB);
+  - Bridge e API em janelas próprias, fora do VS Code;
+  - sem o Dump;
+  - fechar programas pesados.
+- **Retreino na demo:** só a TAG29.
+- **Nada foi alterado** no código, na configuração nem no banco pela sessão C.
