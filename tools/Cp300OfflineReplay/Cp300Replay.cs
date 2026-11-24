@@ -128,6 +128,15 @@ public sealed record Cp300ReplayOptions
     public bool DetectorEstado { get; init; }
 
     /// <summary>
+    /// BACKLOG 43 (A4): registra o FaixaValidaDetector (evidencia independente,
+    /// "OU" com a media) nos dois ensembles, depois do estado, com a chave
+    /// AnomalyDetection:FaixaValida ligada so para o cliente do CSV (retencao
+    /// padrao 0, decisao 4). A escala de cada tag vem do arquivo de --regras.
+    /// False (padrao) = saida igual a de antes, byte a byte.
+    /// </summary>
+    public bool DetectorFaixa { get; init; }
+
+    /// <summary>
     /// BACKLOG 43: tag -> TipoRepresentacao, gravado como TagContextoIa no banco
     /// em memoria (como o cadastro do cliente). A producao e o detalhamento leem
     /// o tipo dali. Vazio (padrao) = sem TagContextoIa, tipo
@@ -526,6 +535,14 @@ public static class Cp300Replay
         if (estadoEquipamento is not null)
             log.WriteLine("Detector de estado do equipamento: ligado (AnomalyDetection:EstadoEquipamento:Habilitado = true no replay, " +
                           $"cliente {clienteId}; estados de cada tag vem de --regras).");
+        // BACKLOG 43 (A4): so com --detector-faixa (sem a opcao, nada muda).
+        var faixaValida = options.DetectorFaixa
+            ? new FaixaValidaOptions { Habilitado = true, ClientesHabilitados = [clienteId] }
+            : null;
+        if (faixaValida is not null)
+            log.WriteLine("Detector de faixa valida: ligado (AnomalyDetection:FaixaValida:Habilitado = true no replay, " +
+                          $"cliente {clienteId}; retencao padrao {faixaValida.RetencaoMinutosPadrao} min; escala de cada tag vem de --regras).");
+        var evidencias = new EvidenciasDeRegra(estadoEquipamento, faixaValida);
         // RC-10: componente 1 na linha principal (com MapaEstados), 2..N na
         // tabela de componentes, como a configuracao alvo de §6.2. A montagem e
         // compartilhada com o subcomando cadastrar-regimes (RC-12).
@@ -568,7 +585,7 @@ public static class Cp300Replay
         // e a mesma montagem do cadastrar-regras. Sem a opcao, nada muda.
         if (options.RegrasPath is not null)
             await CarregarRegrasAsync(db, options.RegrasPath, clienteId, tags, log);
-        var regrasChaves = ChavesDasRegras(clienteId, valorCongelado, estadoEquipamento);
+        var regrasChaves = ChavesDasRegras(clienteId, valorCongelado, evidencias);
 
         // Treino com o PerfilTagService real. Modo --treino-ate: historico = ultimas
         // HorasHistorico horas antes de T (como em producao). Modo por periodo:
@@ -663,14 +680,14 @@ public static class Cp300Replay
 
         var regimeCombinadoCliente = regimeCombinado ? clienteId : null;
         var production = BuildPredictionService(db, history, detectionOptions, regimes.Count > 0, options.HistoricoCausal,
-            regimeCombinadoCliente, valorCongelado, estadoEquipamento, regrasChaves);
+            regimeCombinadoCliente, valorCongelado, evidencias, regrasChaves);
         // Detalhamento: as mesmas regras que o PredictionService le.
         var detailContext = new PredictionContextLoader(db, new ProcessoAnaliseService(db), regrasChaves);
         // Detalhamento: mesmas classes de producao, instancias separadas, sobre
         // o mesmo DetectorInput. A decisao oficial continua vindo do PredictionService.
         var detailPreparation = BuildPreparation(db, history, regimes.Count > 0, options.HistoricoCausal,
             regimeCombinadoCliente);
-        var detailEnsemble = BuildEnsemble(detectionOptions, valorCongelado, estadoEquipamento);
+        var detailEnsemble = BuildEnsemble(detectionOptions, valorCongelado, evidencias);
         var resolver = new TagBehaviorProfileResolver();
 
         var readings = treinadas
@@ -1032,8 +1049,16 @@ public static class Cp300Replay
                n is >= 60 and <= 81;
     }
 
+    /// <summary>
+    /// BACKLOG 43: opcoes dos detectores de regra ligados no replay (nula =
+    /// chave desligada). A ordem de registro segue a DI: estado, faixa.
+    /// </summary>
+    private sealed record EvidenciasDeRegra(
+        EstadoEquipamentoOptions? Estado,
+        FaixaValidaOptions? Faixa);
+
     private static IAnomalyDetector[] BuildDetectors(
-        AnomalyDetectionOptions options, ValorCongeladoOptions? valorCongelado, EstadoEquipamentoOptions? estado)
+        AnomalyDetectionOptions options, ValorCongeladoOptions? valorCongelado, EvidenciasDeRegra evidencias)
     {
         // Mesma ordem de LegacyAnomalyDetectionServiceCollectionExtensions.
         IAnomalyDetector[] legados =
@@ -1046,19 +1071,21 @@ public static class Cp300Replay
             new LevelShiftDetector(options)
         ];
 
-        // BACKLOG 33.C e 43 (A3): como na DI, so com a chave ligada (depois dos
-        // legados; o congelado antes do estado).
+        // BACKLOG 33.C e 43 (A3, A4): como na DI, so com a chave ligada (depois
+        // dos legados; congelado, estado e faixa, nesta ordem).
         IAnomalyDetector[] detectores = valorCongelado is null
             ? legados
             : [.. legados, new ValorCongeladoDetector(valorCongelado, new TagBehaviorProfileResolver())];
-        return estado is null
-            ? detectores
-            : [.. detectores, new EstadoEquipamentoDetector(estado)];
+        if (evidencias.Estado is not null)
+            detectores = [.. detectores, new EstadoEquipamentoDetector(evidencias.Estado)];
+        if (evidencias.Faixa is not null)
+            detectores = [.. detectores, new FaixaValidaDetector(evidencias.Faixa)];
+        return detectores;
     }
 
     private static EnsembleDetectionService BuildEnsemble(
-        AnomalyDetectionOptions options, ValorCongeladoOptions? valorCongelado, EstadoEquipamentoOptions? estado) =>
-        new(BuildDetectors(options, valorCongelado, estado), Options.Create(options),
+        AnomalyDetectionOptions options, ValorCongeladoOptions? valorCongelado, EvidenciasDeRegra evidencias) =>
+        new(BuildDetectors(options, valorCongelado, evidencias), Options.Create(options),
             new TagBehaviorProfileResolver(), new DetectorApplicabilityPolicy());
 
     /// <summary>
@@ -1177,14 +1204,15 @@ public static class Cp300Replay
 
     /// <summary>
     /// BACKLOG 43: chaves das regras no replay. O valor congelado
-    /// (--detector-congelado) e o estado do equipamento (--detector-estado)
-    /// podem estar ligados; contador de vida e faixa ficam desligados ate os
-    /// detectores existirem (A2, A4).
+    /// (--detector-congelado), o estado do equipamento (--detector-estado) e a
+    /// faixa valida (--detector-faixa) podem estar ligados; o contador de vida
+    /// fica desligado ate o detector existir (A2).
     /// </summary>
     private static IAApi.Services.AnomalyDetection.RegrasTag.RegrasTagChaves ChavesDasRegras(
-        string clienteId, ValorCongeladoOptions? valorCongelado, EstadoEquipamentoOptions? estado) =>
+        string clienteId, ValorCongeladoOptions? valorCongelado, EvidenciasDeRegra evidencias) =>
         new(valorCongelado: valorCongelado,
-            estadoEquipamento: estado,
+            estadoEquipamento: evidencias.Estado,
+            faixaValida: evidencias.Faixa,
             proibidas: new OperationalRegimeForbiddenTagsOptions
             {
                 TagsProibidasPorCliente = new Dictionary<string, List<string>>
@@ -1196,9 +1224,9 @@ public static class Cp300Replay
     private static PredictionService BuildPredictionService(
         AppDbContext db, CsvHistorySource history, AnomalyDetectionOptions options, bool comRegime,
         bool historicoCausal, string? regimeCombinadoCliente, ValorCongeladoOptions? valorCongelado,
-        EstadoEquipamentoOptions? estado, IAApi.Services.AnomalyDetection.RegrasTag.RegrasTagChaves regrasChaves)
+        EvidenciasDeRegra evidencias, IAApi.Services.AnomalyDetection.RegrasTag.RegrasTagChaves regrasChaves)
     {
-        var ensemble = BuildEnsemble(options, valorCongelado, estado);
+        var ensemble = BuildEnsemble(options, valorCongelado, evidencias);
         var interpretation = new PredictionInterpretationService(
             new AnomalyInterpretationContextBuilder(new TagContextoIaService(db)),
             new OfflineInterpretation());

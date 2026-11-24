@@ -36,6 +36,12 @@ public static class LegacyAnomalyDetectionServiceCollectionExtensions
             EstadoEquipamentoOptions.SectionName,
             (_, options) => new EstadoEquipamentoDetector(options));
 
+        // BACKLOG 43 (A4): faixa válida, depois do estado.
+        services.AddEvidenciaIndependente<FaixaValidaOptions>(
+            configuration,
+            FaixaValidaOptions.SectionName,
+            (_, options) => new FaixaValidaDetector(options));
+
         return services;
     }
 
