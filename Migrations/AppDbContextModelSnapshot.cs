@@ -1011,6 +1011,55 @@ namespace IAApi.Migrations
                     b.ToTable("TagsComportamentosSnapshotsIa");
                 });
 
+            modelBuilder.Entity("TagContadorVidaIa", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("AvancoEsperadoPorMinuto")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("ClienteId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("DataAtualizacao")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("DataCriacao")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("JanelaMinutos")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Observacao")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TagName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<double?>("ToleranciaPercentual")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("ValorMaximo")
+                        .HasColumnType("REAL");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClienteId", "TagName")
+                        .IsUnique();
+
+                    b.ToTable("TagsContadoresVidaIa", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TagsContadoresVidaIa_Avanco", "\"AvancoEsperadoPorMinuto\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("TagContextoIa", b =>
                 {
                     b.Property<int>("Id")
@@ -1122,6 +1171,110 @@ namespace IAApi.Migrations
                         .IsUnique();
 
                     b.ToTable("TagDependenciasIa");
+                });
+
+            modelBuilder.Entity("TagEstadoEquipamentoIa", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ClienteId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("DataAtualizacao")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("DataCriacao")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("EquipamentoIaId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("EstadosAnomalos")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Observacao")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TagName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("ToleranciaEstado")
+                        .HasColumnType("REAL");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EquipamentoIaId");
+
+                    b.HasIndex("ClienteId", "TagName")
+                        .IsUnique();
+
+                    b.ToTable("TagsEstadosEquipamentoIa", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TagsEstadosEquipamentoIa_Estados", "length(\"EstadosAnomalos\") > 0");
+                        });
+                });
+
+            modelBuilder.Entity("TagFaixaValidaIa", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ClienteId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("DataAtualizacao")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("DataCriacao")
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("Maximo")
+                        .HasColumnType("REAL");
+
+                    b.Property<bool>("MaximoIndicaFalha")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("Minimo")
+                        .HasColumnType("REAL");
+
+                    b.Property<bool>("MinimoIndicaFalha")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Observacao")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("RetencaoMinutos")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("TagName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("Tolerancia")
+                        .HasColumnType("REAL");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClienteId", "TagName")
+                        .IsUnique();
+
+                    b.ToTable("TagsFaixasValidasIa", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TagsFaixasValidasIa_Faixa", "\"Maximo\" > \"Minimo\"");
+                        });
                 });
 
             modelBuilder.Entity("TagIaConfig", b =>
@@ -1399,6 +1552,58 @@ namespace IAApi.Migrations
                     b.ToTable("TagsRegimesOperacionaisIa");
                 });
 
+            modelBuilder.Entity("TagValorCongeladoIa", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ClienteId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("DataAtualizacao")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("DataCriacao")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("JanelaAnteriorPontos")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double?>("MinimoMinutos")
+                        .HasColumnType("REAL");
+
+                    b.Property<int?>("MinimoPontos")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double?>("MinutosRepouso")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("Observacao")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TagName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<double?>("TaxaMaximaPassosIguaisAntes")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("ToleranciaIgualdade")
+                        .HasColumnType("REAL");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClienteId", "TagName")
+                        .IsUnique();
+
+                    b.ToTable("TagsValoresCongeladosIa", (string)null);
+                });
+
             modelBuilder.Entity("AcaoRecomendadaIA", b =>
                 {
                     b.HasOne("MotivoAnomaliaIA", "MotivoAnomaliaIA")
@@ -1507,6 +1712,17 @@ namespace IAApi.Migrations
                         .HasForeignKey("TagComportamentoIaId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("TagEstadoEquipamentoIa", b =>
+                {
+                    b.HasOne("EquipamentoIa", "EquipamentoIa")
+                        .WithMany()
+                        .HasForeignKey("EquipamentoIaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("EquipamentoIa");
                 });
 
             modelBuilder.Entity("TagRegimeComponenteIa", b =>

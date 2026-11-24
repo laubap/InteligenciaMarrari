@@ -22,6 +22,12 @@ public class AppDbContext :
 public DbSet<TagRegimeOperacionalIa> TagsRegimesOperacionaisIa { get; set; } = null!;
     // Componentes 2..N do regime combinado (RC-5; só lidos com RegimeCombinado:Habilitado).
     public DbSet<TagRegimeComponenteIa> TagsRegimesComponentesIa { get; set; } = null!;
+    // BACKLOG 43 (G0): cadastro genérico das regras por tag. Nada lê estas
+    // tabelas na detecção até a parte 2 (atrás das chaves, desligadas).
+    public DbSet<TagContadorVidaIa> TagsContadoresVidaIa { get; set; } = null!;
+    public DbSet<TagEstadoEquipamentoIa> TagsEstadosEquipamentoIa { get; set; } = null!;
+    public DbSet<TagFaixaValidaIa> TagsFaixasValidasIa { get; set; } = null!;
+    public DbSet<TagValorCongeladoIa> TagsValoresCongeladosIa { get; set; } = null!;
     public DbSet<AnomaliaDetectada> AnomaliasDetectadas { get; set; } = null!;
     public DbSet<AnomaliaDependenciaDetectada> AnomaliaDependenciasDetectadas { get; set; } = null!;
     public DbSet<ProcessoIa> ProcessosIa { get; set; } = null!;
@@ -85,6 +91,56 @@ modelBuilder.Entity<TagRegimeOperacionalIa>()
                 .OnDelete(DeleteBehavior.Cascade);
 
             entity.HasIndex(x => new { x.ConfiguracaoId, x.Ordem })
+                .IsUnique();
+        });
+
+        // BACKLOG 43 (G0): regras por tag. Uma linha por cliente + tag em cada
+        // tabela; os CHECKs repetem só os invariantes que o código também valida.
+        modelBuilder.Entity<TagContadorVidaIa>(entity =>
+        {
+            entity.ToTable("TagsContadoresVidaIa", table =>
+                table.HasCheckConstraint(
+                    "CK_TagsContadoresVidaIa_Avanco",
+                    "\"AvancoEsperadoPorMinuto\" > 0"));
+
+            entity.HasIndex(x => new { x.ClienteId, x.TagName })
+                .IsUnique();
+        });
+
+        modelBuilder.Entity<TagEstadoEquipamentoIa>(entity =>
+        {
+            entity.ToTable("TagsEstadosEquipamentoIa", table =>
+                table.HasCheckConstraint(
+                    "CK_TagsEstadosEquipamentoIa_Estados",
+                    "length(\"EstadosAnomalos\") > 0"));
+
+            // Restrict: apagar um equipamento com regra cadastrada falha, em
+            // vez de apagar a regra junto sem aviso.
+            entity.HasOne(x => x.EquipamentoIa)
+                .WithMany()
+                .HasForeignKey(x => x.EquipamentoIaId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(x => new { x.ClienteId, x.TagName })
+                .IsUnique();
+        });
+
+        modelBuilder.Entity<TagFaixaValidaIa>(entity =>
+        {
+            entity.ToTable("TagsFaixasValidasIa", table =>
+                table.HasCheckConstraint(
+                    "CK_TagsFaixasValidasIa_Faixa",
+                    "\"Maximo\" > \"Minimo\""));
+
+            entity.HasIndex(x => new { x.ClienteId, x.TagName })
+                .IsUnique();
+        });
+
+        modelBuilder.Entity<TagValorCongeladoIa>(entity =>
+        {
+            entity.ToTable("TagsValoresCongeladosIa");
+
+            entity.HasIndex(x => new { x.ClienteId, x.TagName })
                 .IsUnique();
         });
 

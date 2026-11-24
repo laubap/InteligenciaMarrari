@@ -211,6 +211,37 @@ dotnet run --project tools/Cp300OfflineReplay -- cadastrar-regimes --db <copia>\
 - Códigos: 0 = ok (simulação ou gravado); 1 = recusa ou falha; 2 = uso incorreto.
 - Testes: `IAApi.Tests/Cp300Replay/Cp300CadastroRegimesTests.cs` (SQLite temporário com a cadeia de migrations; inclui o provider real lendo as linhas gravadas).
 
+### 2.7 Cadastro das regras por tag (`cadastrar-regras`) — BACKLOG 43, G0
+
+Carga das regras por tag de **qualquer cliente** a partir de um JSON: contador de vida, estado do equipamento, faixa válida e ajuste por tag do valor congelado (tabelas `TagsContadoresVidaIa`, `TagsEstadosEquipamentoIa`, `TagsFaixasValidasIa` e `TagsValoresCongeladosIa`, migration `T43_AddRegrasTag`). Nenhum nome de tag, estado ou limite fica no código: tudo vem do arquivo. Mesmas regras de segurança do `cadastrar-regimes` (infraestrutura comum em `CadastroBanco.cs`). **Nada lê estas tabelas na detecção até a parte 2 da G0.**
+
+```powershell
+# Simulação (padrão): abre o banco SÓ PARA LEITURA e mostra o que gravaria
+dotnet run --project tools/Cp300OfflineReplay -- cadastrar-regras --db <copia>\ia_config.db --cliente <id> --arquivo regras_<id>.json
+# Acrescente --gravar para gravar. Outras ações (sem --arquivo): --listar, --desativar [--gravar], --remover [--gravar]
+# Tags proibidas: --appsettings <arquivo> (repetível, em camadas); sem a opção, appsettings.json + appsettings.Development.json
+```
+
+Formato do arquivo (comentários e vírgula final aceitos; campo desconhecido é recusado; `ativo` e `observacao` opcionais em qualquer entrada):
+
+```json
+{
+  "cliente": "<id>",
+  "contadorVida":      [ { "tag": "...", "avancoEsperadoPorMinuto": 60, "valorMaximo": 59999 } ],
+  "estadoEquipamento": [ { "tag": "...", "equipamento": "<EquipamentoIa.Nome>", "estadosAnomalos": "4=Falha;5=Manutenção" } ],
+  "faixaValida":       [ { "tag": "...", "minimo": 0, "maximo": 1000, "minimoIndicaFalha": true, "observacao": "a confirmar" } ],
+  "valorCongelado":    [ { "tag": "...", "minimoMinutos": 15 } ]
+}
+```
+
+- **Opcionais por seção:** contador `toleranciaPercentual`, `janelaMinutos` (vazios = padrão da chave); estado `toleranciaEstado` (0,001); faixa `maximoIndicaFalha` (true), `tolerancia` (0), `retencaoMinutos` (vazio = padrão da chave); congelado `minimoPontos`, `minimoMinutos`, `toleranciaIgualdade`, `minutosRepouso`, `janelaAnteriorPontos`, `taxaMaximaPassosIguaisAntes` (vazio = padrão; `"ativo": false` desliga o detector na tag).
+- **Validação** (`Services/AnomalyDetection/RegrasTag/`, reaproveitável pela API): só invariantes genéricos (avanço > 0, volta maior que o avanço, máximo > mínimo, tolerâncias menores que a metade da faixa ou da distância entre estados, limites do valor congelado iguais aos de `ValorCongeladoOptions`). Todos os erros aparecem de uma vez.
+- **Tags proibidas:** a seção `AnomalyDetection:RegimeOperacional:TagsProibidasPorCliente` (a mesma da API, RC-7). Tag da lista é recusada no arquivo e de novo pelo nome gravado. Sem lista para o cliente, o subcomando avisa.
+- **Recusas (nada gravado):** banco inexistente (nunca cria), banco sem a migration T43, arquivo de outro cliente, tag fora de `TagsIaConfig` do cliente (cadastre a tag monitorada antes), equipamento inexistente no cliente ou com nome ambíguo (sem diferenciar caixa), dois nomes do arquivo que viram o mesmo nome gravado, cliente que **já tem** alguma regra (carga única: `--remover` antes).
+- **Grafia das tags:** igual ao `cadastrar-regimes`: procura a tag como veio e, se não achar, como `<cliente>.<tag>`; grava a grafia de `TagsIaConfig`.
+- **Gravação, rollback e códigos:** iguais aos do `cadastrar-regimes` (transação conferida antes do commit; `--desativar` mantém as linhas com `Ativo = 0`; `--remover` apaga as 4 tabelas do cliente; 0 = ok, 1 = recusa ou falha, 2 = uso incorreto).
+- Testes: `IAApi.Tests/Cp300Replay/CadastroRegrasTagTests.cs`, `IAApi.Tests/Services/AnomalyDetection/RegrasTagValidacaoTests.cs` e `RegrasTagMigrationTests.cs`.
+
 ## 3. O que é igual à produção
 
 - `PredictionService.Detectar` real, com `PredictionContextLoader`, preparação, ensemble, decisão, pós-decisão e gravação em `AnomaliaDetectada` (no SQLite em memória).

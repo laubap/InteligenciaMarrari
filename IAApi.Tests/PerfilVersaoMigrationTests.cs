@@ -27,15 +27,17 @@ public sealed class PerfilVersaoMigrationTests
     ];
 
     [Fact]
-    public void T37_EhAUltima_EVemLogoDepoisDaRc5()
+    public void T37_VemLogoDepoisDaRc5()
     {
+        // Até a G0 do BACKLOG 43 a T37 era a última; a T43 veio depois.
         using var conexao = M.AbrirConexao();
         using var contexto = M.CriarContexto(conexao);
 
         var migracoes = contexto.Database.GetMigrations().ToList();
+        var indiceT37 = migracoes.FindIndex(m => m.EndsWith("_" + MigracaoT37, StringComparison.Ordinal));
 
-        Assert.EndsWith("_" + MigracaoT37, migracoes[^1]);
-        Assert.Equal(MigracaoRc5, migracoes[^2]);
+        Assert.True(indiceT37 > 0);
+        Assert.Equal(MigracaoRc5, migracoes[indiceT37 - 1]);
         Assert.Equal(PerfilTagService.MigrationVersoes, MigracaoT37);
     }
 

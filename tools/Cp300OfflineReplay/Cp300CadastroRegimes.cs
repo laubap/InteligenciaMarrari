@@ -104,12 +104,7 @@ public static class Cp300CadastroRegimes
         if (string.IsNullOrWhiteSpace(options.ClienteId))
             throw new ArgumentException("Informe --cliente.");
         var clienteId = options.ClienteId.Trim();
-        if (string.IsNullOrWhiteSpace(options.BancoPath))
-            throw new ArgumentException("Informe --db.");
-        var caminho = Path.GetFullPath(options.BancoPath);
-        // Nunca cria banco: Mode=ReadWrite (sem Create) tambem recusaria, mas a mensagem fica clara aqui.
-        if (!File.Exists(caminho))
-            throw new InvalidOperationException($"Banco nao encontrado: {caminho}. O subcomando nunca cria banco.");
+        var caminho = CadastroBanco.CaminhoExistente(options.BancoPath);
 
         var acao = options.Acao;
         var gravar = options.Gravar && acao != Cp300CadastroRegimesAcao.Listar;
@@ -125,13 +120,7 @@ public static class Cp300CadastroRegimes
             throw new ArgumentException($"--regime e --regime-mapa so valem para cadastrar (acao: {acao}).");
         }
 
-        var conexao = new SqliteConnectionStringBuilder
-        {
-            DataSource = caminho,
-            Mode = gravar ? SqliteOpenMode.ReadWrite : SqliteOpenMode.ReadOnly,
-            // Sem pool: o arquivo fica livre ao terminar (copia, hash, roteiro).
-            Pooling = false
-        }.ToString();
+        var conexao = CadastroBanco.StringConexao(caminho, gravar);
 
         log.WriteLine($"Banco: {caminho} | Cliente: {clienteId} | Acao: {acao} | " +
                       (gravar ? "GRAVAR" : "simulacao (somente leitura; nada sera gravado)"));
@@ -252,19 +241,9 @@ public static class Cp300CadastroRegimes
         return new Cp300CadastroRegimesResultado(acao, true, antes, planejado, depois);
     }
 
-    private static void ConferirMigracaoRc5(SqliteConnection connection)
-    {
-        using var comando = connection.CreateCommand();
-        comando.CommandText =
-            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = '__EFMigrationsHistory'";
-        if (Convert.ToInt64(comando.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
-            throw new InvalidOperationException("O banco nao tem __EFMigrationsHistory: nao parece um ia_config.db da IAApi.");
-        comando.CommandText = "SELECT COUNT(*) FROM \"__EFMigrationsHistory\" WHERE \"MigrationId\" LIKE $sufixo";
-        comando.Parameters.AddWithValue("$sufixo", "%" + MigracaoRc5);
-        if (Convert.ToInt64(comando.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
-            throw new InvalidOperationException(
-                "O banco nao tem a migration RC-5 (RC5_AddTagRegimeComponente; tarefa 35). Nada foi feito.");
-    }
+    private static void ConferirMigracaoRc5(SqliteConnection connection) =>
+        CadastroBanco.ConferirMigracao(connection, MigracaoRc5,
+            "O banco nao tem a migration RC-5 (RC5_AddTagRegimeComponente; tarefa 35). Nada foi feito.");
 
     private static async Task RecusarSeClienteJaTemRegimeAsync(AppDbContext db, string clienteId)
     {
@@ -283,13 +262,7 @@ public static class Cp300CadastroRegimes
     {
         // A tag analisada tem de estar monitorada no cliente, com a grafia do banco
         // (o provider compara ClienteId e TagName exatos).
-        var monitoradas = await db.TagsIaConfig.AsNoTracking()
-            .Where(t => t.ClienteId == clienteId)
-            .Select(t => t.TagName)
-            .ToListAsync();
-        if (monitoradas.Count == 0)
-            throw new InvalidOperationException(
-                $"O cliente '{clienteId}' nao tem nenhuma tag em TagsIaConfig (confira a grafia exata do ClienteId).");
+        var monitoradas = await CadastroBanco.TagsMonitoradasAsync(db, clienteId);
 
         // Convencao de nomes do cliente: no PK2 o banco (TagsIaConfig, PerfisIa) e o
         // Bridge usam "PK2.TAG27", enquanto o CSV do replay usa "TAG27". A tag
@@ -297,8 +270,7 @@ public static class Cp300CadastroRegimes
         var prefixo = clienteId + ".";
         string NomeAlvo(string alvo)
         {
-            var nome = monitoradas.FirstOrDefault(t => string.Equals(t, alvo, StringComparison.OrdinalIgnoreCase)) ??
-                       monitoradas.FirstOrDefault(t => string.Equals(t, prefixo + alvo, StringComparison.OrdinalIgnoreCase));
+            var nome = CadastroBanco.ResolverMonitorada(monitoradas, clienteId, alvo);
             return nome ?? throw new InvalidOperationException(
                 $"--regime: {alvo} nao esta em TagsIaConfig do cliente {clienteId} (nem como {prefixo}{alvo}).");
         }

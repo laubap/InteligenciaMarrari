@@ -2,9 +2,10 @@ using System.Globalization;
 using IAApi.Cp300OfflineReplay;
 
 // Replay offline CP300: nao inicia a API, nao consulta o Bridge, nao abre o
-// banco operacional (ia_config.db) e nao altera configuracao. A UNICA excecao
-// e o subcomando "cadastrar-regimes" (RC-12), que abre o banco informado em
-// --db: so leitura sem --gravar; com --gravar, so as linhas de regime do cliente.
+// banco operacional (ia_config.db) e nao altera configuracao. As UNICAS excecoes
+// sao os subcomandos "cadastrar-regimes" (RC-12) e "cadastrar-regras" (BACKLOG 43),
+// que abrem o banco informado em --db: so leitura sem --gravar; com --gravar, so
+// as linhas de regime (ou de regra) do cliente.
 // Subcomando "placar": so le CSVs (replay + gabarito) e o mapa JSON.
 if (args.Length > 0 && string.Equals(args[0], "placar", StringComparison.OrdinalIgnoreCase))
     return Cp300PlacarCli.Run(args[1..]);
@@ -12,6 +13,10 @@ if (args.Length > 0 && string.Equals(args[0], "placar", StringComparison.Ordinal
 // (Docs/ROTEIRO_RC12.md). Sem --gravar, simula.
 if (args.Length > 0 && string.Equals(args[0], "cadastrar-regimes", StringComparison.OrdinalIgnoreCase))
     return await Cp300CadastroRegimesCli.RunAsync(args[1..]);
+// Subcomando "cadastrar-regras" (BACKLOG 43): carga unica das regras por tag
+// de qualquer cliente, a partir de um JSON. Sem --gravar, simula.
+if (args.Length > 0 && string.Equals(args[0], "cadastrar-regras", StringComparison.OrdinalIgnoreCase))
+    return await CadastroRegrasTagCli.RunAsync(args[1..]);
 // Subcomando "simular-perfis" (BACKLOG 27.1): so le o CSV (e o JSON de perfis
 // atuais, se vier) e grava o JSON dos candidatos e o relatorio.
 if (args.Length > 0 && string.Equals(args[0], "simular-perfis", StringComparison.OrdinalIgnoreCase))
@@ -208,6 +213,90 @@ internal static class Cp300CadastroRegimesCli
         catch (Exception ex)
         {
             Console.Error.WriteLine($"CADASTRAR-REGIMES FALHOU: {ex.Message}");
+            return 1;
+        }
+    }
+}
+
+internal static class CadastroRegrasTagCli
+{
+    private const string Usage =
+        "Uso: dotnet run --project tools/Cp300OfflineReplay -- cadastrar-regras --db <ia_config.db> --cliente <id> " +
+        "(--arquivo <regras.json> | --listar | --desativar | --remover) [--gravar] [--appsettings <arquivo>]...";
+
+    public static async Task<int> RunAsync(string[] args)
+    {
+        try
+        {
+            var parsed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var appsettings = new List<string>();
+            var acoes = new List<CadastroRegrasTagAcao>();
+            var gravar = false;
+            for (var i = 0; i < args.Length; i++)
+            {
+                var name = args[i].StartsWith("--", StringComparison.Ordinal) ? args[i][2..] : null;
+                switch (name?.ToLowerInvariant())
+                {
+                    case null:
+                        throw new ArgumentException($"Argumento inesperado: {args[i]}");
+                    case "gravar":
+                        gravar = true;
+                        continue;
+                    case "listar":
+                        acoes.Add(CadastroRegrasTagAcao.Listar);
+                        continue;
+                    case "desativar":
+                        acoes.Add(CadastroRegrasTagAcao.Desativar);
+                        continue;
+                    case "remover":
+                        acoes.Add(CadastroRegrasTagAcao.Remover);
+                        continue;
+                }
+
+                if (i + 1 >= args.Length)
+                    throw new ArgumentException($"Falta valor para {args[i]}");
+                var valor = args[++i];
+                switch (name.ToLowerInvariant())
+                {
+                    case "appsettings": appsettings.Add(valor); break;
+                    case "db" or "cliente" or "arquivo": parsed[name] = valor; break;
+                    default: throw new ArgumentException($"Opcao desconhecida: --{name}");
+                }
+            }
+
+            if (!parsed.ContainsKey("db") || !parsed.ContainsKey("cliente"))
+                throw new ArgumentException("Informe --db e --cliente.");
+            if (acoes.Count > 1)
+                throw new ArgumentException("Use so uma entre --listar, --desativar e --remover.");
+            var acao = acoes.Count == 1 ? acoes[0] : CadastroRegrasTagAcao.Cadastrar;
+            if (acao == CadastroRegrasTagAcao.Listar && gravar)
+                throw new ArgumentException("--listar nao grava; retire --gravar.");
+            if (acao == CadastroRegrasTagAcao.Cadastrar && !parsed.ContainsKey("arquivo"))
+                throw new ArgumentException("Cadastrar exige --arquivo <regras.json>.");
+
+            var cliente = parsed["cliente"].Trim();
+            var proibidas = TagsProibidas.Carregar(appsettings, cliente, Console.Out);
+            var resultado = await CadastroRegrasTag.RunAsync(new CadastroRegrasTagOptions
+            {
+                BancoPath = parsed["db"],
+                ClienteId = cliente,
+                Acao = acao,
+                ArquivoPath = parsed.GetValueOrDefault("arquivo"),
+                Gravar = gravar,
+                TagProibida = tag => proibidas.IsForbidden(cliente, tag),
+                Log = Console.Out
+            });
+            return resultado.Gravado || !gravar ? 0 : 1;
+        }
+        catch (Exception ex) when (ex is ArgumentException or FormatException or FileNotFoundException)
+        {
+            Console.Error.WriteLine(ex.Message);
+            Console.Error.WriteLine(Usage);
+            return 2;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"CADASTRAR-REGRAS FALHOU: {ex.Message}");
             return 1;
         }
     }
