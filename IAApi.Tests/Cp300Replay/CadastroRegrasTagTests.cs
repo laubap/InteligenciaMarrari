@@ -317,6 +317,130 @@ public sealed class CadastroRegrasTagTests : IDisposable
     }
 
     // ------------------------------------------------------------------
+    // BACKLOG 43 (A5): opcao "so evidencia independente" (TagsIaConfig)
+    // ------------------------------------------------------------------
+
+    private const string RegrasComSoEvidencia = """
+        {
+          "cliente": "PLANTA-A",
+          "faixaValida": [ { "tag": "NIVEL", "minimo": 0, "maximo": 500 } ],
+          "somenteEvidenciaIndependente": [ { "tag": "NIVEL", "observacao": "so regras" } ]
+        }
+        """;
+
+    private const string LinhaSoEvidencia =
+        "PLANTA-A NIVEL somente-evidencia | Ativo=1 | Detectores=so evidencia independente (sem os 6 da media)";
+
+    [Fact]
+    public async Task SoEvidencia_Gravar_LigaATagNoTagsIaConfig_SoDoCliente()
+    {
+        var banco = CriarBanco();
+
+        var simulacao = await CadastroRegrasTag.RunAsync(Opcoes(banco, Arquivo(RegrasComSoEvidencia)));
+        Assert.Contains(LinhaSoEvidencia, simulacao.Planejado.Select(r => r.Descrever()));
+        Assert.Equal(0, ContarSoEvidencia(banco));
+
+        var resultado = await CadastroRegrasTag.RunAsync(Opcoes(banco, Arquivo(RegrasComSoEvidencia), gravar: true));
+
+        Assert.True(resultado.Gravado);
+        Assert.Contains(LinhaSoEvidencia, resultado.Depois.Select(r => r.Descrever()));
+        await using var db = Contexto(banco);
+        var configs = await db.TagsIaConfig.AsNoTracking().ToListAsync();
+        Assert.True(configs.Single(c => c.ClienteId == Cliente && c.TagName == "NIVEL").SomenteEvidenciaIndependente);
+        Assert.Equal(1, ContarSoEvidencia(banco));
+
+        var listar = await CadastroRegrasTag.RunAsync(Opcoes(banco, arquivo: null, acao: CadastroRegrasTagAcao.Listar));
+        Assert.Contains(LinhaSoEvidencia, listar.Antes.Select(r => r.Descrever()));
+    }
+
+    [Theory]
+    [InlineData(CadastroRegrasTagAcao.Desativar)]
+    [InlineData(CadastroRegrasTagAcao.Remover)]
+    public async Task SoEvidencia_DesativarOuRemover_DesligaAOpcao(CadastroRegrasTagAcao acao)
+    {
+        var banco = CriarBanco();
+        await CadastroRegrasTag.RunAsync(Opcoes(banco, Arquivo(RegrasComSoEvidencia), gravar: true));
+
+        var resultado = await CadastroRegrasTag.RunAsync(Opcoes(banco, arquivo: null, acao: acao, gravar: true));
+
+        Assert.True(resultado.Gravado);
+        Assert.DoesNotContain(resultado.Depois, r => r.Tipo == RegraTagCadastrada.SomenteEvidencia);
+        Assert.Equal(0, ContarSoEvidencia(banco));
+    }
+
+    [Fact]
+    public async Task SoEvidencia_TagSemNenhumaRegraNoArquivo_Recusa()
+    {
+        var banco = CriarBanco();
+        const string json = """
+            { "cliente": "PLANTA-A",
+              "faixaValida": [ { "tag": "NIVEL", "minimo": 0, "maximo": 500 } ],
+              "somenteEvidenciaIndependente": [ { "tag": "VIDA" } ] }
+            """;
+
+        var ex = await Assert.ThrowsAsync<FormatException>(() =>
+            CadastroRegrasTag.RunAsync(Opcoes(banco, Arquivo(json), gravar: true)));
+
+        Assert.Contains("somenteEvidenciaIndependente[0] (VIDA)", ex.Message);
+        Assert.Contains("ficaria sem nenhum detector", ex.Message);
+        Assert.Equal(0, ContarRegras(banco));
+    }
+
+    [Fact]
+    public async Task SoEvidencia_TagRepetida_ETagProibida_Recusa()
+    {
+        var banco = CriarBanco();
+        const string json = """
+            { "cliente": "PLANTA-A",
+              "faixaValida": [ { "tag": "NIVEL", "minimo": 0, "maximo": 500 } ],
+              "somenteEvidenciaIndependente": [ { "tag": "NIVEL" }, { "tag": "NIVEL" } ] }
+            """;
+
+        var ex = await Assert.ThrowsAsync<FormatException>(() =>
+            CadastroRegrasTag.RunAsync(Opcoes(banco, Arquivo(json), gravar: true)));
+        Assert.Contains("tag repetida", ex.Message);
+
+        var ex2 = await Assert.ThrowsAsync<FormatException>(() =>
+            CadastroRegrasTag.RunAsync(Opcoes(banco, Arquivo(RegrasComSoEvidencia), gravar: true, proibida: t => t == "NIVEL")));
+        Assert.Contains("somenteEvidenciaIndependente[0] (NIVEL): a tag está na lista de tags proibidas", ex2.Message);
+    }
+
+    [Fact]
+    public async Task SoEvidencia_AtivoFalse_NaoLiga()
+    {
+        var banco = CriarBanco();
+        const string json = """
+            { "cliente": "PLANTA-A",
+              "faixaValida": [ { "tag": "NIVEL", "minimo": 0, "maximo": 500 } ],
+              "somenteEvidenciaIndependente": [ { "tag": "NIVEL", "ativo": false } ] }
+            """;
+
+        var resultado = await CadastroRegrasTag.RunAsync(Opcoes(banco, Arquivo(json), gravar: true));
+
+        Assert.True(resultado.Gravado);
+        Assert.Equal(0, ContarSoEvidencia(banco));
+    }
+
+    [Fact]
+    public async Task BancoComT43SemAMigrationA5_Recusa_SemGravar()
+    {
+        var banco = CriarBanco(ateMigracao: "20261124152804_T43_AddRegrasTag");
+        var hash = Hash(banco);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            CadastroRegrasTag.RunAsync(Opcoes(banco, Arquivo(Regras), gravar: true)));
+
+        Assert.Contains("nao tem a migration T43_A5_SomenteEvidenciaIndependente", ex.Message);
+        Assert.Equal(hash, Hash(banco));
+    }
+
+    private static int ContarSoEvidencia(string banco)
+    {
+        using var db = Contexto(banco);
+        return db.TagsIaConfig.AsNoTracking().Count(c => c.SomenteEvidenciaIndependente);
+    }
+
+    // ------------------------------------------------------------------
     // Tags proibidas lidas da configuracao (mesma secao da API)
     // ------------------------------------------------------------------
 
@@ -388,9 +512,14 @@ public sealed class CadastroRegrasTagTests : IDisposable
                 db.Database.Migrate();
             else
                 db.GetService<IMigrator>().Migrate(ateMigracao);
+            // SQL direto: funciona em qualquer migration (A5 acrescentou uma coluna ao TagsIaConfig).
             foreach (var tag in tags ?? ["VIDA", "M1.EST", "NIVEL"])
-                db.TagsIaConfig.Add(new TagIaConfig { ClienteId = Cliente, TagName = tag, IaAtiva = true });
-            db.TagsIaConfig.Add(new TagIaConfig { ClienteId = "OUTRA", TagName = "VIDA", IaAtiva = true });
+                db.Database.ExecuteSqlRaw(
+                    "INSERT INTO \"TagsIaConfig\" (\"ClienteId\", \"TagName\", \"IaAtiva\", \"DataConfiguracao\") VALUES ({0}, {1}, 1, {2})",
+                    Cliente, tag, "2026-11-24 00:00:00");
+            db.Database.ExecuteSqlRaw(
+                    "INSERT INTO \"TagsIaConfig\" (\"ClienteId\", \"TagName\", \"IaAtiva\", \"DataConfiguracao\") VALUES ({0}, {1}, 1, {2})",
+                    "OUTRA", "VIDA", "2026-11-24 00:00:00");
             foreach (var (cliente, nome) in equipamentos ?? [(Cliente, "Motor 1")])
                 db.EquipamentosIa.Add(new EquipamentoIa { ClienteId = cliente, Nome = nome });
             db.SaveChanges();

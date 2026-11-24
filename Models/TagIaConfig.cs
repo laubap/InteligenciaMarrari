@@ -16,6 +16,15 @@ public class TagIaConfig
     // Indica se a IA está ativa para esta tag.
     public bool IaAtiva {get; set;} = true;
 
+    // BACKLOG 43 (A5): avalia a tag só com os detectores de evidência
+    // independente (valor congelado, faixa válida, estado, contador de vida),
+    // sem os 6 da média. Padrão false (comportamento de sempre). Só vale com
+    // alguma chave de regra ligada para o cliente. Cadastrada pelo
+    // "cadastrar-regras"; fora do JSON da API para manter o contrato HTTP
+    // (a API de cadastro das regras está no BACKLOG).
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool SomenteEvidenciaIndependente {get; set;}
+
     // Data e hora em que a configuração foi salva.
     public DateTime DataConfiguracao {get; set;} = DateTime.Now;
 }

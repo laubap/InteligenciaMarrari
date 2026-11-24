@@ -24,6 +24,17 @@ public sealed class DetectorApplicabilityPolicy
         ArgumentNullException.ThrowIfNull(detector);
         ArgumentNullException.ThrowIfNull(profile);
 
+        // BACKLOG 43 (A5): tag cadastrada "só evidência independente" ⇒ os
+        // detectores da média ficam bloqueados; os de evidência seguem a regra
+        // de sempre abaixo (ex.: o congelado continua bloqueado em tag discreta).
+        if (input?.Regras?.SomenteEvidenciaIndependente == true &&
+            detector is not IDetectorDeEvidenciaIndependente)
+        {
+            return DetectorApplicabilityDecision.Block(
+                "Tag cadastrada só com detectores de evidência independente; " +
+                "detector da média bloqueado.");
+        }
+
         // BACKLOG 43: o cadastro da regra declara a natureza da tag (contador,
         // estado...). Sem a linha de cadastro, segue a regra de sempre abaixo.
         if (detector is IDetectorDeRegraCadastrada regra &&

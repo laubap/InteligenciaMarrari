@@ -11,7 +11,7 @@ namespace IAApi.Services.AnomalyDetection;
 /// natureza do sinal é o cadastro. Sem a linha, a tag continua bloqueada
 /// para tudo, como antes.
 /// </summary>
-public interface IDetectorDeRegraCadastrada : IAnomalyDetector
+public interface IDetectorDeRegraCadastrada : IDetectorDeEvidenciaIndependente
 {
     /// <summary>True se <paramref name="input"/> traz a linha de cadastro desta regra para a tag.</summary>
     bool TemCadastroPara(DetectorInput input);

@@ -1293,6 +1293,11 @@ namespace IAApi.Migrations
                     b.Property<bool>("IaAtiva")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("SomenteEvidenciaIndependente")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("TagName")
                         .IsRequired()
                         .HasColumnType("TEXT");

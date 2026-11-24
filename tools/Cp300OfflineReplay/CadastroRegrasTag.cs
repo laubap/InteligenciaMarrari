@@ -73,6 +73,8 @@ public sealed record RegraTagCadastrada(
     public const string EstadoEquipamento = "estado-equipamento";
     public const string FaixaValida = "faixa-valida";
     public const string ValorCongelado = "valor-congelado";
+    /// <summary>BACKLOG 43 (A5): TagsIaConfig.SomenteEvidenciaIndependente = true.</summary>
+    public const string SomenteEvidencia = "somente-evidencia";
 
     public string Descrever() =>
         $"{ClienteId} {TagName} {Tipo} | Ativo={(Ativo ? 1 : 0)} | {Parametros}" +
@@ -90,6 +92,9 @@ public static class CadastroRegrasTag
 {
     /// <summary>Migration que cria as 4 tabelas das regras (BACKLOG 43).</summary>
     public const string MigracaoT43 = "_T43_AddRegrasTag";
+
+    /// <summary>BACKLOG 43 (A5): coluna TagsIaConfig.SomenteEvidenciaIndependente.</summary>
+    public const string MigracaoA5 = "_T43_A5_SomenteEvidenciaIndependente";
 
     public static async Task<CadastroRegrasTagResultado> RunAsync(CadastroRegrasTagOptions options)
     {
@@ -124,6 +129,8 @@ public static class CadastroRegrasTag
         await connection.OpenAsync();
         CadastroBanco.ConferirMigracao(connection, MigracaoT43,
             "O banco nao tem a migration T43 (T43_AddRegrasTag; BACKLOG 43). Nada foi feito.");
+        CadastroBanco.ConferirMigracao(connection, MigracaoA5,
+            "O banco nao tem a migration T43_A5_SomenteEvidenciaIndependente (BACKLOG 43, A5). Nada foi feito.");
 
         var dbOptions = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
         await using var db = new AppDbContext(dbOptions);
@@ -141,7 +148,7 @@ public static class CadastroRegrasTag
             {
                 await RecusarSeClienteJaTemRegraAsync(db, clienteId);
                 var linhas = await MontarLinhasAsync(db, clienteId, plano!, options.TagProibida, log);
-                planejado = Descrever(linhas, await NomesEquipamentosAsync(db, clienteId));
+                planejado = Descrever(linhas, await NomesEquipamentosAsync(db, clienteId), clienteId);
                 EscreverLista(log, "Planejado", planejado);
                 if (!gravar)
                     return Simulacao(log, acao, antes, planejado);
@@ -151,13 +158,16 @@ public static class CadastroRegrasTag
                 db.TagsEstadosEquipamentoIa.AddRange(linhas.EstadosEquipamento);
                 db.TagsFaixasValidasIa.AddRange(linhas.FaixasValidas);
                 db.TagsValoresCongeladosIa.AddRange(linhas.ValoresCongelados);
+                await DefinirSomenteEvidenciaAsync(db, clienteId, linhas.SomenteEvidencia);
                 await db.SaveChangesAsync();
                 return await ConferirEConfirmarAsync(db, transacao, clienteId, log, acao, antes, planejado);
             }
 
             case CadastroRegrasTagAcao.Desativar:
             {
-                planejado = antes.Select(r => r with { Ativo = false }).ToList();
+                // A opcao "so evidencia" (A5) nao tem Ativo: desativar = desligar (some da lista).
+                planejado = antes.Where(r => r.Tipo != RegraTagCadastrada.SomenteEvidencia)
+                    .Select(r => r with { Ativo = false }).ToList();
                 EscreverLista(log, "Planejado", planejado);
                 if (!gravar)
                     return Simulacao(log, acao, antes, planejado);
@@ -172,6 +182,7 @@ public static class CadastroRegrasTag
                     (l.Ativo, l.DataAtualizacao) = (false, agora);
                 foreach (var l in await db.TagsValoresCongeladosIa.Where(l => l.ClienteId == clienteId).ToListAsync())
                     (l.Ativo, l.DataAtualizacao) = (false, agora);
+                await DefinirSomenteEvidenciaAsync(db, clienteId, []);
                 await db.SaveChangesAsync();
                 return await ConferirEConfirmarAsync(db, transacao, clienteId, log, acao, antes, planejado);
             }
@@ -188,6 +199,7 @@ public static class CadastroRegrasTag
                 db.TagsEstadosEquipamentoIa.RemoveRange(await db.TagsEstadosEquipamentoIa.Where(l => l.ClienteId == clienteId).ToListAsync());
                 db.TagsFaixasValidasIa.RemoveRange(await db.TagsFaixasValidasIa.Where(l => l.ClienteId == clienteId).ToListAsync());
                 db.TagsValoresCongeladosIa.RemoveRange(await db.TagsValoresCongeladosIa.Where(l => l.ClienteId == clienteId).ToListAsync());
+                await DefinirSomenteEvidenciaAsync(db, clienteId, []);
                 await db.SaveChangesAsync();
                 return await ConferirEConfirmarAsync(db, transacao, clienteId, log, acao, antes, planejado);
             }
@@ -202,7 +214,22 @@ public static class CadastroRegrasTag
         IReadOnlyList<TagContadorVidaIa> ContadoresVida,
         IReadOnlyList<TagEstadoEquipamentoIa> EstadosEquipamento,
         IReadOnlyList<TagFaixaValidaIa> FaixasValidas,
-        IReadOnlyList<TagValorCongeladoIa> ValoresCongelados);
+        IReadOnlyList<TagValorCongeladoIa> ValoresCongelados)
+    {
+        /// <summary>BACKLOG 43 (A5): tags (grafia de TagsIaConfig) com a opcao "so evidencia independente" ligada.</summary>
+        public IReadOnlyList<string> SomenteEvidencia { get; init; } = [];
+    }
+
+    /// <summary>
+    /// BACKLOG 43 (A5): liga a opcao nas tags informadas e desliga nas outras
+    /// tags do cliente (carga unica; desativar/remover = lista vazia).
+    /// </summary>
+    internal static async Task DefinirSomenteEvidenciaAsync(AppDbContext db, string clienteId, IReadOnlyList<string> tags)
+    {
+        var ligar = new HashSet<string>(tags, StringComparer.Ordinal);
+        foreach (var config in await db.TagsIaConfig.Where(c => c.ClienteId == clienteId).ToListAsync())
+            config.SomenteEvidenciaIndependente = ligar.Contains(config.TagName);
+    }
 
     /// <summary>Mesma montagem para o cadastro no banco e para o replay (--regras).</summary>
     internal static async Task<LinhasRegras> MontarLinhasAsync(
@@ -291,7 +318,13 @@ public static class CadastroRegrasTag
             throw new InvalidOperationException("Nada foi gravado:" + Environment.NewLine +
                                                 string.Join(Environment.NewLine, erros.Select(e => "  - " + e)));
 
-        return new LinhasRegras(contadores, estados, faixas, congelados);
+        var somenteEvidencia = plano.SomenteEvidenciaIndependente
+            .Where(l => l.Ativo)
+            .Select(l => nomes.GetValueOrDefault(l.TagName, l.TagName))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        return new LinhasRegras(contadores, estados, faixas, congelados) { SomenteEvidencia = somenteEvidencia };
     }
 
     private static async Task RecusarSeClienteJaTemRegraAsync(AppDbContext db, string clienteId)
@@ -302,6 +335,7 @@ public static class CadastroRegrasTag
         clientes.AddRange(await db.TagsEstadosEquipamentoIa.AsNoTracking().Select(l => l.ClienteId).ToListAsync());
         clientes.AddRange(await db.TagsFaixasValidasIa.AsNoTracking().Select(l => l.ClienteId).ToListAsync());
         clientes.AddRange(await db.TagsValoresCongeladosIa.AsNoTracking().Select(l => l.ClienteId).ToListAsync());
+        clientes.AddRange(await db.TagsIaConfig.AsNoTracking().Where(c => c.SomenteEvidenciaIndependente).Select(c => c.ClienteId).ToListAsync());
         var existentes = clientes.Count(c => string.Equals(c?.Trim(), clienteId, StringComparison.OrdinalIgnoreCase));
         if (existentes > 0)
             throw new InvalidOperationException(
@@ -345,8 +379,13 @@ public static class CadastroRegrasTag
             await db.TagsContadoresVidaIa.AsNoTracking().Where(l => l.ClienteId == clienteId).ToListAsync(),
             await db.TagsEstadosEquipamentoIa.AsNoTracking().Where(l => l.ClienteId == clienteId).ToListAsync(),
             await db.TagsFaixasValidasIa.AsNoTracking().Where(l => l.ClienteId == clienteId).ToListAsync(),
-            await db.TagsValoresCongeladosIa.AsNoTracking().Where(l => l.ClienteId == clienteId).ToListAsync());
-        return Descrever(linhas, await NomesEquipamentosAsync(db, clienteId));
+            await db.TagsValoresCongeladosIa.AsNoTracking().Where(l => l.ClienteId == clienteId).ToListAsync())
+        {
+            SomenteEvidencia = await db.TagsIaConfig.AsNoTracking()
+                .Where(c => c.ClienteId == clienteId && c.SomenteEvidenciaIndependente)
+                .Select(c => c.TagName).ToListAsync()
+        };
+        return Descrever(linhas, await NomesEquipamentosAsync(db, clienteId), clienteId);
     }
 
     private static async Task<Dictionary<int, string>> NomesEquipamentosAsync(AppDbContext db, string clienteId) =>
@@ -354,7 +393,7 @@ public static class CadastroRegrasTag
             .Where(e => e.ClienteId == clienteId)
             .ToDictionaryAsync(e => e.Id, e => e.Nome);
 
-    private static List<RegraTagCadastrada> Descrever(LinhasRegras linhas, IReadOnlyDictionary<int, string> equipamentos)
+    private static List<RegraTagCadastrada> Descrever(LinhasRegras linhas, IReadOnlyDictionary<int, string> equipamentos, string clienteId)
     {
         var regras = new List<RegraTagCadastrada>();
         regras.AddRange(linhas.ContadoresVida.Select(l => new RegraTagCadastrada(
@@ -378,6 +417,9 @@ public static class CadastroRegrasTag
             $"MinutosRepouso={N(l.MinutosRepouso)} JanelaAnteriorPontos={I(l.JanelaAnteriorPontos)} " +
             $"TaxaMaximaPassosIguaisAntes={N(l.TaxaMaximaPassosIguaisAntes)}",
             l.Observacao)));
+        regras.AddRange(linhas.SomenteEvidencia.Select(tag => new RegraTagCadastrada(
+            RegraTagCadastrada.SomenteEvidencia, clienteId, tag, true,
+            "Detectores=so evidencia independente (sem os 6 da media)", null)));
         return regras
             .OrderBy(r => r.Tipo, StringComparer.Ordinal)
             .ThenBy(r => r.TagName, StringComparer.Ordinal)

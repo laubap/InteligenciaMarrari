@@ -11,7 +11,8 @@ namespace IAApi.Services.AnomalyDetection.RegrasTag;
 ///   "contadorVida":      [ { "tag": "...", "avancoEsperadoPorMinuto": 60, "valorMaximo": 59999 } ],
 ///   "estadoEquipamento": [ { "tag": "...", "equipamento": "nome do EquipamentoIa", "estadosAnomalos": "4=Falha" } ],
 ///   "faixaValida":       [ { "tag": "...", "minimo": 0, "maximo": 100, "minimoIndicaFalha": true } ],
-///   "valorCongelado":    [ { "tag": "...", "minimoMinutos": 15 } ]
+///   "valorCongelado":    [ { "tag": "...", "minimoMinutos": 15 } ],
+///   "somenteEvidenciaIndependente": [ { "tag": "..." } ]   (BACKLOG 43, A5: TagsIaConfig)
 /// }
 /// </code>
 /// Opcionais por entrada: <c>ativo</c> (padrão true) e <c>observacao</c>; os
@@ -163,13 +164,32 @@ public static class RegrasTagArquivo
             return linha;
         });
 
+        // BACKLOG 43 (A5): a tag avaliada só por evidência independente precisa
+        // de alguma regra no mesmo arquivo (senão ficaria sem nenhum detector).
+        var somenteEvidencia = Mapear(dto.SomenteEvidenciaIndependente, "somenteEvidenciaIndependente", cliente, erros, tagProibida, (e, local) =>
+        {
+            var tag = e.Tag!.Trim();
+            var temRegra =
+                contadores.Any(l => string.Equals(l.TagName, tag, StringComparison.OrdinalIgnoreCase) && l.Ativo) ||
+                estados.Any(l => string.Equals(l.Linha.TagName, tag, StringComparison.OrdinalIgnoreCase) && l.Linha.Ativo) ||
+                faixas.Any(l => string.Equals(l.TagName, tag, StringComparison.OrdinalIgnoreCase) && l.Ativo) ||
+                congelados.Any(l => string.Equals(l.TagName, tag, StringComparison.OrdinalIgnoreCase) && l.Ativo);
+            var ativo = e.Ativo ?? true;
+            if (ativo && !temRegra)
+                local.Add("a tag não tem nenhuma regra ativa neste arquivo (contadorVida, estadoEquipamento, faixaValida ou valorCongelado); só com evidência independente ela ficaria sem nenhum detector.");
+            return new RegrasTagSomenteEvidenciaPlanejada(tag, ativo, Limpar(e.Observacao));
+        });
+
         if (erros.Count == 0 && contadores.Count + estados.Count + faixas.Count + congelados.Count == 0)
             erros.Add("O arquivo não tem nenhuma regra (contadorVida, estadoEquipamento, faixaValida ou valorCongelado).");
 
         if (erros.Count > 0)
             throw new FormatException("Cadastro inválido:" + Environment.NewLine + string.Join(Environment.NewLine, erros.Select(e => "  - " + e)));
 
-        return new RegrasTagPlano(cliente, contadores, estados, faixas, congelados);
+        return new RegrasTagPlano(cliente, contadores, estados, faixas, congelados)
+        {
+            SomenteEvidenciaIndependente = somenteEvidencia
+        };
     }
 
     private static List<TLinha> Mapear<TEntrada, TLinha>(
@@ -231,12 +251,20 @@ public sealed record RegrasTagPlano(
     IReadOnlyList<TagFaixaValidaIa> FaixasValidas,
     IReadOnlyList<TagValorCongeladoIa> ValoresCongelados)
 {
+    /// <summary>BACKLOG 43 (A5): tags com <c>TagsIaConfig.SomenteEvidenciaIndependente</c> a gravar.</summary>
+    public IReadOnlyList<RegrasTagSomenteEvidenciaPlanejada> SomenteEvidenciaIndependente { get; init; } =
+        Array.Empty<RegrasTagSomenteEvidenciaPlanejada>();
+
     public IEnumerable<string> Tags =>
         ContadoresVida.Select(l => l.TagName)
             .Concat(EstadosEquipamento.Select(e => e.Linha.TagName))
             .Concat(FaixasValidas.Select(l => l.TagName))
-            .Concat(ValoresCongelados.Select(l => l.TagName));
+            .Concat(ValoresCongelados.Select(l => l.TagName))
+            .Concat(SomenteEvidenciaIndependente.Select(l => l.TagName));
 }
+
+/// <summary>BACKLOG 43 (A5): opção "só evidência independente" de uma tag (vai para <c>TagsIaConfig</c>).</summary>
+public sealed record RegrasTagSomenteEvidenciaPlanejada(string TagName, bool Ativo, string? Observacao);
 
 /// <summary>Linha de estado com o nome do equipamento, a resolver no banco.</summary>
 public sealed record RegrasTagEstadoPlanejado(TagEstadoEquipamentoIa Linha, string Equipamento);
@@ -255,6 +283,7 @@ internal sealed class RegrasTagArquivoDto
     public List<EstadoEquipamentoDto?>? EstadoEquipamento { get; set; }
     public List<FaixaValidaDto?>? FaixaValida { get; set; }
     public List<ValorCongeladoDto?>? ValorCongelado { get; set; }
+    public List<RegrasTagEntradaDto?>? SomenteEvidenciaIndependente { get; set; }
 }
 
 internal sealed class ContadorVidaDto : RegrasTagEntradaDto

@@ -1198,7 +1198,8 @@ public static class Cp300Replay
             ContadoresVida = plano.ContadoresVida.Where(l => noReplay.Contains(l.TagName)).ToList(),
             EstadosEquipamento = plano.EstadosEquipamento.Where(e => noReplay.Contains(e.Linha.TagName)).ToList(),
             FaixasValidas = plano.FaixasValidas.Where(l => noReplay.Contains(l.TagName)).ToList(),
-            ValoresCongelados = plano.ValoresCongelados.Where(l => noReplay.Contains(l.TagName)).ToList()
+            ValoresCongelados = plano.ValoresCongelados.Where(l => noReplay.Contains(l.TagName)).ToList(),
+            SomenteEvidenciaIndependente = plano.SomenteEvidenciaIndependente.Where(l => noReplay.Contains(l.TagName)).ToList()
         };
 
         // Equipamentos so existem no banco em memoria; o nome vem do arquivo.
@@ -1212,11 +1213,17 @@ public static class Cp300Replay
         db.TagsEstadosEquipamentoIa.AddRange(linhas.EstadosEquipamento);
         db.TagsFaixasValidasIa.AddRange(linhas.FaixasValidas);
         db.TagsValoresCongeladosIa.AddRange(linhas.ValoresCongelados);
+        // A5: mesma gravacao do cadastrar-regras (TagsIaConfig.SomenteEvidenciaIndependente).
+        await CadastroRegrasTag.DefinirSomenteEvidenciaAsync(db, clienteId, linhas.SomenteEvidencia);
         await db.SaveChangesAsync();
 
+        // Sem a opcao no arquivo, a linha do log fica igual a de antes.
         log.WriteLine($"Regras (--regras): {caminho} | SHA-256 {sha} | carregadas: contador de vida {linhas.ContadoresVida.Count}, " +
                       $"estado do equipamento {linhas.EstadosEquipamento.Count}, faixa valida {linhas.FaixasValidas.Count}, " +
-                      $"ajuste do valor congelado {linhas.ValoresCongelados.Count}");
+                      $"ajuste do valor congelado {linhas.ValoresCongelados.Count}" +
+                      (linhas.SomenteEvidencia.Count > 0
+                          ? $", so evidencia independente {linhas.SomenteEvidencia.Count} ({string.Join(",", linhas.SomenteEvidencia)})"
+                          : ""));
         foreach (var fora in plano.Tags.Where(t => !noReplay.Contains(t)).Distinct(StringComparer.OrdinalIgnoreCase)
                      .Order(StringComparer.Ordinal))
             log.WriteLine($"Regras: {fora} esta no arquivo e fica fora do replay.");

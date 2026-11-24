@@ -129,7 +129,18 @@ public sealed class PredictionContextLoader
                         .FirstOrDefault()
                     : null;
 
-            var regras = new RegrasTagEntrada(contador, estado, faixa, congelado);
+            // BACKLOG 43 (A5): "só evidência independente" fica no TagIaConfig
+            // da tag; só é lida aqui, com alguma chave de regra ligada.
+            var somenteEvidencia =
+                _context.TagsIaConfig.AsNoTracking()
+                    .Where(x => x.ClienteId == clienteId && x.TagName == tagName)
+                    .Select(x => x.SomenteEvidenciaIndependente)
+                    .FirstOrDefault();
+
+            var regras = new RegrasTagEntrada(contador, estado, faixa, congelado)
+            {
+                SomenteEvidenciaIndependente = somenteEvidencia
+            };
             return regras.Vazia ? null : regras;
         }
         catch (Exception ex)

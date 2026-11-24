@@ -17,15 +17,17 @@ public class RegrasTagMigrationTests
         ["TagsContadoresVidaIa", "TagsEstadosEquipamentoIa", "TagsFaixasValidasIa", "TagsValoresCongeladosIa"];
 
     [Fact]
-    public void T43_EhAUltima_EVemLogoDepoisDaT37()
+    public void T43_VemLogoDepoisDaT37()
     {
         using var connection = M.AbrirConexao();
         using var context = M.CriarContexto(connection);
 
         var migracoes = context.Database.GetMigrations().ToList();
 
-        Assert.EndsWith("_" + MigracaoT43, migracoes[^1]);
-        Assert.Equal(MigracaoT37, migracoes[^2]);
+        // A5 (24/11): a T43_A5_SomenteEvidenciaIndependente veio depois da T43.
+        var t43 = migracoes.FindIndex(m => m.EndsWith("_" + MigracaoT43, StringComparison.Ordinal));
+        Assert.True(t43 > 0);
+        Assert.Equal(MigracaoT37, migracoes[t43 - 1]);
         Assert.Equal("_" + MigracaoT43, IAApi.Cp300OfflineReplay.CadastroRegrasTag.MigracaoT43);
         Assert.False(context.Database.HasPendingModelChanges());
     }

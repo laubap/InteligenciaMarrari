@@ -441,9 +441,14 @@ public sealed class Cp300CadastroRegimesTests : IDisposable
                 db.Database.Migrate();
             else
                 db.GetService<IMigrator>().Migrate(ateMigracao);
+            // SQL direto: funciona em qualquer migration (A5 acrescentou uma coluna ao TagsIaConfig).
             foreach (var tag in tagsPk2 ?? Enumerable.Range(22, 12).Select(n => $"TAG{n}").ToArray())
-                db.TagsIaConfig.Add(new TagIaConfig { ClienteId = "PK2", TagName = tag, IaAtiva = true });
-            db.TagsIaConfig.Add(new TagIaConfig { ClienteId = "PK7", TagName = "TAG10", IaAtiva = true });
+                db.Database.ExecuteSqlRaw(
+                    "INSERT INTO \"TagsIaConfig\" (\"ClienteId\", \"TagName\", \"IaAtiva\", \"DataConfiguracao\") VALUES ({0}, {1}, 1, {2})",
+                    "PK2", tag, "2026-11-24 00:00:00");
+            db.Database.ExecuteSqlRaw(
+                    "INSERT INTO \"TagsIaConfig\" (\"ClienteId\", \"TagName\", \"IaAtiva\", \"DataConfiguracao\") VALUES ({0}, {1}, 1, {2})",
+                    "PK7", "TAG10", "2026-11-24 00:00:00");
             db.SaveChanges();
         }
 

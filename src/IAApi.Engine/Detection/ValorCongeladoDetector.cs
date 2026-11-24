@@ -26,7 +26,7 @@ namespace IAApi.Services.AnomalyDetection;
 /// Só é registrado com <c>AnomalyDetection:ValorCongelado:Habilitado = true</c>;
 /// cliente fora de <c>ClientesHabilitados</c> ⇒ não aplicável.
 /// </summary>
-public sealed class ValorCongeladoDetector : IAnomalyDetector
+public sealed class ValorCongeladoDetector : IDetectorDeEvidenciaIndependente
 {
     public const string NomeDetector = "Valor congelado";
 

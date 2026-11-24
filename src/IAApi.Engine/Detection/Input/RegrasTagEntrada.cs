@@ -17,9 +17,20 @@ public sealed record RegrasTagEntrada(
     RegraFaixaValida? FaixaValida,
     AjusteValorCongelado? ValorCongelado)
 {
+    /// <summary>
+    /// BACKLOG 43 (A5): a tag é avaliada só pelos detectores de evidência
+    /// independente (<see cref="IDetectorDeEvidenciaIndependente"/>); os da
+    /// média ficam bloqueados pela política de aplicabilidade. Vem de
+    /// <c>TagsIaConfig.SomenteEvidenciaIndependente</c>; só é lida com alguma
+    /// chave de regra ligada para o cliente (senão, as regras ficam nulas e
+    /// nada muda).
+    /// </summary>
+    public bool SomenteEvidenciaIndependente { get; init; }
+
     public bool Vazia =>
         ContadorVida is null && EstadoEquipamento is null &&
-        FaixaValida is null && ValorCongelado is null;
+        FaixaValida is null && ValorCongelado is null &&
+        !SomenteEvidenciaIndependente;
 }
 
 /// <summary>A tag é um contador de vida (linha ativa de <c>TagsContadoresVidaIa</c>).</summary>

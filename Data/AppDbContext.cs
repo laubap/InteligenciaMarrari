@@ -59,6 +59,11 @@ public DbSet<TagRegimeOperacionalIa> TagsRegimesOperacionaisIa { get; set; } = n
             .HasIndex(x => new { x.ClienteId, x.TagName })
             .IsUnique();
 
+        // BACKLOG 43 (A5): linhas existentes ficam com false (nada muda).
+        modelBuilder.Entity<TagIaConfig>()
+            .Property(x => x.SomenteEvidenciaIndependente)
+            .HasDefaultValue(false);
+
             /*
  * Uma tag pode possuir no máximo uma configuração de regime
  * operacional por cliente.
