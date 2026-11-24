@@ -2730,7 +2730,7 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
   - medir ao vivo depois do cadastro.
 - **Muda a detecção:** sim, só na TAG23, depois do cadastro. **Rollback previsto:** desativar ou remover a linha da TAG23.
 
-### 43. (Detecção, genérico por cadastro) Grupo A da cobertura CP300: valor congelado, contador de vida, estado do equipamento, faixa válida e TAG34–37 — ⏳ **ABERTA; plano aprovado em 2026-11-24 (decisões abaixo); prazo 30/11; feitos A1.1, G0 e A3; feitas e aprovadas a A4 e a A2 (24/11)**
+### 43. (Detecção, genérico por cadastro) Grupo A da cobertura CP300: valor congelado, contador de vida, estado do equipamento, faixa válida e TAG34–37 — ⏳ **ABERTA; plano aprovado em 2026-11-24 (decisões abaixo); prazo 30/11; feitos A1.1, G0 e A3; feitas e aprovadas a A4 e a A2 (24/11); A5 sem e com regime medidas e não aprovadas (24/11); TAG34–37 "só regras" decidido, plano à parte**
 - **Origem:** `Docs/COBERTURA_FALHAS_CP300.md` ("Caminhos mais curtos"): falhas 01, 05, 08, 09, 11, 20, 23, 25, 30, 32 e 33. Continua a tarefa **33** (passo 3 = A1.1 abaixo).
 - **Requisito obrigatório (responsável, 24/11): tudo genérico, nada baseado no simulador.**
   - O gabarito do simulador (TAG60–TAG81) só serve ao placar. Nunca é entrada da IA nem aparece na lógica de decisão. A lista `AnomalyDetection:RegimeOperacional:TagsProibidasPorCliente` (RC-7) passa a valer também para as regras: o cadastro recusa a tag e, na execução, a regra fica não aplicável.
@@ -2776,7 +2776,7 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
   | A3 | Estado do equipamento + placar (`bombas.estado`, `ALVO.estado`, `estendeEnquanto` no mapa json; TAG45 na falha 11) | 2 | ✅ **24/11, aprovada pela responsável; commit "T43 A3"** (ver "A3" abaixo e `dados/27_2/estado/resumo.md`): falha 01 às +0 na TAG42; 0 falsos a mais em 09–13/11; preset 2 com 0 falsos a mais com a extensão e +15 (TAG42 15:29–15:43) sem ela; 0 minutos 1→0; 6 da média sem nenhum alarme na TAG42/43/45 |
   | A2 | Contador de vida | 1,5 | ✅ **24/11, aprovada pela responsável com 1 ressalva; commit "T43 A2"** (ver "A2" abaixo e `dados/27_2/contador/resumo.md`): falha 30 às **+1** (TAG40, 17:00; congelado às +10); falha 32 detectada às **+10** (18:44–18:46; depois 9 min seguidos); 0 falsos a mais (09–13/11 358 → 358; preset 2 58 → 58); 0 minutos 1→0; 32 confirmações = as 32 da conferência offline. **Ressalva aceita (como na A1.1):** 17:14 e 19:04 no preset 4, 1º minuto depois das falhas 30 e 32, com avanço de 15 no dado; TAG40 recusada pela decisão 9 só no preset 4 |
   | G1 | Mensagem no formatador | 0,5 | — |
-  | A5 | TAG34–37 sem regime (perfis via `simular-perfis`) | 1 | — |
+  | A5 | TAG34–37 sem regime (perfis via `simular-perfis`) | 1 | ❌ **24/11, medida, NÃO aprovada pela responsável** (+125 falsos nas janelas normais; ver "A5 sem regime" abaixo e `dados/27_2/tag34_37/resumo.md`): falha 08 às +1 (TAG35, média); falha 25 às +10 (TAG34, valor congelado); falha 09 não detectada pelo placar (TAG36 excluída pela P21); falsos fora 09–13/11 **358 → 483** e preset 2 **58 → 136**, todos da média. **A5 com regime também medida e NÃO aprovada (24/11):** 09–13/11 **358 → 1.027**; preset 2 **58 → 176**. Decisão: TAG34–37 "só regras" (congelado + faixa), por opção genérica de cadastro (plano à parte) |
   | A6 | Injeções 05 e 11 (operador, 27/11 de manhã) e replay | 0,5 | — |
   | R | Regressão (`Compare-Replay.ps1` 12 + 12, suíte, busca de literais = 0) e registro | 0,5 | — |
 
@@ -2856,6 +2856,32 @@ Nenhum detector de regra existe ainda (A2–A4). A parte 2 só leva o cadastro a
 - **Ressalva (aceita pela responsável em 24/11, como na A1.1):** no preset 4, **17:14 e 19:04**, o 1º minuto depois das falhas 30 e 32, com avanço de 15 no próprio dado (a publicação voltou no meio do minuto). A decisão 9 recusa a TAG40 só no preset 4 (0 → 2 falsos fora; 37 → 39 na janela). Placar sem mudança.
 - **Limitações:** simulador; replay, não IA real (interrupção real pode chegar como ausência de leitura, tarefa 18); falha 31 sem sinal a 1/min.
 - **Rollback:** apagar `ContadorVidaDetector.cs`, `ContadorVidaDetectorTests.cs` e `Cp300OfflineReplayContadorTests.cs`; reverter `LegacyAnomalyDetectionServiceCollectionExtensions.cs`, `Cp300Replay.cs`, `Program.cs` e `README.md` da ferramenta; tirar a seção `contadorVida` do `regras_PK2.json` (cópia anterior em `dados/27_2/contador/regras_PK2_antes_A2.json`). Em execução: `AnomalyDetection:ContadorVida` continua desligada por padrão (nada no `appsettings`).
+
+#### 43.A5a TAG34–37 sem e com regime: medidos, não aprovados (2026-11-24; sem código)
+
+- **Situação:** ❌ **medido, não aprovado pela responsável (24/11)**, por causa dos +125 falsos nas janelas normais de 09–13/11. Detalhe em `dados/27_2/tag34_37/resumo.md`.
+- **Perfis:** `simular-perfis` em 09/11 12:30 → 10/11 12:30 (período limpo da A3), `dados/27_2/tag34_37/perfis_TAG34_37.json`. Resultado: 0 bloqueios, nenhum aviso; na TAG35, 128 de 1.433 pontos removidos (8,9 %).
+- **Cadastro (fora do código):** faixa válida da TAG34/35 0–2000 e da TAG36/37 0–1500 no `dados/27_2/estado/regras_PK2.json`, com mínimo e máximo indicando falha e `"observacao": "valor de fábrica, a confirmar no CLP"`. Fonte: `SIM_ANOMALIAS_CP300.c`, EA13–EA16 e `MAQUINA_3` estado 11. A cópia anterior está em `dados/27_2/tag34_37/regras_PK2_antes_A5.json`.
+- **Medição:**
+  - **Rodadas:** `t16` = `cv0` da A2 com os 4 detectores de evidência ligados; `t20` = `t16` + TAG34–37, sem `--regime`.
+  - **Regressão:** as 16 tags saíram idênticas linha a linha (0 minutos 1→0). A faixa não confirmou nenhum minuto na TAG34–37; o congelado confirmou só na falha 25.
+  - **Falha 08:** detectada às **+1** (TAG35, média; 39 de 40 min).
+  - **Falha 25:** detectada às **+10** (TAG34, só o valor congelado; 20:02–20:31).
+  - **Falha 09:** **não detectada pelo placar**. A TAG36 alarma nos 70 minutos da falha, mas foi excluída pela P21 (10 alarmes em 15:55–16:07, durante a falha 10 na mesma bomba). Hipótese a verificar no simulador: se essa subida antes da 09 vem da falha 10.
+- **Falsos fora (`placar`):** 09–13/11 **358 → 483** (TAG34 46, TAG35 47, TAG36 30, TAG37 2); preset 2 **58 → 136** (TAG34 2, TAG35 53, TAG37 23). Todos vêm da média, em três padrões:
+  - bomba parada, com motor ou mancal frio;
+  - bomba operando há muito tempo, com motor quente;
+  - partida e rodízio das bombas.
+
+  Além disso, há a cauda de resfriamento depois do fim marcado das falhas 08 e 09 (41 minutos).
+- **Limitação:** o `placar-comparar` recusa rodadas com tags diferentes (`t16` × `t20`). Por isso não há regra por tag (decisão 9); foi usado o `placar` de cada rodada.
+- **A5 com regime: medida, NÃO aprovada pela responsável (24/11).** Detalhe na 2ª parte de `dados/27_2/tag34_37/resumo.md`.
+  - **Rodada:** `r20` = `t20` + regime combinado da `combr` na TAG34–37 (TAG34/36 ← TAG42+TAG43+TAG46; TAG35/37 ← TAG43+TAG42+TAG46; mesmos mapas).
+  - **Falhas:** 08, 09 e 25 iguais à rodada sem regime (08 às +1; 25 às +10; 09 não detectada pelo placar).
+  - **Falsos fora:** 09–13/11 **358 → 483 (sem regime) → 1.027 (com regime)**; preset 2 **58 → 136 → 176**; todos da média. A decisão 9 (r20 × t20) recusa as 4 tags em 09–13/11.
+  - **Causa provável (inferência dos dados do replay):** o desvio do baseline cai de 50–130 para 4–15 por chave. A temperatura tem inércia térmica, então o estado do minuto não a descreve (ex.: TAG34 em 454 às 00:01 depois da troca 450 → 380, contra média 363 da chave).
+- **Decisão da responsável (24/11):** não medir mais variantes. A TAG34–37 fica **"só regras"** (valor congelado + faixa válida, sem os 6 detectores da média), por uma opção genérica de cadastro. O plano dessa opção será apresentado à parte e ainda não está aprovado.
+- **Pendência registrada (não corrigir sem aprovação):** `placar --janela-antes 0` sai com código 2 e a mensagem `Must be less than or equal to upperValue. (Parameter 'lowerValue')`. Porém o `tools/Cp300OfflineReplay/README.md` §6 diz que `0` desliga a verificação, e o `Cp300Placar.cs:356` só recusa valores negativos. A causa no código não foi investigada.
 
 ---
 
