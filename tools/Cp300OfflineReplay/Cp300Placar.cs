@@ -31,6 +31,12 @@ public sealed record Cp300PlacarOptions
     public int ToleranciaBuracoMinutos { get; init; } = 2;
 
     public string? ClienteId { get; init; }
+
+    /// <summary>
+    /// BACKLOG 43 (A3): ignora o "estendeEnquanto" do mapa (evento so no
+    /// intervalo do slot, como antes). False (padrao) = aplica a extensao.
+    /// </summary>
+    public bool SemExtensao { get; init; }
 }
 
 public sealed record Cp300PlacarEvento
@@ -39,7 +45,10 @@ public sealed record Cp300PlacarEvento
     public required int Codigo { get; init; }
     public required string NomeFalha { get; init; }
     public required DateTime Inicio { get; init; }
+    /// <summary>Fim usado no placar (com a extensao do mapa, se houver).</summary>
     public required DateTime Fim { get; init; }
+    /// <summary>BACKLOG 43: fim do slot no gabarito, sem a extensao (igual a <see cref="Fim"/> sem extensao).</summary>
+    public DateTime? FimGabarito { get; init; }
     public required int Alvo { get; init; }
     public required string AlvoDescricao { get; init; }
     public required int SeveridadeMaxima { get; init; }
@@ -188,6 +197,21 @@ public sealed class Cp300MapaFalhas
                 if (Cp300Replay.IsLabelTag(token))
                     throw new InvalidDataException($"Falha {codigo}: {token} e rotulo do simulador e nao pode ser tag afetada.");
             }
+
+            if (falha.EstendeEnquanto is { } ext)
+            {
+                var campo = TokenCampo(ext.Tag ?? "");
+                if (campo is not null)
+                {
+                    if (!Bombas.Values.Any(b => b.ContainsKey(campo)))
+                        throw new InvalidDataException($"Falha {codigo}: estendeEnquanto com campo de bomba desconhecido em '{ext.Tag}'.");
+                }
+                else if (string.IsNullOrWhiteSpace(ext.Tag) || !ext.Tag.StartsWith("TAG", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException($"Falha {codigo}: estendeEnquanto com tag invalida '{ext.Tag}' (TAGnn, ALVO.campo ou OUTRA.campo).");
+
+                if (!double.IsFinite(ext.Valor) || !double.IsFinite(ext.Tolerancia) || ext.Tolerancia < 0)
+                    throw new InvalidDataException($"Falha {codigo}: estendeEnquanto com valor ou tolerancia invalidos.");
+            }
         }
 
         foreach (var (canal, tags) in EfeitosPorCanal)
@@ -211,6 +235,26 @@ public sealed class Cp300MapaFalhas
             if (token.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                 return token[prefix.Length..];
         return null;
+    }
+
+    /// <summary>
+    /// BACKLOG 43: tag da condicao de extensao. TAGnn como veio; ALVO./OUTRA.
+    /// pela tabela "bombas" (null se a bomba alvo nao foi resolvida).
+    /// </summary>
+    public string? ResolverTagCondicao(string token, int? bomba)
+    {
+        var campo = TokenCampo(token);
+        if (campo is null)
+            return token.ToUpperInvariant();
+        if (bomba is null)
+            return null;
+        var texto = bomba.Value.ToString(CultureInfo.InvariantCulture);
+        var chave = token.StartsWith("OUTRA.", StringComparison.OrdinalIgnoreCase)
+            ? Bombas.Keys.FirstOrDefault(k => k != texto)
+            : texto;
+        return chave is not null && Bombas.TryGetValue(chave, out var campos)
+            ? campos.GetValueOrDefault(campo)?.ToUpperInvariant()
+            : null;
     }
 
     /// <summary>
@@ -288,6 +332,21 @@ public sealed class Cp300FalhaMapeada
     public string Nome { get; set; } = "";
     public string? Origem { get; set; }
     public List<string> Tags { get; set; } = [];
+
+    /// <summary>
+    /// BACKLOG 43 (A3), opcional: o evento continua depois do fim do slot
+    /// enquanto a tag do gabarito ficar no valor (ex.: a bomba segue em Falha
+    /// depois que a injecao acabou). So o placar usa; nunca e entrada da IA.
+    /// </summary>
+    public Cp300ExtensaoEvento? EstendeEnquanto { get; set; }
+}
+
+/// <summary>Condicao da extensao do evento: tag (TAGnn, ALVO.campo ou OUTRA.campo) = valor (+- tolerancia).</summary>
+public sealed class Cp300ExtensaoEvento
+{
+    public string Tag { get; set; } = "";
+    public double Valor { get; set; }
+    public double Tolerancia { get; set; } = 0.001;
 }
 
 public static class Cp300Placar
@@ -331,6 +390,24 @@ public static class Cp300Placar
                 .Select(e => (slot, e.Codigo, e.Inicio, e.Fim)));
         }
 
+        // BACKLOG 43 (A3): extensao do evento ("estendeEnquanto" no mapa). O fim
+        // do slot fica guardado; o placar usa o fim estendido em tudo (minutos
+        // com falha, atribuicao, deteccao). Sem a secao ou com SemExtensao, igual a antes.
+        var fimGabarito = new Dictionary<(string Slot, DateTime Inicio), (DateTime Fim, string? Observacao)>();
+        for (var i = 0; i < brutos.Count; i++)
+        {
+            var e = brutos[i];
+            if (options.SemExtensao ||
+                !mapa.Falhas.TryGetValue(e.Codigo.ToString(CultureInfo.InvariantCulture), out var f) ||
+                f.EstendeEnquanto is null)
+                continue;
+            var alvoExt = (int)Math.Round(ValorEm(series, e.Slot.Alvo, e.Inicio) ?? -1);
+            var (bombaExt, _) = ResolverAlvo(mapa, series, alvoExt, e.Inicio);
+            var (fimEstendido, observacao) = Estender(mapa, series, f.EstendeEnquanto, bombaExt, e.Fim, options.ToleranciaBuracoMinutos);
+            fimGabarito[(e.Slot.Nome, e.Inicio)] = (e.Fim, observacao);
+            brutos[i] = (e.Slot, e.Codigo, e.Inicio, fimEstendido);
+        }
+
         var foraDoReplay = brutos.Count(e => e.Fim < replayInicio || e.Inicio > replayFim);
         var eventosBrutos = brutos
             .Where(e => e.Fim >= replayInicio && e.Inicio <= replayFim)
@@ -360,6 +437,14 @@ public static class Cp300Placar
         foreach (var bruto in eventosBrutos)
         {
             var obs = new List<string>();
+            var fimSlot = bruto.Fim;
+            if (fimGabarito.TryGetValue((bruto.Slot.Nome, bruto.Inicio), out var extensao))
+            {
+                fimSlot = extensao.Fim;
+                if (extensao.Observacao is not null)
+                    obs.Add(extensao.Observacao);
+            }
+
             var codigoTexto = bruto.Codigo.ToString(CultureInfo.InvariantCulture);
             var alvo = (int)Math.Round(ValorEm(series, bruto.Slot.Alvo, bruto.Inicio) ?? -1);
             mapa.Falhas.TryGetValue(codigoTexto, out var falha);
@@ -434,9 +519,10 @@ public static class Cp300Placar
                 NomeFalha = falha?.Nome ?? "(sem mapeamento)",
                 Inicio = bruto.Inicio,
                 Fim = bruto.Fim,
+                FimGabarito = fimSlot,
                 Alvo = alvo,
                 AlvoDescricao = alvoDescricao,
-                SeveridadeMaxima = (int)Math.Round(MaximoEntre(series, bruto.Slot.Severidade, bruto.Inicio, bruto.Fim) ?? 0),
+                SeveridadeMaxima = (int)Math.Round(MaximoEntre(series, bruto.Slot.Severidade, bruto.Inicio, fimSlot) ?? 0),
                 TagsAfetadas = afetadas,
                 TagsForaDoReplay = foraReplay,
                 TagsExcluidasAlarmeAntes = excluidas,
@@ -641,6 +727,51 @@ public static class Cp300Placar
         if (alvo >= 100)
             return (null, $"sensor {alvo % 100} (negativo)");
         return alvo > 0 ? (null, $"sensor {alvo}") : (null, "?");
+    }
+
+    /// <summary>
+    /// BACKLOG 43 (A3): estende o fim do evento minuto a minuto enquanto a tag
+    /// da condicao (no gabarito) ficar no valor, sem buraco maior que a
+    /// tolerancia. So estende se a condicao valer no fim do slot.
+    /// </summary>
+    private static (DateTime Fim, string? Observacao) Estender(
+        Cp300MapaFalhas mapa, Dictionary<string, (DateTime Minuto, double Valor)[]> series,
+        Cp300ExtensaoEvento ext, int? bomba, DateTime fim, int tolerancia)
+    {
+        var tag = mapa.ResolverTagCondicao(ext.Tag, bomba);
+        if (tag is null)
+            return (fim, $"extensao nao aplicada: {ext.Tag} sem bomba alvo resolvida");
+        if (!series.TryGetValue(tag, out var serie))
+            return (fim, $"extensao nao aplicada: {tag} ausente no gabarito");
+
+        bool Casa(double v) => Math.Abs(v - ext.Valor) <= ext.Tolerancia;
+        DateTime? ultimo = null;
+        double? valorNoFim = null;
+        foreach (var p in serie)
+        {
+            if (p.Minuto > fim) break;
+            (ultimo, valorNoFim) = (p.Minuto, p.Valor);
+        }
+
+        if (ultimo is null || valorNoFim is null || !Casa(valorNoFim.Value))
+            return (fim, null);
+
+        var novoFim = fim;
+        foreach (var p in serie)
+        {
+            if (p.Minuto <= fim)
+                continue;
+            if ((p.Minuto - ultimo.Value).TotalMinutes > tolerancia || !Casa(p.Valor))
+                break;
+            novoFim = p.Minuto;
+            ultimo = p.Minuto;
+        }
+
+        return novoFim == fim
+            ? (fim, null)
+            : (novoFim, $"evento estendido ate {novoFim:HH:mm} enquanto {tag} = " +
+                        $"{ext.Valor.ToString("G", CultureInfo.InvariantCulture)} (estendeEnquanto; " +
+                        $"+{(int)(novoFim - fim).TotalMinutes} min alem do fim do slot, {fim:HH:mm})");
     }
 
     private static double? ValorAntes(Dictionary<string, (DateTime Minuto, double Valor)[]> series, string tag, DateTime t)

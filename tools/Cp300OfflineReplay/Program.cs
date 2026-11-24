@@ -33,7 +33,7 @@ internal static class Cp300PlacarComparacaoCli
         "Uso: dotnet run --project tools/Cp300OfflineReplay -- placar-comparar " +
         "--gabarito <dados.csv> --saida <prefixo> --base <perfil> --rodada <janela>:<perfil>=<replay.csv> [--rodada ...]... " +
         "[--mapa placar_falhas_cp300.json] [--cliente PK2] [--janela-antes 20] [--duracao-minima 3] [--tolerancia-buraco 2] " +
-        "[--estado TAG43=TAG28,TAG30,TAG32] [--atraso-maximo 2] [--falsos-maximo-percentual 10] [--noite TAG24@madrugada | --noite nenhuma]";
+        "[--estado TAG43=TAG28,TAG30,TAG32] [--atraso-maximo 2] [--falsos-maximo-percentual 10] [--noite TAG24@madrugada | --noite nenhuma] [--sem-extensao]";
 
     public static int Run(string[] args)
     {
@@ -46,6 +46,13 @@ internal static class Cp300PlacarComparacaoCli
             for (var i = 0; i < args.Length; i++)
             {
                 var name = args[i].StartsWith("--", StringComparison.Ordinal) ? args[i][2..] : null;
+                // BACKLOG 43 (A3): unica opcao sem valor.
+                if (string.Equals(name, "sem-extensao", StringComparison.OrdinalIgnoreCase))
+                {
+                    parsed[name!] = "";
+                    continue;
+                }
+
                 if (name is null || i + 1 >= args.Length)
                     throw new ArgumentException(name is null ? $"Argumento inesperado: {args[i]}" : $"Falta valor para {args[i]}");
                 var valor = args[++i];
@@ -104,7 +111,8 @@ internal static class Cp300PlacarComparacaoCli
                 FalsosMaximoPercentual = parsed.TryGetValue("falsos-maximo-percentual", out var pct)
                     ? double.Parse(pct, NumberStyles.Float, CultureInfo.InvariantCulture) : 10,
                 NoiteTag = noiteTag,
-                NoiteJanela = noiteJanela
+                NoiteJanela = noiteJanela,
+                SemExtensao = parsed.ContainsKey("sem-extensao")
             };
 
             var resultado = Cp300PlacarComparacao.Calcular(options);
@@ -388,15 +396,23 @@ internal static class Cp300PlacarCli
     private const string Usage =
         "Uso: dotnet run --project tools/Cp300OfflineReplay -- placar " +
         "--replay <replay.csv> --gabarito <dados.csv> --saida <prefixo> " +
-        "[--mapa placar_falhas_cp300.json] [--janela-antes 20] [--duracao-minima 3] [--tolerancia-buraco 2] [--cliente PK2]";
+        "[--mapa placar_falhas_cp300.json] [--janela-antes 20] [--duracao-minima 3] [--tolerancia-buraco 2] [--cliente PK2] [--sem-extensao]";
 
     public static int Run(string[] args)
     {
         var parsed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         string[] valued = ["replay", "gabarito", "saida", "mapa", "janela-antes", "duracao-minima", "tolerancia-buraco", "cliente"];
+        var semExtensao = false;
         for (var i = 0; i < args.Length; i++)
         {
             var name = args[i].StartsWith("--", StringComparison.Ordinal) ? args[i][2..] : null;
+            // BACKLOG 43 (A3): unica opcao sem valor.
+            if (string.Equals(name, "sem-extensao", StringComparison.OrdinalIgnoreCase))
+            {
+                semExtensao = true;
+                continue;
+            }
+
             if (name is null || !valued.Contains(name, StringComparer.OrdinalIgnoreCase) || i + 1 >= args.Length)
             {
                 Console.Error.WriteLine(name is null ? $"Argumento inesperado: {args[i]}" : $"Opcao invalida ou sem valor: {args[i]}");
@@ -426,7 +442,8 @@ internal static class Cp300PlacarCli
                     ? int.Parse(dur, NumberStyles.Integer, CultureInfo.InvariantCulture) : 3,
                 ToleranciaBuracoMinutos = parsed.TryGetValue("tolerancia-buraco", out var tol)
                     ? int.Parse(tol, NumberStyles.Integer, CultureInfo.InvariantCulture) : 2,
-                ClienteId = parsed.GetValueOrDefault("cliente")
+                ClienteId = parsed.GetValueOrDefault("cliente"),
+                SemExtensao = semExtensao
             };
             var resultado = Cp300Placar.Calcular(options);
             foreach (var aviso in resultado.Avisos)
@@ -470,7 +487,8 @@ internal static class Cp300ReplayCli
         "[--fim <yyyy-MM-ddTHH:mm:ss>] [--cliente PK2] [--tags TAG22,TAG23,...] " +
         "[--appsettings appsettings.json] [--horas-historico N] [--historico-inclui-atual] [--historico-causal] " +
         "[--regime TAGx=TAGy]... [--regime-combinado [--regime TAGx=TAGa+TAGb+TAGc]... [--regime-mapa \"TAGa=2:2;*:0\"]...] " +
-        "[--detector-congelado] [--regras <regras.json>] [--permitir-falha-no-treino] [--verbose]; --perfis pode repetir (uniao, sem tag repetida)";
+        "[--detector-congelado] [--detector-estado] [--regras <regras.json>] [--tipo-representacao TAGx=digital]... " +
+        "[--permitir-falha-no-treino] [--verbose]; --perfis pode repetir (uniao, sem tag repetida)";
 
     public static async Task<int> RunAsync(string[] args)
     {
@@ -478,11 +496,22 @@ internal static class Cp300ReplayCli
         IReadOnlyDictionary<string, string> regimes;
         IReadOnlyDictionary<string, string> mapas;
         var perfisArgs = new List<string>();
+        var tipos = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         try
         {
             var regimeArgs = new List<string>();
             var mapaArgs = new List<string>();
-            parsed = Parse(args, regimeArgs, mapaArgs, perfisArgs);
+            var tipoArgs = new List<string>();
+            parsed = Parse(args, regimeArgs, mapaArgs, perfisArgs, tipoArgs);
+            // BACKLOG 43: --tipo-representacao TAGx=tipo, repetivel.
+            foreach (var tipoArg in tipoArgs)
+            {
+                var partes = tipoArg.Split('=', 2, StringSplitOptions.TrimEntries);
+                if (partes.Length != 2 || partes[0].Length == 0 || partes[1].Length == 0)
+                    throw new ArgumentException($"--tipo-representacao deve ser TAG=tipo (ex.: TAG42=digital): '{tipoArg}'.");
+                if (!tipos.TryAdd(partes[0], partes[1]))
+                    throw new ArgumentException($"--tipo-representacao: {partes[0]} repetida.");
+            }
             var regimeCombinado = parsed.ContainsKey("regime-combinado");
             // RC-10: sem --regime-combinado, '+' e --regime-mapa sao recusados.
             regimes = Cp300Replay.ParseRegimes(regimeArgs, regimeCombinado);
@@ -534,6 +563,8 @@ internal static class Cp300ReplayCli
                 RegimeCombinado = parsed.ContainsKey("regime-combinado"),
                 MapasRegime = mapas,
                 DetectorValorCongelado = parsed.ContainsKey("detector-congelado"),
+                DetectorEstado = parsed.ContainsKey("detector-estado"),
+                TiposRepresentacao = tipos,
                 PerfisPath = perfisArgs.FirstOrDefault(),
                 PerfisAdicionais = perfisArgs.Skip(1).ToList(),
                 RegrasPath = parsed.GetValueOrDefault("regras"),
@@ -576,10 +607,11 @@ internal static class Cp300ReplayCli
         DateTime.ParseExact(text, ["yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd HH:mm:ss"],
             CultureInfo.InvariantCulture, DateTimeStyles.None);
 
-    private static Dictionary<string, string?> Parse(string[] args, List<string> regimeArgs, List<string> mapaArgs, List<string> perfisArgs)
+    private static Dictionary<string, string?> Parse(string[] args, List<string> regimeArgs, List<string> mapaArgs, List<string> perfisArgs,
+        List<string> tipoArgs)
     {
         string[] flags = ["historico-inclui-atual", "historico-causal", "verbose", "permitir-falha-no-treino", "regime-combinado",
-            "detector-congelado"];
+            "detector-congelado", "detector-estado"];
         string[] valued = ["entrada", "saida", "treino-ate", "treino-inicio", "treino-fim", "inicio", "fim", "cliente", "tags", "appsettings", "horas-historico",
             "perfis", "regras"];
         var result = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
@@ -594,6 +626,13 @@ internal static class Cp300ReplayCli
                 if (i + 1 >= args.Length)
                     throw new ArgumentException("Falta valor para --regime");
                 regimeArgs.Add(args[++i]);
+            }
+            else if (string.Equals(name, "tipo-representacao", StringComparison.OrdinalIgnoreCase))
+            {
+                // BACKLOG 43, repetivel: --tipo-representacao TAG42=digital.
+                if (i + 1 >= args.Length)
+                    throw new ArgumentException("Falta valor para --tipo-representacao");
+                tipoArgs.Add(args[++i]);
             }
             else if (string.Equals(name, "regime-mapa", StringComparison.OrdinalIgnoreCase))
             {

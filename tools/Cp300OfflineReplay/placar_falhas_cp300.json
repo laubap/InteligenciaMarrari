@@ -13,6 +13,12 @@
 //   *                todas as tags do replay (falhas de comunicacao).
 // Rotulos (TAG60-TAG81) sao recusados como tag afetada.
 //
+// "estendeEnquanto" (opcional, por falha; BACKLOG 43, A3): o evento continua depois do fim
+// do slot enquanto a tag do gabarito ficar no valor ({ "tag": TAGnn | ALVO.<campo> | OUTRA.<campo>,
+// "valor": v, "tolerancia": 0.001 }). Ex.: na parada inesperada (01) a bomba segue em Falha
+// (estado 4) depois que a injecao acaba. Valores do simulador, so no placar; nunca entrada da IA.
+// "placar --sem-extensao" (e "placar-comparar --sem-extensao") ignora a extensao.
+//
 // Fontes: Docs/CENARIOS_CP300.md (secoes 2 e 4) e o catalogo de falhas de
 // Docs/Simulador/SIM_ANOMALIAS_CP300.c (codigos 05 e 11, que nao estao no CENARIOS).
 {
@@ -24,8 +30,9 @@
     { "nome": "C", "codigo": "TAG69", "alvo": "TAG70", "severidade": "TAG71", "fase": "TAG72" }
   ],
   "bombas": {
-    "1": { "nome": "B-01", "corrente": "TAG27", "vibracao": "TAG29", "frequencia": "TAG31", "temperaturaEnrolamento": "TAG34", "temperaturaMancal": "TAG36" },
-    "2": { "nome": "B-02", "corrente": "TAG28", "vibracao": "TAG30", "frequencia": "TAG32", "temperaturaEnrolamento": "TAG35", "temperaturaMancal": "TAG37" }
+    // "estado": estado da bomba (W41/W42 do simulador: 0 Parada, 1 Partindo, 2 Operando, 3 Parando, 4 Falha, 5 Manutencao).
+    "1": { "nome": "B-01", "estado": "TAG42", "corrente": "TAG27", "vibracao": "TAG29", "frequencia": "TAG31", "temperaturaEnrolamento": "TAG34", "temperaturaMancal": "TAG36" },
+    "2": { "nome": "B-02", "estado": "TAG43", "corrente": "TAG28", "vibracao": "TAG30", "frequencia": "TAG32", "temperaturaEnrolamento": "TAG35", "temperaturaMancal": "TAG37" }
   },
   "canaisSensor": {
     "1": "TAG22", "2": "TAG23", "3": "TAG24", "4": "TAG25", "5": "TAG26", "6": "TAG27",
@@ -41,8 +48,11 @@
     "3": [ "TAG25", "TAG27", "TAG28", "TAG31", "TAG32", "TAG33" ]
   },
   "falhas": {
+    // BACKLOG 43 (A3): o estado da bomba atingida (Falha) conta como deteccao, e o evento vai
+    // ate a bomba sair de Falha (no preset 2, TAG42 = 4 por 20 min, alem dos 5 min da injecao).
     "1":  { "nome": "Parada inesperada (inversor)", "origem": "CENARIOS §4 preset 2",
-            "tags": [ "ALVO.corrente", "ALVO.frequencia", "TAG24", "OUTRA.corrente", "OUTRA.vibracao", "OUTRA.frequencia" ] },
+            "tags": [ "ALVO.corrente", "ALVO.frequencia", "TAG24", "OUTRA.corrente", "OUTRA.vibracao", "OUTRA.frequencia", "ALVO.estado" ],
+            "estendeEnquanto": { "tag": "ALVO.estado", "valor": 4 } },
     "2":  { "nome": "Obstrução do recalque", "origem": "CENARIOS §4 preset 1",
             "tags": [ "ALVO.corrente", "ALVO.frequencia", "TAG33", "OUTRA.corrente", "OUTRA.vibracao", "OUTRA.frequencia" ] },
     "3":  { "nome": "Entupimento do filtro de sucção", "origem": "CENARIOS §4 preset 2",
@@ -61,8 +71,9 @@
             "tags": [ "ALVO.temperaturaMancal", "ALVO.vibracao" ] },
     "10": { "nome": "Desbalanceamento", "origem": "CENARIOS §4 preset 6",
             "tags": [ "ALVO.vibracao" ] },
+    // BACKLOG 43 (A3, decisao 5): TAG45 = estado da valvula de entrada XV-01.
     "11": { "nome": "Válvula de entrada travada", "origem": "catalogo do simulador (fora do CENARIOS; a confirmar)",
-            "tags": [ "TAG26", "TAG22" ] },
+            "tags": [ "TAG26", "TAG22", "TAG45" ] },
     "12": { "nome": "Oscilação da malha de pressão", "origem": "CENARIOS §4 preset 2",
             "tags": [ "TAG24", "TAG25", "TAG31", "TAG32", "TAG27", "TAG28", "TAG33" ] },
     "20": { "nome": "Sensor congelado", "origem": "CENARIOS §4 preset 3", "tags": [ "CANAL" ] },

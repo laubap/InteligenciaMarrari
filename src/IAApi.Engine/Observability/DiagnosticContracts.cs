@@ -51,6 +51,9 @@ public static class DetectorDiagnosticReasonCodes
         "NoContiguousHistory";
     public const string FrozenValueNotApplicable =
         "FrozenValueNotApplicable";
+    // BACKLOG 43: detector de regra sem a linha de cadastro da tag.
+    public const string NoRegisteredRule =
+        "NoRegisteredRule";
 }
 
 /// <summary>

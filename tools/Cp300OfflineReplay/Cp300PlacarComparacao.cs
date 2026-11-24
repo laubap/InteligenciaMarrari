@@ -28,6 +28,9 @@ public sealed record Cp300PlacarComparacaoOptions
     public int DuracaoMinimaMinutos { get; init; } = 3;
     public int ToleranciaBuracoMinutos { get; init; } = 2;
 
+    /// <summary>BACKLOG 43 (A3): ignora o "estendeEnquanto" do mapa (ver <see cref="Cp300PlacarOptions.SemExtensao"/>).</summary>
+    public bool SemExtensao { get; init; }
+
     /// <summary>Tag de estado para separar os falsos (decisao 8: TAG43). Null = sem separacao.</summary>
     public string? TagEstado { get; init; }
 
@@ -121,7 +124,8 @@ public static class Cp300PlacarComparacao
                     JanelaAntesMinutos = options.JanelaAntesMinutos,
                     DuracaoMinimaMinutos = options.DuracaoMinimaMinutos,
                     ToleranciaBuracoMinutos = options.ToleranciaBuracoMinutos,
-                    ClienteId = options.ClienteId
+                    ClienteId = options.ClienteId,
+                    SemExtensao = options.SemExtensao
                 });
                 mapa ??= placar.Mapa;
                 porPerfil[rodada.Perfil] = placar;
@@ -381,6 +385,8 @@ public static class Cp300PlacarComparacaoRelatorio
         sb.AppendLine();
         sb.AppendLine($"- **Gabarito:** `{o.CsvGabarito}` | **mapa:** `{r.Mapa}`");
         sb.AppendLine($"- **Regra P21 do placar:** N = {o.JanelaAntesMinutos} min sem alarme antes, D = {o.DuracaoMinimaMinutos} min seguidos.");
+        if (o.SemExtensao)
+            sb.AppendLine("- **Extensão dos eventos (`estendeEnquanto`):** desligada (`--sem-extensao`); evento só no intervalo do slot.");
         sb.AppendLine($"- **Base:** `{o.Base}` | **candidatos:** {string.Join(", ", r.Perfis.Skip(1).Select(p => $"`{p}`"))} | **janelas:** {string.Join(", ", r.Janelas)}");
         sb.AppendLine($"- **Regra para aceitar o candidato numa tag (decisão 9, somando as janelas):** nenhum evento detectado pela tag com a base é perdido; " +
                       $"atraso da tag no máximo {o.AtrasoMaximoMinutos} min maior; falsos fora no máximo {o.FalsosMaximoPercentual.ToString("G", Pt)} % acima da base " +

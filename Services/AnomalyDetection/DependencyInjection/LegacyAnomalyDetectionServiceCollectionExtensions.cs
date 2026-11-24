@@ -30,6 +30,12 @@ public static class LegacyAnomalyDetectionServiceCollectionExtensions
                     options,
                     provider.GetRequiredService<TagBehaviorProfileResolver>()));
 
+        // BACKLOG 43 (A3): estado do equipamento, depois do congelado.
+        services.AddEvidenciaIndependente<EstadoEquipamentoOptions>(
+            configuration,
+            EstadoEquipamentoOptions.SectionName,
+            (_, options) => new EstadoEquipamentoDetector(options));
+
         return services;
     }
 
