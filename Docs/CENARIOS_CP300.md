@@ -176,3 +176,34 @@ Aqui interessa **quão cedo** a IA percebe a rampa, não só se percebe.
 - **Tags de bomba reserva ficam em 0 a maior parte do tempo** (TAG28/30/32 ou TAG27/29/31, conforme a principal). A IA pode classificá-las como discretas ou setpoint e desligar os detectores (achado da auditoria). Isso também explica falsos positivos no rodízio.
 - **Algumas falhas só aparecem em tags não monitoradas** (08 refrigeração, 09 lubrificação, 25 no TT-01). Se a IA "não detectar", pode ser porque a tag não está ativa, não porque o detector falhou.
 - **Falhas de comunicação congelam valores.** Detectores estatísticos costumam ver valor parado como "estável". Para pegar essas falhas, a IA precisaria olhar o TAG40 (heartbeat) ou a repetição de amostras.
+
+## 7. Como medimos (replay offline e placar)
+
+Regras do `tools/Cp300OfflineReplay` (subcomandos `placar` e `placar-comparar`), **confirmadas no código** em 23/11/2026. Os números de linha valem para o commit `70f35b4`.
+
+**1. Início e fim de um "preset".** O placar não conhece presets: a janela avaliada é o trecho do replay.
+- O replay avalia as leituras com `t0 ≤ DataHora ≤ fim`, com as duas pontas incluídas (`Cp300Replay.cs:623-626`). `t0` vem de `--treino-ate`, de `--inicio` ou de `--treino-fim` (`Cp300Replay.cs:755-789`). `fim` vem de `--fim` ou, sem a opção, da última leitura do CSV (`Cp300Replay.cs:414`).
+- As datas são **escolhidas à mão**. As da 27.2 estão fixas em `Medir-Perfis.ps1:52-56`: preset 1 = 11/11 12:55–14:25, madrugada = 11/11 00:00–05:30, preset 6 = 11/11 15:06–17:40, preset 3 = 13/11 15:00–22:59. **Nenhuma ferramenta lê TAG74/TAG76** (preset e estado do cenário).
+- No placar, início e fim são o menor e o maior minuto avaliado (`Cp300Placar.cs:315-317`). Leituras com `erro` ficam de fora (`:727-732`). Entram os eventos que **se sobrepõem** ao trecho, com início e fim originais e uma observação (`:334-338`, `:367-370`).
+- No `placar-comparar`, as rodadas de uma janela precisam ter as mesmas tags, o mesmo trecho, os mesmos eventos e os mesmos minutos avaliados. Senão, a comparação é recusada (`Cp300PlacarComparacao.cs:203-218`).
+
+**2. Janela de cada falha.**
+- **Evento** = minutos seguidos com o mesmo código ≠ 0 num slot (TAG61, TAG65 ou TAG69). Início e fim são o primeiro e o último minuto com o código (`Cp300Placar.cs:594-621`). Um 0 ou uma troca de código fecha o evento na hora. O evento só continua se faltarem leituras por até `--tolerancia-buraco` = 2 min entre duas leituras do código (`:602`), ou seja, no máximo 1 minuto vazio.
+- **Antes:** a tag é **excluída** do evento se alarmou em `[início − N, início)`, com N = `--janela-antes` = 20 (`:388-395`). Se o replay não cobre os N minutos, a tag continua elegível e o evento ganha a observação "janela antes incompleta" (`:397-399`).
+- **Depois:** **não há tolerância.** Só contam alarmes em `[início, fim]` (`:408`). Um alarme no minuto seguinte ao fim da falha não é detecção.
+- **"Falha ativa"**, usada para separar falsos de coincidências, é a união dos minutos de todos os eventos (inclusive os de fora do trecho) com os minutos de TAG73 = 1 (`:341-351`).
+
+**3. Detecção e falso.**
+- **Alarme** = minuto-tag com `decisao_final = 1`. As 6 linhas de detector contam uma vez (`:735-736`).
+- **Detecção** = primeira sequência de ≥ D minutos **seguidos** (`--duracao-minima` = 3) numa tag elegível, dentro do evento (`:406-423`). Um minuto sem leitura quebra a sequência (`:547-568`). **Atraso** = início da sequência − início do evento (`:447`). A detecção é confirmada às início + D − 1 (`:796`). Uma sequência mais curta que vem antes é registrada como **sinal breve**, não como detecção (`:421`, `:426-427`).
+- **Classificação de todo alarme** (`:479-504`): **atribuído** (dentro do evento, numa tag elegível dele, mesmo que seja sinal breve), **coincidência** (com falha ativa, mas não atribuído) e **falso fora** (minuto sem falha ativa).
+- **`placar-comparar`, regra da decisão 9, por tag e somando as janelas** (`Cp300PlacarComparacao.cs:226-289`): uma tag do candidato é recusada se perde uma detecção da base, se atrasa mais de 2 min, se tem mais de 10 % de falsos fora acima da base (sem nenhum a mais quando a base tem 0) ou se piora a TAG24 na janela `madrugada`. Os eventos são pareados pela ordem (`:241-244`), o que depende da conferência do item 1.
+
+**4. Ligação falha → tags-alvo.**
+- Vem do mapa editável `tools/Cp300OfflineReplay/placar_falhas_cp300.json`, montado a partir das §2 e §4 deste documento e do catálogo `SIM_ANOMALIAS_CP300.c`. Os códigos 05 e 11 estão marcados como "a confirmar" (json, linhas 16-17, 52-53 e 64-65). É **curadoria manual**, não uma medição.
+- O **alvo** é o valor do slot (TAG62/66/70) no início do evento (`Cp300Placar.cs:364`). Alvo 1/2 = B-01/B-02. Alvo 0 = bomba principal pela TAG44 no último minuto antes da falha (`:629-638`). Alvo ≥ 100 = sensor no sentido negativo.
+- Os tokens são resolvidos em `Cp300MapaFalhas.ResolverTags` (`:220-274`): `ALVO.`/`OUTRA.` usam a tabela `bombas`; `CANAL` = alvo % 100, mais `efeitosPorCanal` (o canal 3 inclui as tags da malha de pressão, P41); `*` = todas as tags do replay. Um código sem entrada no mapa não tem tag elegível (`:373-374`). Tags fora do replay são listadas à parte (`:385`). Rótulos TAG60–TAG81 são recusados (`:188`, `:202`).
+
+**Cuidados ao ler o placar.**
+- Com a exportação da IA real (`Export-AnomaliasIaReal.ps1`), `data_hora` é o minuto do **processamento**, não o da leitura (P18). Por isso o atraso inclui a latência.
+- A resolução é de 1 minuto.

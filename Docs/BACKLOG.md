@@ -1733,7 +1733,7 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
 | C0 | ✅ Checagem offline do congelamento (feita em 16/11, acima). Script fora do repositório | — | não |
 | 1 | ✅ **Feito em 16/11, sem commit (33.P1).** Infra: `IndependentEvidence`, exclusão da soma e "OU" atrás das chaves, opções e validadores, família `DataQuality` no V2. Testes com um detector falso | `DetectorEvidenceRole`, `EnsembleDetectionService.cs`, opções novas, `LegacyDetectorResultV2Adapter.cs`, `EnsembleV2Simulator.cs` | não (sem detector registrado) |
 | 2 | ✅ **Feito em 16/11, sem commit (33.P2).** `ValorCongeladoDetector` + registro condicional na DI + `--detector-congelado` no replay. Testes unitários | detector novo, `LegacyAnomalyDetectionServiceCollectionExtensions.cs`, `Cp300Replay.cs` | só com a chave |
-| 3 | Medição 33.M do congelamento (9 execuções ligadas) e registro na RES3 e em `PROBLEMAS_ENCONTRADOS.md` (P12) | — | não |
+| 3 | Medição 33.M do congelamento (9 execuções ligadas) e registro na RES3 e em `PROBLEMAS_ENCONTRADOS.md` (P12). **[24/11] Feita como tarefa 43 A1.1, só com a `combr` (7 janelas, mais o preset 4); resultado em `dados/27_2/congelado/resumo.md`; registrado na RES3 §4.7 e no P12 (24/11)** | — | não |
 | R0 | Varredura offline do ruído (Python, sem código da IAApi): janela × razão × M-de-P, com TAG45 na chave da TAG26. **Só segue se** alguma combinação detectar a falha 22 dentro do orçamento | script fora do repositório | não |
 | 4 | `RuidoExcessivoDetector` + `--detector-ruido`. Testes | detector novo, DI, replay | só com a chave |
 | 5 | Medição 33.M do ruído e registro (P07, P12) | — | não |
@@ -2699,6 +2699,109 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
   - testes offline com um Bridge falso de fim exclusivo e aceite com a equivalência API × replay da RC-12 (origem e chave ≥ 99 %).
 - **Muda a detecção:** sim, só no minuto da troca de estado. Exige aprovação e uma nova medição ao vivo.
 - **Rollback previsto:** reverter o commit.
+
+### 42. (Regime, PK2) Cadastrar regime TAG23=TAG42+TAG43 (mapa 2:2;*:0) no banco real — planejar roteiro em fases; reconfirmar com preset 2 de 24 h — ⏳ **ABERTA (registrada em 2026-11-23; regime aprovado pela responsável no estudo offline; nada cadastrado)**
+- **Origem:** pendência "TAG23 sem regime" da RC-12. A TAG23 dava 17 dos 45 falsos estáveis do preset 5 (`PLANO_REGIME_COMBINADO.md` §8.3).
+- **Estudo offline (23/11, replay):**
+  - método da 27.2: perfil do banco (Q3), `--historico-causal`, regra P21, `placar-comparar` com a `combr` como base, `combr` nas outras tags;
+  - nas outras tags, nenhuma decisão nem nota mudou;
+  - saídas em `dados/27_2/tag23/`.
+- **Falsos da TAG23 por candidato:**
+
+  | Regime da TAG23 | Preset 1 | Madrugada | Preset 6 | Preset 3 | Preset 5 (estável / transitório) | Preset 2* | Total | Saturação | Entupimento | Decisão 9 |
+  |---|---|---|---|---|---|---|---|---|---|---|
+  | `combr` (sem regime) | 0 | 20 | 0 | 4 | 17 / 2 | 0 | 43 | +0 | +9 | base |
+  | 42+43+46 | 0 | 12 | 0 | 0 | 8 / 0 | 3 | 23 | +0 | +9 | aceito |
+  | **42+43 (escolhido)** | 0 | 13 | 0 | 0 | 8 / 0 | 3 | **24** | +0 | +9 | aceito |
+  | só 46 | 0 | 14 | 0 | 8 | 23 / 2 | 4 | 51 | +0 | +9 | recusado |
+  | só 45 | 0 | 24 | 0 | 9 | 16 / 5 | 3 | 57 | **perdida** (falso às 21:17, P21) | +9 | recusado |
+
+  \* Preset 2 com só 221–673 min de histórico. Os falsos do preset 5 foram medidos com o preset 2 nas 24 h.
+
+- **Por que 42+43 e não 42+43+46:** mesmo resultado (24 × 23); classes maiores, sem fallback na madrugada (0 × 3); uma busca de regime a menos por ciclo (22 × 23). O set-point é do recalque e mexe pouco na sucção.
+- **Efeito estimado no critério 5 da RC-12:** falsos estáveis do preset 5 de 45 para 36 em 138 min (**15,7/h**; **21,6 %** dos 167 sem regime).
+- **Ressalvas:**
+  - **nível e vazão:** a TAG23 acompanha o nível do reservatório (TAG22) e a vazão (TAG25), que variam de forma contínua. Os falsos que sobram (~metade) são pressão alta com nível alto de madrugada e pressão baixa com nível baixo e consumo de 900 ‰. Um regime por estado não acompanha o nível;
+  - **tarefa 41:** no minuto da troca de estado das bombas, a API usa o estado anterior; a TAG23 passa a ter o mesmo efeito;
+  - validação só no simulador e no replay.
+- **A fazer (com aprovação própria):**
+  - reconfirmar com o preset 2 medido com 24 h de histórico;
+  - planejar um roteiro em fases, como o `ROTEIRO_RC12.md`: API parada, backup, ensaio numa cópia e cadastro no original. O `cadastrar-regimes` recusa um cliente que já tem regime cadastrado; definir no roteiro como acrescentar uma linha;
+  - medir ao vivo depois do cadastro.
+- **Muda a detecção:** sim, só na TAG23, depois do cadastro. **Rollback previsto:** desativar ou remover a linha da TAG23.
+
+### 43. (Detecção, genérico por cadastro) Grupo A da cobertura CP300: valor congelado, contador de vida, estado do equipamento, faixa válida e TAG34–37 — ⏳ **ABERTA; plano aprovado em 2026-11-24 (decisões abaixo); prazo 30/11; nada implementado**
+- **Origem:** `Docs/COBERTURA_FALHAS_CP300.md` ("Caminhos mais curtos"): falhas 01, 05, 08, 09, 11, 20, 23, 25, 30, 32 e 33. Continua a tarefa **33** (passo 3 = A1.1 abaixo).
+- **Requisito obrigatório (responsável, 24/11): tudo genérico, nada baseado no simulador.**
+  - O gabarito do simulador (TAG60–TAG81) só serve ao placar. Nunca é entrada da IA nem aparece na lógica de decisão. A lista `AnomalyDetection:RegimeOperacional:TagsProibidasPorCliente` (RC-7) passa a valer também para as regras: o cadastro recusa a tag e, na execução, a regra fica não aplicável.
+  - Nenhum nome de tag, código de estado ou limite fixo no código. Os parâmetros por tag ou equipamento ficam no banco, no estilo do regime operacional. O `appsettings` só tem a chave liga/desliga por cliente e padrões genéricos.
+  - Os valores de cadastro vêm da documentação do equipamento ou instrumento, ou de operação normal. Nunca são escolhidos para um preset passar; os CSVs só conferem.
+  - Outro cliente usa as regras só com cadastro. Aceite: a busca por `"TAGnn"` em `Services`, `src`, `Controllers`, `Models`, `Configuration` e `Data` continua dando **0** (era 0 em 24/11).
+- **Decisões da responsável (24/11):**
+  1. 4 tabelas novas (abaixo), com uma migration; aprovado.
+  2. Cadastro por linha de comando (`cadastrar-regras`); **API REST de cadastro fica no BACKLOG**, ao lado da 37-D5; aprovado.
+  3. Tag só de regra **com perfil treinado** (o `PredictionService` exige perfil, `PredictionService.cs:154`); aprovado. Avaliar tag só de regra sem perfil fica para depois. **Critério de aceite novo:** nas tags com `TagContextoIa.TipoRepresentacao` `contador` ou `digital` (TAG40, TAG42, TAG43, TAG45 no PK2), os 6 detectores da média dão **0 alarmes**.
+  4. Retenção da faixa válida = **0**. A falha 23 pode aparecer como "sinal breve" no placar (quedas de 1–2 min, regra de 3 min seguidos), e isso é aceito.
+  5. TAG45 no cadastro de estado e extensão do evento 01 no placar; aprovado.
+  6. Escalas da faixa válida: os valores de fábrica comentados no programa do CLP, marcados como **"a confirmar"** no arquivo de cadastro (os reais ficam nos registradores RLO/RHI).
+  7. Corte do calendário aprovado (abaixo). Injeções A6 na **sexta, 27/11, de manhã**.
+- **Desenho:** cada regra é um detector de **evidência independente** (papel da 33.P1): fica depois do `DetectionInputValidator`, fora da média, decisão por "OU" e nota final `max(média, 100)`; só acrescenta alarmes (nenhum minuto 1 → 0). A política de aplicabilidade libera os detectores de regra (interface marcadora) só nas tags com linha de cadastro daquela regra; o congelado continua bloqueado em `Discrete`/`Counter`/`Setpoint`. Nada é uma etapa antes do ensemble.
+- **Cadastro (uma migration; todas com `Id`, `ClienteId`, `TagName`, `Ativo`, `DataCriacao`, `DataAtualizacao`, único por `ClienteId` + `TagName`):**
+
+  | Tabela | Colunas próprias |
+  |---|---|
+  | `TagContadorVidaIa` | `AvancoEsperadoPorMinuto`; `ValorMaximo` (nula = não volta a 0); `ToleranciaPercentual` e `JanelaMinutos` (nulas = padrão) |
+  | `TagEstadoEquipamentoIa` | `EquipamentoIaId` (FK, mesmo cliente); `EstadosAnomalos` (`valor=rótulo;…`); `ToleranciaEstado` (0,001) |
+  | `TagFaixaValidaIa` | `Minimo`, `Maximo` (unidade da tag); `MinimoIndicaFalha`, `MaximoIndicaFalha`; `Tolerancia`; `RetencaoMinutos` (nula = padrão) |
+  | `TagValorCongeladoIa` | `MinimoMinutos`, `MinimoPontos`, `ToleranciaIgualdade`, `MinutosRepouso`, `JanelaAnteriorPontos`, `TaxaMaximaPassosIguaisAntes` (nulas = padrão); `Ativo = false` desliga a tag |
+
+  - Reaproveitados: `EquipamentoIa` (nome do equipamento na mensagem), `TagContextoIa` (`Descricao`, `AcoesRecomendadas`, `TipoRepresentacao`), `TagIaConfig`, a lista de tags proibidas e a infraestrutura do `cadastrar-regimes` (nunca cria banco, simula sem `--gravar`, transação, só o cliente informado).
+  - Chaves (padrões no código, `appsettings.json` sem mudança): `AnomalyDetection:ValorCongelado` (já existe; ganha `ToleranciaIgualdade`), `:ContadorVida` (`ToleranciaPercentualPadrao` 10, `JanelaMinutosPadrao` 3), `:EstadoEquipamento`, `:FaixaValida` (`RetencaoMinutosPadrao` 0). Todas com `Habilitado = false` e `ClientesHabilitados = []`.
+  - Leitura: o `PredictionContextLoader` estendido traz as regras da tag para `DetectorInput.Regras`; só consulta com alguma chave ligada para o cliente.
+  - Replay: `--regras regras_<cliente>.json` (mesmo carregador do cadastro), `--detector-contador-vida`, `--detector-estado`, `--detector-faixa` e `--perfis` repetível.
+  - Mensagem: montada só com o cadastro, no campo `Mensagem` que já existe (contrato igual), com `AcoesRecomendadas` no fim quando houver.
+- **Cadastro do PK2 (arquivo `regras_PK2.json`):**
+  - contador de vida: TAG40, `AvancoEsperadoPorMinuto = 60`, `ValorMaximo = 59999` (dicionário do CLP: "0...59999, +1 por publicação de 1 s"); tolerância e janela padrão;
+  - estado do equipamento: TAG42 → Bomba B-01, TAG43 → Bomba B-02, TAG45 → Válvula de entrada XV-01, todas com `4=Falha` (dicionário do CLP, W41/W42/W44);
+  - faixa válida (fábrica, **a confirmar**): TAG22 0–1000, TAG23 0–2500, TAG24 0–1000 e TAG34/35 0–2000, TAG36/37 0–1500, com mínimo indicando falha; TAG25/26 0–1500, TAG27/28 0–500, TAG29/30 0–2000, TAG31/32 0–600, TAG33 0–500, sem mínimo indicando falha; máximo indicando falha em todas (regra de falha do próprio CLP, `MAQUINA_3` estado 11);
+  - valor congelado: nenhum ajuste (padrões);
+  - além disso: `TagIaConfig` + perfil + `TagContextoIa` (`TipoRepresentacao` `contador` na TAG40 e `digital` na TAG42/43/45) para TAG34–37, TAG40, TAG42, TAG43 e TAG45; os 3 `EquipamentoIa`, se não existirem.
+- **Passos (cada um com o seu aceite; nenhum liga a IA real):**
+
+  | Passo | O que | Sessões | Situação |
+  |---|---|---|---|
+  | A1.1 | Medir o `ValorCongeladoDetector` com os padrões, sem código (= passo 3 da 33): falhas 20, 30 e 33 + falsos; a 25 fica para a A5 (TAG34 fora do `--perfis` atual) | 1 | ✅ **24/11, aceite atendido com 1 ressalva** (`dados/27_2/congelado/resumo.md`): 20 na TAG24 às +10; 30 às +10; 33 às +8; 0 minutos 1→0; 0 falsos ganhos nas janelas normais; nota da média idêntica. Ressalva: 3 alarmes no preset 4 às 19:44, 1 min depois do fim da falha 33; a decisão 9 recusa TAG25/29/32 ali. **Ressalva aceita pela responsável (24/11): dado ainda parado depois do fim marcado no gabarito, não falso real; placar sem mudança.** Registrado na RES3 §4.7 e no P12 |
+  | G0 | Migration e 4 tabelas, carregador, `cadastrar-regras`, `PredictionContextLoader` → `DetectorInput.Regras`, `--regras`/`--perfis` repetível, liberação de tipo, ajuda comum na DI | 2 | 🔶 **Parte 1 feita em 24/11, sem commit** (ver "G0 parte 1" abaixo): migration T43, modelos, validação, leitor do JSON e `cadastrar-regras`. Parte 2 aberta |
+  | A4 | Faixa válida | 1,5 | — |
+  | A3 | Estado do equipamento + placar (`bombas.estado`, `ALVO.estado`, `estendeEnquanto` no mapa json; TAG45 na falha 11) | 2 | — |
+  | A2 | Contador de vida | 1,5 | — |
+  | G1 | Mensagem no formatador | 0,5 | — |
+  | A5 | TAG34–37 sem regime (perfis via `simular-perfis`) | 1 | — |
+  | A6 | Injeções 05 e 11 (operador, 27/11 de manhã) e replay | 0,5 | — |
+  | R | Regressão (`Compare-Replay.ps1` 12 + 12, suíte, busca de literais = 0) e registro | 0,5 | — |
+
+  - **Ordem:** 25/11 A1.1 + G0 (1); 26/11 G0 (2) + A4; 27/11 A6 (manhã) + A3 + A2; 30/11 medições, A5, G1 e R.
+  - **Depois de 30/11 (corte aprovado):** A5 com regime, a frase no LiveMonitor, A1.2 (tolerância e ajuste por tag do congelado, se a medição pedir), a API de cadastro e a tag só de regra sem perfil.
+- **Aceites:**
+  - **A1.1:** falha 20 detectada na **TAG24** em ≤ 11 min; falhas 30 e 33 com ≥ 3 min seguidos de alarme dentro da falha; **0 minutos 1 → 0**; **0 falsos ganhos** nas janelas normais (18 h de 12/11, preset 6, preset 2); nota da média idêntica.
+  - **A2:** falha 30 e 32 detectadas; conferência offline com o cadastro do PK2 (awk, sem a IAApi): 30 com 14 de 15 min, 32 com 3 min seguidos aos +10, 2 minutos isolados fora (1º minuto após a recuperação).
+  - **A3:** falha 01 às +0 na TAG42; números com e sem a extensão do evento.
+  - **A4:** nenhuma leitura no limite fora das falhas 23 e 27 nos 3 CSVs (conferido offline); 27 continua às +0.
+  - Comum: critério de aceite novo da decisão 3; nenhum minuto 1 → 0; busca de literais = 0; `Compare-Replay.ps1` com 0 diferenças com as chaves desligadas.
+- **Limitações registradas:** tag só de regra exige perfil (risco: o treino pode recusar contador ou estado; conferir com `simular-perfis`); cadastro por linha de comando sobre o SQLite, numa ferramenta de nome herdado; escalas do PK2 a confirmar no CLP; a extensão do evento 01 usa valores do simulador, mas só no mapa do placar; a lista de tags proibidas fica sob a chave `RegimeOperacional` (nome impreciso).
+- **Muda a detecção:** só com as chaves ligadas; a ativação no ambiente de teste é um passo à parte, depois das tarefas 25 e 6. **Rollback:** chave em `false` e reiniciar; `cadastrar-regras --desativar`; no código, reverter os commits de cada passo.
+
+#### 43.G0-P1 G0 parte 1: o que foi feito (2026-11-24, sem commit)
+
+- **Migration `20261124152804_T43_AddRegrasTag`** (gerada com `dotnet ef migrations add`, que não abre o banco; só aditiva): tabelas `TagsContadoresVidaIa`, `TagsEstadosEquipamentoIa`, `TagsFaixasValidasIa` e `TagsValoresCongeladosIa`, índice único (`ClienteId`, `TagName`) em cada uma, FK `EquipamentoIaId` → `EquipamentosIa` com `Restrict` (apagar um equipamento com regra falha), CHECKs `AvancoEsperadoPorMinuto > 0`, `Maximo > Minimo` e `EstadosAnomalos` não vazio. `Down` apaga só as 4 tabelas. Snapshot: 216 linhas acrescentadas, 0 removidas. **Não aplicada em nenhum banco real** (os arquivos `ia_config.db*` ficaram com o mesmo tamanho e a mesma data).
+- **Modelos** (`Models/`): `TagContadorVidaIa`, `TagEstadoEquipamentoIa`, `TagFaixaValidaIa` e `TagValorCongeladoIa`, com as colunas aprovadas. **Acrescentado:** `Observacao` (texto opcional, até 500) em todas, para registrar a origem do valor e o "a confirmar" da decisão 6. `AppDbContext`: 4 `DbSet` e configuração.
+- **Validação e leitor** (`Services/AnomalyDetection/RegrasTag/`, no projeto principal para a API e o runtime reaproveitarem): `EstadosAnomalosMapa` (`valor=rótulo;...`, forma canônica, `Encontrar` com tolerância), `RegrasTagValidacao` (só invariantes genéricos; mesmos limites de `ValorCongeladoOptions` no congelado; linha de congelado ativa sem nenhum ajuste é recusada) e `RegrasTagArquivo` (JSON com comentários e vírgula final; campo desconhecido recusado; confere o cliente; recusa tag repetida e tag proibida; mostra todos os erros de uma vez).
+- **Subcomando `cadastrar-regras`** (`tools/Cp300OfflineReplay/CadastroRegrasTag.cs`): `--db --cliente (--arquivo | --listar | --desativar | --remover) [--gravar] [--appsettings]...`. Reaproveita a infraestrutura do `cadastrar-regimes`, extraída **sem mudar o comportamento nem as mensagens** para `CadastroBanco.cs` (banco existente, conexão só leitura sem `--gravar`, conferência da migration, grafia da tag em `TagsIaConfig` com ou sem `<cliente>.`). Carga única por cliente; equipamento resolvido pelo nome no mesmo cliente; transação conferida antes do commit. As tags proibidas vêm da seção `AnomalyDetection:RegimeOperacional:TagsProibidasPorCliente` (padrão: `appsettings.json` + `appsettings.Development.json`), e não do `Cp300Replay.IsLabelTag`, que fixa TAG60–81 e fica só no replay. README §2.7.
+- **Testes novos: 85** (todos offline, SQLite em memória ou temporário, nomes fictícios): `RegrasTagMigrationTests` (8), `RegrasTagValidacaoTests` (58, inclui a busca de `"TAGnn"` nas pastas da IA e nos 2 arquivos novos da ferramenta = 0) e `CadastroRegrasTagTests` (19). Ajustado: `PerfilVersaoMigrationTests.T37_EhAUltima_EVemLogoDepoisDaRc5` → `T37_VemLogoDepoisDaRc5` (a T37 deixou de ser a última). Mutações temporárias, com os arquivos restaurados e conferidos com `cmp`: sem a lista de tags proibidas no arquivo ⇒ 2 falham; sem a carga única ⇒ 1 falha.
+- **Execução (Release):** testes relacionados (regras, `cadastrar-regimes`, migrations) **126/126**; **suíte completa 1627/1627** (1542 + 85); `Compare-Replay.ps1 -Configuracao Release -SemBuild` **0 diferenças em 12** (`dados/rc2_rodadas/20261124_123657`) e com `-HistoricoCausal` **0 em 12** (`20261124_124147`). Linha de comando conferida com banco inexistente (código 1, nada criado) e uso incorreto (código 2).
+- **Nada lê as tabelas na detecção**; nenhum cadastro do PK2; banco real intocado.
+- **Rollback:** apagar os 4 modelos, `Services/AnomalyDetection/RegrasTag/`, `CadastroRegrasTag.cs`, `CadastroBanco.cs`, a migration T43 (+ `Designer`) e os 3 arquivos de teste; reverter `AppDbContext.cs`, `AppDbContextModelSnapshot.cs`, `Cp300CadastroRegimes.cs`, `Program.cs`, `README.md` e `PerfilVersaoMigrationTests.cs`.
+- **Parte 2 (aberta):** `PredictionContextLoader` → `DetectorInput.Regras`; carga das regras no replay (`--regras`, com o mesmo leitor; equipamentos em memória) e `--perfis` repetível; liberação de tipo de sinal para detectores de regra (interface marcadora); ajuda comum na DI para os detectores de evidência independente; chaves `ContadorVida`, `EstadoEquipamento` e `FaixaValida` (padrões genéricos, desligadas). A leitura da `TagsValoresCongeladosIa` pelo detector e a `ToleranciaIgualdade` configurável são a **A1.2**, que ficou para depois de 30/11 (corte aprovado); a tabela já existe.
 
 ---
 

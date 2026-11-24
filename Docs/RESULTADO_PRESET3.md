@@ -438,4 +438,12 @@ $comum = '--entrada dados\cp300_09a13nov_derivado.csv --cliente PK2 --tags TAG22
 - A ligação entre a falha 23, a queda real do nível e o desarme da B-02 está confirmada no tempo; o mecanismo (controle e proteção usando o LT-01) é hipótese, a confirmar no código do simulador (`Docs/Simulador/SIM_ANOMALIAS_CP300.c`).
 - Uma execução só, com uma semente do simulador. Atrasos com resolução de 1 min.
 
+### 4.7 Detector de valor congelado (24/11, BACKLOG 43 A1.1 = passo 3 da 33)
+
+- **Execução:** replay offline com o método da 27.2 (perfis do banco `q3_PerfisIa_PK2.json`, `--historico-causal`, `combr`), base `combr` contra `combr` + `--detector-congelado` com os **padrões do código** (10 pontos, 10 min, 30 pontos antes, taxa 0,60, repouso 10 min, tolerância 1e-12), sem nenhum ajuste. Mesmo binário para base e candidato; as bases saíram idênticas byte a byte às da 27.2. Saídas, comandos e resumo em `dados/27_2/congelado/` (`resumo.md`).
+- **Falha 20 (TAG24 congelada em 450):** detectada **na própria TAG24 às 15:32 (+10)**; antes, só pela TAG32 às 15:36 (+14, efeito da malha, P41). A TAG24 alarma de 15:32 a 15:51, sem minuto depois do fim da falha.
+- **Resto do preset 3:** nenhum minuto ganho além dos 20 da TAG24, nenhum minuto 1 → 0, nota da média idêntica; detecções 23, 24, 26 e 27 no mesmo minuto e tag; falsos fora 36 → 36. Na saturação (27), o detector também confirma na TAG23 (10 min), que já alarmava.
+- **Falha 25 (TAG34):** não medida; a TAG34 continua fora do replay (fica para a A5 da tarefa 43).
+- **Fora do preset 3** (mesma medição): falha 30 às +10 e falha 33 às +8 no preset 4; 0 minutos ganhos em 18 h de 12/11, madrugada de 11/11, presets 1, 6 e 2. No preset 4, 3 alarmes às 19:44 (TAG25, TAG29, TAG32), 1 min depois do fim marcado da falha 33: o dado ainda está parado nesse minuto. **Ressalva aceita pela responsável (24/11): não é falso real; o placar não muda.**
+
 *Scripts de análise (fora do repositório, no scratchpad da sessão):* `p3b_rotulos.py`, `p3b_falhas.py`, `p3b_det.py`, `p3b_alvo.py`, `p3b_min.py`, `p3b_coinc.py`, `p3b_eq.py`, `p3b_run.sh`, `placar_estendido.json` (cópia usada antes da aprovação, também com o nível na falha 23; substituída pelo mapa versionado) e `placar_mapa_HEAD.json` (mapa de `226fca9`, para a regra antiga). Saídas em `dados/p3b_{sem,rec,combs,combr}.{csv,stdout}` e `dados/placar_p3b_*` (não versionados).

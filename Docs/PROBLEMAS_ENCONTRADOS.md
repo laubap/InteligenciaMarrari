@@ -369,7 +369,13 @@
   - `src/IAApi.Engine/Runtime/Regime/Evidence/FrozenSensorEvidenceCalculator.cs` (B3.22.4) detecta congelamento: ≥ 10 pontos e ≥ 10 min de valor idêntico, com taxa de passos iguais ≤ 0,60 nos 30 pontos anteriores. `IncreasingNoiseEvidenceCalculator.cs` (B3.22.5) faz o mesmo para o ruído. Só a decisão runtime as usa (`RuntimeFunctionalDecisionCandidateFactory`: `FrozenSensor` ⇒ `EmitAnomaly`), e ela está ligada apenas para o **canário PK7**. No PK2 e no replay (`RuntimeDecision.Enabled = false`), o contexto é calculado e descartado. Então "nenhum detector reage" vale para o ensemble, que é o que decide no PK2.
   - **Mesmo ligada, essa lógica não pegaria a falha 20:** o calculador só atua em sinal `Continuous`, e no replay do preset 3 de 13/11 a TAG24 ficou com `tipo_tag = Unknown` (confiança 0) nos 480 minutos, inclusive nos 30 da falha (`dados/p3b_{sem,combs}.csv`; confirmado no replay). O adaptador recebe a mesma entrada (sem gap crítico), então devolveria `signal-not-continuous`. Das 13 tags do replay, só TAG22 e TAG25 saem `Continuous`.
 - **Solução candidata:** detector de "sem variação além do normal" e/ou uso do heartbeat (TAG40). **[16/11] Proposta detalhada na tarefa 33 (33.C):** reaproveitar o `FrozenSensorEvidenceCalculator` num detector que aceita `Unknown`, com guarda de "repouso conhecido", como evidência independente fora da média ("OU", P07). **Passo 1 (estrutura do "OU") implementado em 16/11, sem commit, com as chaves desligadas; a detecção não mudou** (BACKLOG 33). **Passo 2 (detector `Valor congelado`, chave `AnomalyDetection:ValorCongelado` desligada por padrão, opção `--detector-congelado` no replay) implementado em 16/11, sem commit** (BACKLOG 33.P2). Confirmado só em teste sintético; **ainda não medido nos dados do CP300** (passo 3).
-- **BACKLOG:** 10 e 33.
+- **[24/11] Medido no replay com os padrões do código** (BACKLOG 43 A1.1 = passo 3 da 33; `dados/27_2/congelado/resumo.md`; RES3 §4.7):
+  - falha 20 detectada **na TAG24 às +10** (antes, só pela TAG32 às +14); falha 30 às +10 e falha 33 às +8 (antes, nenhuma);
+  - 0 minutos 1 → 0 em 33.120 minutos-tag; 0 minutos ganhos em 18 h de 12/11, madrugada, presets 1, 6 e 2; nota da média idêntica;
+  - preset 4: 3 alarmes às 19:44, 1 min depois do fim marcado da falha 33, com o dado ainda parado. **Aceito pela responsável como dado parado, não falso real; o placar não muda;**
+  - **continuam sem cobertura:** falha 25 (TAG34 fora do replay; tarefa 43 A5) e falha 32 (blocos de 1–3 min, curtos demais; tarefa 43 A2). Limitação vista: o detector fica bloqueado nas tags de bomba classificadas como `Discrete` com alta confiança (TAG27/31 por 353 min em 12/11) e sem histórico contíguo logo depois de trocas de regime;
+  - validação só no simulador e no replay. **Ativar na IA real continua dependendo das tarefas 25 e 6** (passo 6 da 33).
+- **BACKLOG:** 10, 33 e 43.
 
 ### P13. Treino só das últimas 24 h, sem escolha de período
 
