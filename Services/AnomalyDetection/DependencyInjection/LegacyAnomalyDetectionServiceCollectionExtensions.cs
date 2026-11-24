@@ -42,6 +42,12 @@ public static class LegacyAnomalyDetectionServiceCollectionExtensions
             FaixaValidaOptions.SectionName,
             (_, options) => new FaixaValidaDetector(options));
 
+        // BACKLOG 43 (A2): contador de vida, depois da faixa.
+        services.AddEvidenciaIndependente<ContadorVidaOptions>(
+            configuration,
+            ContadorVidaOptions.SectionName,
+            (_, options) => new ContadorVidaDetector(options));
+
         return services;
     }
 

@@ -487,7 +487,7 @@ internal static class Cp300ReplayCli
         "[--fim <yyyy-MM-ddTHH:mm:ss>] [--cliente PK2] [--tags TAG22,TAG23,...] " +
         "[--appsettings appsettings.json] [--horas-historico N] [--historico-inclui-atual] [--historico-causal] " +
         "[--regime TAGx=TAGy]... [--regime-combinado [--regime TAGx=TAGa+TAGb+TAGc]... [--regime-mapa \"TAGa=2:2;*:0\"]...] " +
-        "[--detector-congelado] [--detector-estado] [--detector-faixa] [--regras <regras.json>] [--tipo-representacao TAGx=digital]... " +
+        "[--detector-congelado] [--detector-estado] [--detector-faixa] [--detector-contador-vida] [--regras <regras.json>] [--tipo-representacao TAGx=digital]... " +
         "[--permitir-falha-no-treino] [--verbose]; --perfis pode repetir (uniao, sem tag repetida)";
 
     public static async Task<int> RunAsync(string[] args)
@@ -565,6 +565,7 @@ internal static class Cp300ReplayCli
                 DetectorValorCongelado = parsed.ContainsKey("detector-congelado"),
                 DetectorEstado = parsed.ContainsKey("detector-estado"),
                 DetectorFaixa = parsed.ContainsKey("detector-faixa"),
+                DetectorContadorVida = parsed.ContainsKey("detector-contador-vida"),
                 TiposRepresentacao = tipos,
                 PerfisPath = perfisArgs.FirstOrDefault(),
                 PerfisAdicionais = perfisArgs.Skip(1).ToList(),
@@ -612,7 +613,7 @@ internal static class Cp300ReplayCli
         List<string> tipoArgs)
     {
         string[] flags = ["historico-inclui-atual", "historico-causal", "verbose", "permitir-falha-no-treino", "regime-combinado",
-            "detector-congelado", "detector-estado", "detector-faixa"];
+            "detector-congelado", "detector-estado", "detector-faixa", "detector-contador-vida"];
         string[] valued = ["entrada", "saida", "treino-ate", "treino-inicio", "treino-fim", "inicio", "fim", "cliente", "tags", "appsettings", "horas-historico",
             "perfis", "regras"];
         var result = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);

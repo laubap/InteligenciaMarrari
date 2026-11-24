@@ -137,6 +137,15 @@ public sealed record Cp300ReplayOptions
     public bool DetectorFaixa { get; init; }
 
     /// <summary>
+    /// BACKLOG 43 (A2): registra o ContadorVidaDetector (evidencia independente,
+    /// "OU" com a media) nos dois ensembles, depois da faixa, com a chave
+    /// AnomalyDetection:ContadorVida ligada so para o cliente do CSV (tolerancia
+    /// e janela padrao da chave). O contador de cada tag vem do arquivo de
+    /// --regras. False (padrao) = saida igual a de antes, byte a byte.
+    /// </summary>
+    public bool DetectorContadorVida { get; init; }
+
+    /// <summary>
     /// BACKLOG 43: tag -> TipoRepresentacao, gravado como TagContextoIa no banco
     /// em memoria (como o cadastro do cliente). A producao e o detalhamento leem
     /// o tipo dali. Vazio (padrao) = sem TagContextoIa, tipo
@@ -542,7 +551,15 @@ public static class Cp300Replay
         if (faixaValida is not null)
             log.WriteLine("Detector de faixa valida: ligado (AnomalyDetection:FaixaValida:Habilitado = true no replay, " +
                           $"cliente {clienteId}; retencao padrao {faixaValida.RetencaoMinutosPadrao} min; escala de cada tag vem de --regras).");
-        var evidencias = new EvidenciasDeRegra(estadoEquipamento, faixaValida);
+        // BACKLOG 43 (A2): so com --detector-contador-vida (sem a opcao, nada muda).
+        var contadorVida = options.DetectorContadorVida
+            ? new ContadorVidaOptions { Habilitado = true, ClientesHabilitados = [clienteId] }
+            : null;
+        if (contadorVida is not null)
+            log.WriteLine("Detector de contador de vida: ligado (AnomalyDetection:ContadorVida:Habilitado = true no replay, " +
+                          $"cliente {clienteId}; tolerancia padrao {contadorVida.ToleranciaPercentualPadrao:G} %, " +
+                          $"janela padrao {contadorVida.JanelaMinutosPadrao} min; contador de cada tag vem de --regras).");
+        var evidencias = new EvidenciasDeRegra(estadoEquipamento, faixaValida, contadorVida);
         // RC-10: componente 1 na linha principal (com MapaEstados), 2..N na
         // tabela de componentes, como a configuracao alvo de §6.2. A montagem e
         // compartilhada com o subcomando cadastrar-regimes (RC-12).
@@ -1051,11 +1068,12 @@ public static class Cp300Replay
 
     /// <summary>
     /// BACKLOG 43: opcoes dos detectores de regra ligados no replay (nula =
-    /// chave desligada). A ordem de registro segue a DI: estado, faixa.
+    /// chave desligada). A ordem de registro segue a DI: estado, faixa, contador.
     /// </summary>
     private sealed record EvidenciasDeRegra(
         EstadoEquipamentoOptions? Estado,
-        FaixaValidaOptions? Faixa);
+        FaixaValidaOptions? Faixa,
+        ContadorVidaOptions? Contador);
 
     private static IAnomalyDetector[] BuildDetectors(
         AnomalyDetectionOptions options, ValorCongeladoOptions? valorCongelado, EvidenciasDeRegra evidencias)
@@ -1071,8 +1089,8 @@ public static class Cp300Replay
             new LevelShiftDetector(options)
         ];
 
-        // BACKLOG 33.C e 43 (A3, A4): como na DI, so com a chave ligada (depois
-        // dos legados; congelado, estado e faixa, nesta ordem).
+        // BACKLOG 33.C e 43 (A2, A3, A4): como na DI, so com a chave ligada (depois
+        // dos legados; congelado, estado, faixa e contador, nesta ordem).
         IAnomalyDetector[] detectores = valorCongelado is null
             ? legados
             : [.. legados, new ValorCongeladoDetector(valorCongelado, new TagBehaviorProfileResolver())];
@@ -1080,6 +1098,8 @@ public static class Cp300Replay
             detectores = [.. detectores, new EstadoEquipamentoDetector(evidencias.Estado)];
         if (evidencias.Faixa is not null)
             detectores = [.. detectores, new FaixaValidaDetector(evidencias.Faixa)];
+        if (evidencias.Contador is not null)
+            detectores = [.. detectores, new ContadorVidaDetector(evidencias.Contador)];
         return detectores;
     }
 
@@ -1204,13 +1224,14 @@ public static class Cp300Replay
 
     /// <summary>
     /// BACKLOG 43: chaves das regras no replay. O valor congelado
-    /// (--detector-congelado), o estado do equipamento (--detector-estado) e a
-    /// faixa valida (--detector-faixa) podem estar ligados; o contador de vida
-    /// fica desligado ate o detector existir (A2).
+    /// (--detector-congelado), o estado do equipamento (--detector-estado), a
+    /// faixa valida (--detector-faixa) e o contador de vida
+    /// (--detector-contador-vida) podem estar ligados.
     /// </summary>
     private static IAApi.Services.AnomalyDetection.RegrasTag.RegrasTagChaves ChavesDasRegras(
         string clienteId, ValorCongeladoOptions? valorCongelado, EvidenciasDeRegra evidencias) =>
         new(valorCongelado: valorCongelado,
+            contadorVida: evidencias.Contador,
             estadoEquipamento: evidencias.Estado,
             faixaValida: evidencias.Faixa,
             proibidas: new OperationalRegimeForbiddenTagsOptions
