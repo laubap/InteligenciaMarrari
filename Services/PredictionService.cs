@@ -190,6 +190,13 @@ public class PredictionService
                 var entradaDetector =
                     preparation.EntradaDetector;
 
+                // BACKLOG 43 (G0 parte 2): regras cadastradas para a tag. Com
+                // as chaves desligadas (padrão), nenhuma consulta e fica nulo.
+                entradaDetector.Regras =
+                    _predictionContextLoader.CarregarRegras(
+                        request.ClienteId,
+                        request.TagName);
+
                 var baselineComportamentalAplicado =
                     preparation.BaselineComportamentalAplicado;
 

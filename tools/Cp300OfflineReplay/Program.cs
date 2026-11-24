@@ -470,18 +470,19 @@ internal static class Cp300ReplayCli
         "[--fim <yyyy-MM-ddTHH:mm:ss>] [--cliente PK2] [--tags TAG22,TAG23,...] " +
         "[--appsettings appsettings.json] [--horas-historico N] [--historico-inclui-atual] [--historico-causal] " +
         "[--regime TAGx=TAGy]... [--regime-combinado [--regime TAGx=TAGa+TAGb+TAGc]... [--regime-mapa \"TAGa=2:2;*:0\"]...] " +
-        "[--detector-congelado] [--permitir-falha-no-treino] [--verbose]";
+        "[--detector-congelado] [--regras <regras.json>] [--permitir-falha-no-treino] [--verbose]; --perfis pode repetir (uniao, sem tag repetida)";
 
     public static async Task<int> RunAsync(string[] args)
     {
         Dictionary<string, string?> parsed;
         IReadOnlyDictionary<string, string> regimes;
         IReadOnlyDictionary<string, string> mapas;
+        var perfisArgs = new List<string>();
         try
         {
             var regimeArgs = new List<string>();
             var mapaArgs = new List<string>();
-            parsed = Parse(args, regimeArgs, mapaArgs);
+            parsed = Parse(args, regimeArgs, mapaArgs, perfisArgs);
             var regimeCombinado = parsed.ContainsKey("regime-combinado");
             // RC-10: sem --regime-combinado, '+' e --regime-mapa sao recusados.
             regimes = Cp300Replay.ParseRegimes(regimeArgs, regimeCombinado);
@@ -533,7 +534,9 @@ internal static class Cp300ReplayCli
                 RegimeCombinado = parsed.ContainsKey("regime-combinado"),
                 MapasRegime = mapas,
                 DetectorValorCongelado = parsed.ContainsKey("detector-congelado"),
-                PerfisPath = parsed.GetValueOrDefault("perfis"),
+                PerfisPath = perfisArgs.FirstOrDefault(),
+                PerfisAdicionais = perfisArgs.Skip(1).ToList(),
+                RegrasPath = parsed.GetValueOrDefault("regras"),
                 Log = stdout
             };
 
@@ -573,12 +576,12 @@ internal static class Cp300ReplayCli
         DateTime.ParseExact(text, ["yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd HH:mm:ss"],
             CultureInfo.InvariantCulture, DateTimeStyles.None);
 
-    private static Dictionary<string, string?> Parse(string[] args, List<string> regimeArgs, List<string> mapaArgs)
+    private static Dictionary<string, string?> Parse(string[] args, List<string> regimeArgs, List<string> mapaArgs, List<string> perfisArgs)
     {
         string[] flags = ["historico-inclui-atual", "historico-causal", "verbose", "permitir-falha-no-treino", "regime-combinado",
             "detector-congelado"];
         string[] valued = ["entrada", "saida", "treino-ate", "treino-inicio", "treino-fim", "inicio", "fim", "cliente", "tags", "appsettings", "horas-historico",
-            "perfis"];
+            "perfis", "regras"];
         var result = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < args.Length; i++)
         {
@@ -606,6 +609,9 @@ internal static class Cp300ReplayCli
                 if (i + 1 >= args.Length)
                     throw new ArgumentException($"Falta valor para --{name}");
                 result[name] = args[++i];
+                // BACKLOG 43: --perfis repetivel (uniao dos arquivos, na ordem).
+                if (string.Equals(name, "perfis", StringComparison.OrdinalIgnoreCase))
+                    perfisArgs.Add(result[name]!);
             }
             else
                 throw new ArgumentException($"Opcao desconhecida: --{name}");

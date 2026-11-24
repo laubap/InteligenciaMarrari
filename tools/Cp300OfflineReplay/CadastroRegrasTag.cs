@@ -140,7 +140,7 @@ public static class CadastroRegrasTag
             case CadastroRegrasTagAcao.Cadastrar:
             {
                 await RecusarSeClienteJaTemRegraAsync(db, clienteId);
-                var linhas = await MontarAsync(db, clienteId, plano!, options.TagProibida, log);
+                var linhas = await MontarLinhasAsync(db, clienteId, plano!, options.TagProibida, log);
                 planejado = Descrever(linhas, await NomesEquipamentosAsync(db, clienteId));
                 EscreverLista(log, "Planejado", planejado);
                 if (!gravar)
@@ -204,7 +204,8 @@ public static class CadastroRegrasTag
         IReadOnlyList<TagFaixaValidaIa> FaixasValidas,
         IReadOnlyList<TagValorCongeladoIa> ValoresCongelados);
 
-    private static async Task<LinhasRegras> MontarAsync(
+    /// <summary>Mesma montagem para o cadastro no banco e para o replay (--regras).</summary>
+    internal static async Task<LinhasRegras> MontarLinhasAsync(
         AppDbContext db, string clienteId, RegrasTagPlano plano, Func<string, bool>? tagProibida, TextWriter log)
     {
         var erros = new List<string>();

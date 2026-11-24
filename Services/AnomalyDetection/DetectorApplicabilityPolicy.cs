@@ -11,12 +11,28 @@ public sealed class DetectorApplicabilityPolicy
 {
     public const double MinimumRoutingConfidence = 0.85;
 
+    /// <param name="input">
+    /// Leitura avaliada. Só é usada para liberar um
+    /// <see cref="IDetectorDeRegraCadastrada"/> cuja regra está cadastrada
+    /// para a tag (BACKLOG 43). Nula = comportamento anterior.
+    /// </param>
     public DetectorApplicabilityDecision Evaluate(
         IAnomalyDetector detector,
-        TagBehaviorProfile profile)
+        TagBehaviorProfile profile,
+        DetectorInput? input = null)
     {
         ArgumentNullException.ThrowIfNull(detector);
         ArgumentNullException.ThrowIfNull(profile);
+
+        // BACKLOG 43: o cadastro da regra declara a natureza da tag (contador,
+        // estado...). Sem a linha de cadastro, segue a regra de sempre abaixo.
+        if (detector is IDetectorDeRegraCadastrada regra &&
+            input is not null &&
+            regra.TemCadastroPara(input))
+        {
+            return DetectorApplicabilityDecision.Allow(
+                "Regra cadastrada para a tag; o cadastro declara a natureza do sinal.");
+        }
 
         if (!profile.IsHighConfidence(
                 MinimumRoutingConfidence))

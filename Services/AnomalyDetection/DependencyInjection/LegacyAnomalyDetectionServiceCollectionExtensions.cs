@@ -22,26 +22,52 @@ public static class LegacyAnomalyDetectionServiceCollectionExtensions
 
         services.AddLegacyAnomalyDetectionServices();
 
-        var valorCongelado =
-            configuration
-                .GetSection(ValorCongeladoOptions.SectionName)
-                .Get<ValorCongeladoOptions>();
-
-        if (valorCongelado?.Habilitado == true)
-        {
-            // Configuração inválida derruba a inicialização, e não cada
-            // avaliação de tag.
-            services.AddOptions<ValorCongeladoOptions>()
-                .ValidateOnStart();
-
-            services.AddScoped<IAnomalyDetector>(provider =>
+        services.AddEvidenciaIndependente<ValorCongeladoOptions>(
+            configuration,
+            ValorCongeladoOptions.SectionName,
+            (provider, options) =>
                 new ValorCongeladoDetector(
-                    provider
-                        .GetRequiredService<IOptions<ValorCongeladoOptions>>()
-                        .Value,
-                    provider
-                        .GetRequiredService<TagBehaviorProfileResolver>()));
-        }
+                    options,
+                    provider.GetRequiredService<TagBehaviorProfileResolver>()));
+
+        return services;
+    }
+
+    /// <summary>
+    /// Registro comum dos detectores de evidência independente (BACKLOG 33 e
+    /// 43): só com <c>Habilitado = true</c> na seção, lida na inicialização.
+    /// Com a chave desligada, o detector nem é registrado e o ensemble fica
+    /// exatamente como antes. Configuração inválida derruba a inicialização
+    /// (<c>ValidateOnStart</c>), e não cada avaliação de tag. Mudar a chave
+    /// exige reiniciar a API.
+    /// </summary>
+    public static IServiceCollection AddEvidenciaIndependente<TOptions>(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        string sectionName,
+        Func<IServiceProvider, TOptions, IAnomalyDetector> criar)
+        where TOptions : EvidenciaIndependenteOptions
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(criar);
+
+        var opcoes =
+            configuration
+                .GetSection(sectionName)
+                .Get<TOptions>();
+
+        if (opcoes?.Habilitado != true)
+            return services;
+
+        services.AddOptions<TOptions>()
+            .ValidateOnStart();
+
+        services.AddScoped<IAnomalyDetector>(provider =>
+            criar(
+                provider,
+                provider
+                    .GetRequiredService<IOptions<TOptions>>()
+                    .Value));
 
         return services;
     }

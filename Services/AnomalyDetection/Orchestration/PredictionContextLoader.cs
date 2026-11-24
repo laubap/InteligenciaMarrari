@@ -1,16 +1,26 @@
+using IAApi.Services.AnomalyDetection.RegrasTag;
+using Microsoft.EntityFrameworkCore;
+
 namespace IAApi.Services.AnomalyDetection.Orchestration;
 
 public sealed class PredictionContextLoader
 {
     private readonly AppDbContext _context;
     private readonly ProcessoAnaliseService _processoAnaliseService;
+    private readonly RegrasTagChaves _regras;
 
+    /// <param name="regras">
+    /// BACKLOG 43: chaves das regras por tag. Nulo = todas desligadas (nenhuma
+    /// consulta às tabelas de regra), como antes.
+    /// </param>
     public PredictionContextLoader(
         AppDbContext context,
-        ProcessoAnaliseService processoAnaliseService)
+        ProcessoAnaliseService processoAnaliseService,
+        RegrasTagChaves? regras = null)
     {
         _context = context;
         _processoAnaliseService = processoAnaliseService;
+        _regras = regras ?? RegrasTagChaves.Desligadas;
     }
 
     public TagIaConfig? BuscarConfiguracaoAtiva(
@@ -53,6 +63,81 @@ public sealed class PredictionContextLoader
         return new PredictionOperationalContextLoadResult(
             contexto,
             processo);
+    }
+
+    /// <summary>
+    /// BACKLOG 43 (G0 parte 2): regras cadastradas para a tag, só das chaves
+    /// ligadas para o cliente e só as linhas ativas (o ajuste do valor
+    /// congelado vem mesmo inativo, porque <c>Ativo = false</c> desliga o
+    /// detector na tag). Nulo quando nenhuma chave está ligada para o cliente
+    /// (sem nenhuma consulta), a tag é proibida no cliente ou não há regra.
+    ///
+    /// Falha ao ler ou linha inválida no banco ⇒ a regra não é aplicada
+    /// (nunca derruba a avaliação nem inventa regra).
+    /// </summary>
+    public RegrasTagEntrada? CarregarRegras(
+        string clienteId,
+        string tagName)
+    {
+        if (!_regras.AlgumaPara(clienteId) ||
+            _regras.TagProibida(clienteId, tagName))
+        {
+            return null;
+        }
+
+        try
+        {
+            var contador =
+                _regras.ContadorVidaPara(clienteId)
+                    ? _context.TagsContadoresVidaIa.AsNoTracking()
+                        .Where(x => x.ClienteId == clienteId && x.TagName == tagName && x.Ativo)
+                        .Select(x => new RegraContadorVida(
+                            x.AvancoEsperadoPorMinuto, x.ValorMaximo, x.ToleranciaPercentual, x.JanelaMinutos))
+                        .FirstOrDefault()
+                    : null;
+
+            RegraEstadoEquipamento? estado = null;
+            if (_regras.EstadoEquipamentoPara(clienteId))
+            {
+                var linha = _context.TagsEstadosEquipamentoIa.AsNoTracking()
+                    .Where(x => x.ClienteId == clienteId && x.TagName == tagName && x.Ativo)
+                    .Select(x => new { x.EstadosAnomalos, x.ToleranciaEstado, Equipamento = x.EquipamentoIa!.Nome })
+                    .FirstOrDefault();
+                if (linha is not null &&
+                    EstadosAnomalosMapa.TryParse(linha.EstadosAnomalos, out var mapa, out _))
+                {
+                    estado = new RegraEstadoEquipamento(linha.Equipamento, mapa!, linha.ToleranciaEstado);
+                }
+            }
+
+            var faixa =
+                _regras.FaixaValidaPara(clienteId)
+                    ? _context.TagsFaixasValidasIa.AsNoTracking()
+                        .Where(x => x.ClienteId == clienteId && x.TagName == tagName && x.Ativo)
+                        .Select(x => new RegraFaixaValida(
+                            x.Minimo, x.Maximo, x.MinimoIndicaFalha, x.MaximoIndicaFalha, x.Tolerancia, x.RetencaoMinutos))
+                        .FirstOrDefault()
+                    : null;
+
+            var congelado =
+                _regras.ValorCongeladoPara(clienteId)
+                    ? _context.TagsValoresCongeladosIa.AsNoTracking()
+                        .Where(x => x.ClienteId == clienteId && x.TagName == tagName)
+                        .Select(x => new AjusteValorCongelado(
+                            x.Ativo, x.MinimoPontos, x.MinimoMinutos, x.ToleranciaIgualdade, x.MinutosRepouso,
+                            x.JanelaAnteriorPontos, x.TaxaMaximaPassosIguaisAntes))
+                        .FirstOrDefault()
+                    : null;
+
+            var regras = new RegrasTagEntrada(contador, estado, faixa, congelado);
+            return regras.Vazia ? null : regras;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(
+                $"REGRAS DA TAG NAO LIDAS (regra nao aplicada) Cliente={clienteId} Tag={tagName} Erro={ex.Message}");
+            return null;
+        }
     }
 }
 

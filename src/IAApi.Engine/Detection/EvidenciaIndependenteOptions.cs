@@ -120,6 +120,68 @@ public sealed class ValorCongeladoOptions :
 }
 
 /// <summary>
+/// Seção <c>AnomalyDetection:ContadorVida</c> (BACKLOG 43, A2). Só a chave e
+/// padrões genéricos; o contador de cada tag (avanço esperado, volta) vem do
+/// cadastro <c>TagsContadoresVidaIa</c>, nunca daqui.
+/// </summary>
+public sealed class ContadorVidaOptions :
+    EvidenciaIndependenteOptions
+{
+    public const string SectionName =
+        "AnomalyDetection:ContadorVida";
+
+    /// <summary>Quanto o avanço pode ficar abaixo do esperado, em %, quando a linha não define.</summary>
+    public double ToleranciaPercentualPadrao { get; set; } = 10;
+
+    /// <summary>Janela da média do avanço, em minutos, quando a linha não define.</summary>
+    public int JanelaMinutosPadrao { get; set; } = 3;
+
+    public override IEnumerable<string> ValidarParametros()
+    {
+        if (!double.IsFinite(ToleranciaPercentualPadrao) ||
+            ToleranciaPercentualPadrao <= 0 ||
+            ToleranciaPercentualPadrao >= 100)
+            yield return "ContadorVida.ToleranciaPercentualPadrao deve estar entre 0 e 100 (exclusivos).";
+
+        if (JanelaMinutosPadrao < 1 || JanelaMinutosPadrao > 1440)
+            yield return "ContadorVida.JanelaMinutosPadrao deve estar entre 1 e 1440.";
+    }
+}
+
+/// <summary>
+/// Seção <c>AnomalyDetection:EstadoEquipamento</c> (BACKLOG 43, A3). Só a
+/// chave: os estados anômalos de cada equipamento vêm do cadastro
+/// <c>TagsEstadosEquipamentoIa</c>.
+/// </summary>
+public sealed class EstadoEquipamentoOptions :
+    EvidenciaIndependenteOptions
+{
+    public const string SectionName =
+        "AnomalyDetection:EstadoEquipamento";
+}
+
+/// <summary>
+/// Seção <c>AnomalyDetection:FaixaValida</c> (BACKLOG 43, A4). Só a chave e o
+/// padrão da retenção; a escala de cada instrumento vem do cadastro
+/// <c>TagsFaixasValidasIa</c>.
+/// </summary>
+public sealed class FaixaValidaOptions :
+    EvidenciaIndependenteOptions
+{
+    public const string SectionName =
+        "AnomalyDetection:FaixaValida";
+
+    /// <summary>Minutos de alarme depois da última leitura fora da faixa, quando a linha não define (decisão 4: 0).</summary>
+    public int RetencaoMinutosPadrao { get; set; }
+
+    public override IEnumerable<string> ValidarParametros()
+    {
+        if (RetencaoMinutosPadrao < 0 || RetencaoMinutosPadrao > 1440)
+            yield return "FaixaValida.RetencaoMinutosPadrao deve estar entre 0 e 1440.";
+    }
+}
+
+/// <summary>
 /// Seção <c>AnomalyDetection:RuidoExcessivo</c> (BACKLOG 33.R).
 /// Os parâmetros do detector entram no passo 4.
 /// </summary>

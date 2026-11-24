@@ -94,6 +94,42 @@ public static class Cp300Perfis
         return nome.StartsWith(prefixo, StringComparison.OrdinalIgnoreCase) ? nome[prefixo.Length..].Trim() : nome;
     }
 
+    /// <summary>
+    /// BACKLOG 43 (--perfis repetido): uniao de arquivos de perfis do mesmo
+    /// cliente, na ordem. Uma tag em mais de um arquivo e recusada (nao ha
+    /// regra para escolher). Com um arquivo so, devolve o proprio arquivo.
+    /// </summary>
+    public static Cp300PerfisArquivo Unir(IReadOnlyList<Cp300PerfisArquivo> arquivos)
+    {
+        ArgumentNullException.ThrowIfNull(arquivos);
+        if (arquivos.Count == 0)
+            throw new ArgumentException("--perfis: nenhum arquivo.");
+        if (arquivos.Count == 1)
+            return arquivos[0];
+
+        var porTag = new Dictionary<string, TagPerfilIa>(StringComparer.OrdinalIgnoreCase);
+        var origem = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var arquivo in arquivos)
+        {
+            foreach (var (tag, perfil) in arquivo.PorTag)
+            {
+                if (origem.TryGetValue(tag, out var primeiro))
+                    throw new ArgumentException(
+                        $"--perfis: {tag} esta em mais de um arquivo ({primeiro} e {arquivo.Caminho}).");
+                porTag[tag] = perfil;
+                origem[tag] = arquivo.Caminho;
+            }
+        }
+
+        return new Cp300PerfisArquivo
+        {
+            Caminho = string.Join(" + ", arquivos.Select(a => a.Caminho)),
+            Sha256 = string.Join(" + ", arquivos.Select(a => a.Sha256)),
+            ClienteId = arquivos[0].ClienteId,
+            PorTag = porTag
+        };
+    }
+
     /// <summary>Nome como no PerfisIa do banco: "cliente.tag" (sem repetir o prefixo).</summary>
     public static string NomeNoBanco(string tagName, string clienteId) =>
         $"{clienteId.Trim()}.{NomeCurto(tagName, clienteId)}";

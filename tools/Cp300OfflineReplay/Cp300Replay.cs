@@ -126,6 +126,21 @@ public sealed record Cp300ReplayOptions
     /// </summary>
     public string? PerfisPath { get; init; }
 
+    /// <summary>
+    /// BACKLOG 43: mais arquivos de perfis (--perfis repetido), unidos ao de
+    /// <see cref="PerfisPath"/>. Uma tag em mais de um arquivo e recusada.
+    /// Vazio = comportamento anterior.
+    /// </summary>
+    public IReadOnlyList<string>? PerfisAdicionais { get; init; }
+
+    /// <summary>
+    /// BACKLOG 43 (--regras): arquivo JSON de cadastro das regras por tag
+    /// (mesmo formato e mesmo leitor do subcomando cadastrar-regras), carregado
+    /// no banco em memoria. So e lido pela deteccao com a chave da regra
+    /// ligada; sem chave ligada, a saida nao muda.
+    /// </summary>
+    public string? RegrasPath { get; init; }
+
     /// <summary>Destino das mensagens da ferramenta (nao do runtime).</summary>
     public TextWriter? Log { get; init; }
 }
@@ -400,6 +415,10 @@ public static class Cp300Replay
         if (options.PerfisPath is not null)
         {
             perfisArquivo = Cp300Perfis.Ler(options.PerfisPath, dataset.ClienteId);
+            // BACKLOG 43: --perfis repetido = uniao dos arquivos (sem tag repetida).
+            if (options.PerfisAdicionais is { Count: > 0 } adicionais)
+                perfisArquivo = Cp300Perfis.Unir(
+                    [perfisArquivo, .. adicionais.Select(p => Cp300Perfis.Ler(p, dataset.ClienteId))]);
             tags = FiltrarTagsComPerfil(tags, perfisArquivo, options.Tags is { Count: > 0 }, semPerfil);
         }
 
@@ -519,6 +538,12 @@ public static class Cp300Replay
             await db.SaveChangesAsync();
         }
 
+        // BACKLOG 43: regras por tag do arquivo (--regras), com o mesmo leitor
+        // e a mesma montagem do cadastrar-regras. Sem a opcao, nada muda.
+        if (options.RegrasPath is not null)
+            await CarregarRegrasAsync(db, options.RegrasPath, clienteId, tags, log);
+        var regrasChaves = ChavesDasRegras(clienteId, valorCongelado);
+
         // Treino com o PerfilTagService real. Modo --treino-ate: historico = ultimas
         // HorasHistorico horas antes de T (como em producao). Modo por periodo:
         // historico = [TreinoInicio, TreinoFim).
@@ -612,7 +637,9 @@ public static class Cp300Replay
 
         var regimeCombinadoCliente = regimeCombinado ? clienteId : null;
         var production = BuildPredictionService(db, history, detectionOptions, regimes.Count > 0, options.HistoricoCausal,
-            regimeCombinadoCliente, valorCongelado);
+            regimeCombinadoCliente, valorCongelado, regrasChaves);
+        // Detalhamento: as mesmas regras que o PredictionService le.
+        var detailContext = new PredictionContextLoader(db, new ProcessoAnaliseService(db), regrasChaves);
         // Detalhamento: mesmas classes de producao, instancias separadas, sobre
         // o mesmo DetectorInput. A decisao oficial continua vindo do PredictionService.
         var detailPreparation = BuildPreparation(db, history, regimes.Count > 0, options.HistoricoCausal,
@@ -672,6 +699,7 @@ public static class Cp300Replay
                     .SingleAsync(p => p.ClienteId == clienteId && p.TagName == tag);
                 var prepared = await detailPreparation.PrepararAsync(
                     request, perfil, TipoTagPadrao, reading.DataHora);
+                prepared.EntradaDetector.Regras = detailContext.CarregarRegras(clienteId, tag);
                 FillDetail(row, prepared, detailEnsemble, resolver);
             }
             catch (Exception ex)
@@ -1041,9 +1069,69 @@ public static class Cp300Replay
         return new PredictionDetectionPreparationService(history, provider, historicoCausal: causal);
     }
 
+    /// <summary>
+    /// BACKLOG 43: le o arquivo de regras (mesmo leitor do cadastrar-regras),
+    /// separa as tags que estao fora do replay, cria os equipamentos citados
+    /// no banco em memoria e grava as linhas com a mesma montagem do cadastro.
+    /// Rotulos do simulador (TAG60-TAG81) sao recusados, como em todo o replay.
+    /// </summary>
+    private static async Task CarregarRegrasAsync(
+        AppDbContext db, string regrasPath, string clienteId, IReadOnlyList<string> tags, TextWriter log)
+    {
+        var caminho = Path.GetFullPath(regrasPath);
+        var plano = IAApi.Services.AnomalyDetection.RegrasTag.RegrasTagArquivo.LerArquivo(caminho, clienteId, IsLabelTag);
+        var sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(caminho)));
+
+        var noReplay = new HashSet<string>(tags, StringComparer.OrdinalIgnoreCase);
+        var filtrado = plano with
+        {
+            ContadoresVida = plano.ContadoresVida.Where(l => noReplay.Contains(l.TagName)).ToList(),
+            EstadosEquipamento = plano.EstadosEquipamento.Where(e => noReplay.Contains(e.Linha.TagName)).ToList(),
+            FaixasValidas = plano.FaixasValidas.Where(l => noReplay.Contains(l.TagName)).ToList(),
+            ValoresCongelados = plano.ValoresCongelados.Where(l => noReplay.Contains(l.TagName)).ToList()
+        };
+
+        // Equipamentos so existem no banco em memoria; o nome vem do arquivo.
+        foreach (var nome in filtrado.EstadosEquipamento.Select(e => e.Equipamento)
+                     .Distinct(StringComparer.OrdinalIgnoreCase))
+            db.EquipamentosIa.Add(new EquipamentoIa { ClienteId = clienteId, Nome = nome });
+        await db.SaveChangesAsync();
+
+        var linhas = await CadastroRegrasTag.MontarLinhasAsync(db, clienteId, filtrado, IsLabelTag, TextWriter.Null);
+        db.TagsContadoresVidaIa.AddRange(linhas.ContadoresVida);
+        db.TagsEstadosEquipamentoIa.AddRange(linhas.EstadosEquipamento);
+        db.TagsFaixasValidasIa.AddRange(linhas.FaixasValidas);
+        db.TagsValoresCongeladosIa.AddRange(linhas.ValoresCongelados);
+        await db.SaveChangesAsync();
+
+        log.WriteLine($"Regras (--regras): {caminho} | SHA-256 {sha} | carregadas: contador de vida {linhas.ContadoresVida.Count}, " +
+                      $"estado do equipamento {linhas.EstadosEquipamento.Count}, faixa valida {linhas.FaixasValidas.Count}, " +
+                      $"ajuste do valor congelado {linhas.ValoresCongelados.Count}");
+        foreach (var fora in plano.Tags.Where(t => !noReplay.Contains(t)).Distinct(StringComparer.OrdinalIgnoreCase)
+                     .Order(StringComparer.Ordinal))
+            log.WriteLine($"Regras: {fora} esta no arquivo e fica fora do replay.");
+    }
+
+    /// <summary>
+    /// BACKLOG 43: chaves das regras no replay. So o valor congelado pode estar
+    /// ligado (--detector-congelado); as chaves de contador de vida, estado e
+    /// faixa ficam desligadas ate os detectores existirem (A2-A4).
+    /// </summary>
+    private static IAApi.Services.AnomalyDetection.RegrasTag.RegrasTagChaves ChavesDasRegras(
+        string clienteId, ValorCongeladoOptions? valorCongelado) =>
+        new(valorCongelado: valorCongelado,
+            proibidas: new OperationalRegimeForbiddenTagsOptions
+            {
+                TagsProibidasPorCliente = new Dictionary<string, List<string>>
+                {
+                    [clienteId] = Enumerable.Range(60, 22).Select(n => $"TAG{n}").ToList()
+                }
+            });
+
     private static PredictionService BuildPredictionService(
         AppDbContext db, CsvHistorySource history, AnomalyDetectionOptions options, bool comRegime,
-        bool historicoCausal, string? regimeCombinadoCliente, ValorCongeladoOptions? valorCongelado)
+        bool historicoCausal, string? regimeCombinadoCliente, ValorCongeladoOptions? valorCongelado,
+        IAApi.Services.AnomalyDetection.RegrasTag.RegrasTagChaves regrasChaves)
     {
         var ensemble = BuildEnsemble(options, valorCongelado);
         var interpretation = new PredictionInterpretationService(
@@ -1071,7 +1159,7 @@ public static class Cp300Replay
             new PredictionResponseBuilder(new PredictionDependencyMapper(new InterpretacaoDependenciasService())));
 
         return new PredictionService(
-            new PredictionContextLoader(db, new ProcessoAnaliseService(db)),
+            new PredictionContextLoader(db, new ProcessoAnaliseService(db), regrasChaves),
             postDecision, finalization, decision,
             BuildPreparation(db, history, comRegime, historicoCausal, regimeCombinadoCliente),
             multivariateShadowRuntimeCoordinator: null);

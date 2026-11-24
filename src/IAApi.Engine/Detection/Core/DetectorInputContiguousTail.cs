@@ -106,6 +106,9 @@ public static class DetectorInputContiguousTail
             VariacaoMinimaDefinidaPeloCliente =
                 input.VariacaoMinimaDefinidaPeloCliente,
 
+            // BACKLOG 43: o recorte do histórico não pode apagar o cadastro.
+            Regras = input.Regras,
+
             Historico = contiguousHistory
         };
     }

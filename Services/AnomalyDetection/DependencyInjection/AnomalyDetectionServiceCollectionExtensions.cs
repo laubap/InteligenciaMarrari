@@ -42,7 +42,52 @@ public static class AnomalyDetectionServiceCollectionExtensions
             configuration.GetSection(
                 RuidoExcessivoOptions.SectionName));
 
+        // BACKLOG 43 (G0 parte 2): chaves das regras por tag; Habilitado =
+        // false e lista vazia se a seção não existir (padrão). Os valores de
+        // cada tag vêm do cadastro no banco, nunca daqui.
+        services.Configure<ContadorVidaOptions>(
+            configuration.GetSection(
+                ContadorVidaOptions.SectionName));
+
+        services.Configure<EstadoEquipamentoOptions>(
+            configuration.GetSection(
+                EstadoEquipamentoOptions.SectionName));
+
+        services.Configure<FaixaValidaOptions>(
+            configuration.GetSection(
+                FaixaValidaOptions.SectionName));
+
+        // Lido pelo PredictionContextLoader: com tudo desligado, nenhuma
+        // consulta às tabelas de regra.
+        services.AddSingleton(provider =>
+            new IAApi.Services.AnomalyDetection.RegrasTag.RegrasTagChaves(
+                LerChave<ValorCongeladoOptions>(provider),
+                LerChave<ContadorVidaOptions>(provider),
+                LerChave<EstadoEquipamentoOptions>(provider),
+                LerChave<FaixaValidaOptions>(provider),
+                provider.GetRequiredService<IOptions<OperationalRegimeForbiddenTagsOptions>>().Value));
+
         return services;
+    }
+
+    /// <summary>
+    /// Chave com parâmetros inválidos fica desligada aqui (com aviso). Com a
+    /// chave ligada, o registro do detector (<c>ValidateOnStart</c>) já
+    /// derruba a inicialização; com ela desligada, nada muda em relação a antes.
+    /// </summary>
+    private static TOptions LerChave<TOptions>(IServiceProvider provider)
+        where TOptions : EvidenciaIndependenteOptions, new()
+    {
+        try
+        {
+            return provider.GetRequiredService<IOptions<TOptions>>().Value;
+        }
+        catch (OptionsValidationException ex)
+        {
+            Console.WriteLine(
+                $"REGRAS: {typeof(TOptions).Name} invalida, tratada como desligada: {ex.Message}");
+            return new TOptions();
+        }
     }
 
     public static IServiceCollection AddAnomalyDetectionValidation(
@@ -59,6 +104,18 @@ public static class AnomalyDetectionServiceCollectionExtensions
         services.AddSingleton<
             IValidateOptions<RuidoExcessivoOptions>,
             EvidenciaIndependenteOptionsValidator<RuidoExcessivoOptions>>();
+
+        services.AddSingleton<
+            IValidateOptions<ContadorVidaOptions>,
+            EvidenciaIndependenteOptionsValidator<ContadorVidaOptions>>();
+
+        services.AddSingleton<
+            IValidateOptions<EstadoEquipamentoOptions>,
+            EvidenciaIndependenteOptionsValidator<EstadoEquipamentoOptions>>();
+
+        services.AddSingleton<
+            IValidateOptions<FaixaValidaOptions>,
+            EvidenciaIndependenteOptionsValidator<FaixaValidaOptions>>();
 
         return services;
     }

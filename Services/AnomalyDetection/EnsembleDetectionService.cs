@@ -144,7 +144,8 @@ public class EnsembleDetectionService
             var aplicabilidade =
                 _detectorApplicabilityPolicy.Evaluate(
                     detector,
-                    perfilComportamental);
+                    perfilComportamental,
+                    input);
 
             if (!aplicabilidade.IsAllowed)
             {

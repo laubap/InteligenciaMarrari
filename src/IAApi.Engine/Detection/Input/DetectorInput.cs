@@ -48,6 +48,14 @@ public class DetectorInput
     public bool VariacaoMinimaDefinidaPeloCliente { get; set; }
 
     /// <summary>
+    /// BACKLOG 43 (G0 parte 2): regras cadastradas para a tag (contador de
+    /// vida, estado do equipamento, faixa válida, ajuste do valor congelado).
+    /// Nulo quando nenhuma chave de regra está ligada para o cliente (padrão)
+    /// ou a tag não tem regra ativa. Só os detectores de regra leem.
+    /// </summary>
+    public RegrasTagEntrada? Regras { get; set; }
+
+    /// <summary>
     /// Histórico sanitizado e cronológico usado por todos os detectores.
     /// </summary>
     public IReadOnlyList<HistoricoDetectorPoint> Historico
