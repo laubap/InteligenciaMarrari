@@ -1,0 +1,795 @@
+using System.Globalization;
+using IAApi.Configuration.RelacaoTags;
+using IAApi.Services.AnomalyDetection.RegrasTag;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+
+/// <summary>
+/// BACKLOG 45.3: calibração e prévia da relação entre tags
+/// (<c>POST api/relacoes-tags/simular</c>) e estados observados num período
+/// (<c>GET api/relacoes-tags/{clienteId}/estados</c>). <b>Nunca grava</b>:
+/// o banco só é lido (<c>AsNoTracking</c>); aplicar é a 45.4.
+///
+/// Os dados vêm pelo caminho normal de histórico
+/// (<see cref="IHistoricoService.BuscarHistoricoPorPeriodo"/>, uma busca por
+/// tag), recortados em <c>[inicio, fim)</c> e reduzidos a 1 ponto por minuto
+/// (último valor do minuto, a rotina do D2b-2). O cálculo é o de
+/// <see cref="CalibracaoRelacaoTags"/>. Janela, persistência e tolerância da
+/// condição são os padrões da chave <c>AnomalyDetection:RelacaoTags</c>, os
+/// mesmos que o detector usa; o candidato leva os valores explícitos.
+///
+/// Bloqueios (devolvidos em <c>Bloqueios</c>; os de pedido e de cadastro
+/// <b>antes</b> de qualquer busca): período (D2a), tag prevista nas entradas,
+/// tag repetida, tag proibida (RC-7), entradas demais, relação inexistente ou
+/// de outra tag, nome repetido; depois da busca: Bridge sem pontos (D2b-1),
+/// minutos insuficientes, entradas redundantes e os invariantes da linha
+/// (janela avaliável e variação não nula).
+///
+/// Avisos e informações no formato do D2b-2; não impedem aplicar e não
+/// mudam nenhuma decisão de anomalia. Nenhuma tag, estado ou valor de planta
+/// fica no código: tudo vem do pedido e do cadastro.
+/// </summary>
+public sealed class RelacaoTagsCalibracaoService
+{
+    /// <summary>Carimbo de quando a prévia é de uma relação nova.</summary>
+    public const string CarimboSemRelacao = "sem-relacao";
+
+    /// <summary>Migration que cria <c>TagsRelacoesIa</c> (45.1).</summary>
+    public const string MigrationRelacao = "T45_RelacaoTags";
+
+    // Códigos estáveis (a tela pode usá-los).
+    public const string BloqueioPeriodoInvertido = "periodo_invertido";
+    public const string BloqueioPeriodoNoFuturo = "periodo_no_futuro";
+    public const string BloqueioPeriodoLongo = "periodo_longo";
+    public const string BloqueioPrevistaNasEntradas = "prevista_nas_entradas";
+    public const string BloqueioTagRepetida = "tag_repetida";
+    public const string BloqueioTagProibida = "tag_proibida";
+    public const string BloqueioEntradasDemais = "entradas_demais";
+    public const string BloqueioCadastroInvalido = "cadastro_invalido";
+    public const string BloqueioRelacaoInexistente = "relacao_inexistente";
+    public const string BloqueioRelacaoDeOutraTag = "relacao_de_outra_tag";
+    public const string BloqueioNomeRepetido = "nome_repetido";
+    public const string BloqueioBridgeSemPontos = "bridge_sem_pontos";
+    public const string BloqueioMinutosInsuficientes = "minutos_insuficientes";
+    public const string BloqueioEntradasRedundantes = "entradas_redundantes";
+    public const string BloqueioSemJanelaAvaliavel = "sem_janela_avaliavel";
+    public const string BloqueioVariacaoNula = "variacao_nula";
+    public const string BloqueioSemTags = "sem_tags";
+
+    public const string AvisoR2Baixo = "r2_baixo";
+    public const string AvisoPoucoAplicavel = "pouco_aplicavel";
+    public const string AvisoFolgaBaixa = "folga_baixa";
+    public const string AvisoBuraco = AvisosTreinoPerfil.Buraco;
+    public const string AvisoValorCongelado = AvisosTreinoPerfil.ValorCongelado;
+    public const string AvisoAnomaliasNoPeriodo = AvisosTreinoPerfil.AnomaliasNoPeriodo;
+    public const string AvisoEstadosMisturados = "estados_misturados";
+
+    public const string InformacaoMinutosNaCondicao = "minutos_na_condicao";
+    public const string InformacaoEstadosNaoConferidos = "estados_nao_conferidos";
+
+    private static readonly NumberFormatInfo Numero =
+        new()
+        {
+            NumberDecimalSeparator = ",",
+            NumberGroupSeparator = "."
+        };
+
+    private readonly IHistoricoService _historico;
+    private readonly AppDbContext _context;
+    private readonly RegrasTagChaves _chaves;
+    private readonly SimulacaoRelacaoStore _simulacoes;
+    private readonly RelacaoTagsCalibracaoOptions _opcoes;
+    private readonly ILogger<RelacaoTagsCalibracaoService> _logger;
+
+    public RelacaoTagsCalibracaoService(
+        IHistoricoService historico,
+        AppDbContext context,
+        RegrasTagChaves chaves,
+        SimulacaoRelacaoStore simulacoes,
+        IOptions<RelacaoTagsCalibracaoOptions>? opcoes = null,
+        ILogger<RelacaoTagsCalibracaoService>? logger = null)
+    {
+        ArgumentNullException.ThrowIfNull(historico);
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(chaves);
+        ArgumentNullException.ThrowIfNull(simulacoes);
+        _historico = historico;
+        _context = context;
+        _chaves = chaves;
+        _simulacoes = simulacoes;
+        _opcoes = opcoes?.Value ?? new RelacaoTagsCalibracaoOptions();
+        _logger = logger ?? NullLogger<RelacaoTagsCalibracaoService>.Instance;
+    }
+
+    /// <summary>
+    /// Carimbo de uma relação gravada: SHA-256 das colunas de
+    /// <see cref="TagRelacaoIa"/> (sem a navegação do equipamento), pelo mesmo
+    /// cálculo do carimbo do perfil.
+    /// </summary>
+    public static string CalcularCarimbo(TagRelacaoIa? relacao) =>
+        relacao is null
+            ? CarimboSemRelacao
+            : CarimboLinha.Calcular(relacao, typeof(TagRelacaoIa), CarimboLinha.ColunaSimples);
+
+    // ------------------------------------------------------------------
+    // Prévia
+    // ------------------------------------------------------------------
+
+    public SimulacaoRelacaoResultado Simular(
+        SimularRelacaoRequest pedido,
+        DateTime? agora = null)
+    {
+        ArgumentNullException.ThrowIfNull(pedido);
+        if (string.IsNullOrWhiteSpace(pedido.ClienteId))
+            throw new ArgumentException("O clienteId é obrigatório.", nameof(pedido));
+        if (string.IsNullOrWhiteSpace(pedido.TagPrevista))
+            throw new ArgumentException("A tag prevista é obrigatória.", nameof(pedido));
+        if (string.IsNullOrWhiteSpace(pedido.Nome))
+            throw new ArgumentException("O nome da relação é obrigatório.", nameof(pedido));
+        if (pedido.Entradas is not { Count: > 0 })
+            throw new ArgumentException("Informe ao menos uma entrada.", nameof(pedido));
+        if (!pedido.Inicio.HasValue || !pedido.Fim.HasValue)
+            throw new ArgumentException("Informe inicio e fim juntos.", nameof(pedido));
+
+        var clienteId = pedido.ClienteId;
+        var prevista = pedido.TagPrevista.Trim();
+        var entradas = pedido.Entradas.Select(t => (t ?? "").Trim()).ToList();
+        var condicao = (pedido.Condicao ?? [])
+            .Select(c => new CondicaoEstado((c?.Tag ?? "").Trim(), c?.Valor ?? double.NaN))
+            .ToList();
+        var inicio = PerfilTagService.NormalizarParaHorarioLocal(pedido.Inicio.Value);
+        var fim = PerfilTagService.NormalizarParaHorarioLocal(pedido.Fim.Value);
+        var agoraLocal = PerfilTagService.NormalizarParaHorarioLocal(agora ?? DateTime.Now);
+        var limites = _opcoes.LimitesDoCliente(clienteId);
+        var padroes = _chaves.RelacaoTags;
+
+        var resultado = new SimulacaoRelacaoResultado
+        {
+            Mensagem = "Prévia: nada foi gravado.",
+            ClienteId = clienteId,
+            RelacaoId = pedido.RelacaoId,
+            Nome = pedido.Nome.Trim(),
+            TagPrevista = prevista,
+            Inicio = inicio,
+            Fim = fim
+        };
+
+        // 1. Bloqueios antes de qualquer busca no Bridge (todos de uma vez).
+        resultado.Bloqueios.AddRange(BloqueiosDoPeriodo(inicio, fim, agoraLocal, limites.DuracaoMaximaDias));
+        resultado.Bloqueios.AddRange(BloqueiosDasTags(clienteId, prevista, entradas, condicao, limites));
+        if (resultado.Bloqueios.Count == 0)
+        {
+            var provisoria = new TagRelacaoIa
+            {
+                ClienteId = clienteId,
+                TagName = prevista,
+                Nome = resultado.Nome,
+                Entradas = string.Join(";", entradas.Select(t => t + "=1")),
+                CondicaoEstado = condicao.Count == 0
+                    ? null
+                    : string.Join(";", condicao.Select(c => c.Tag + "=" + c.Valor.ToString("R", CultureInfo.InvariantCulture))),
+                Intercepto = 0,
+                Sigma1Minuto = 1,
+                ToleranciaDesvio = 1,
+                Multiplicador = limites.Multiplicador,
+                JanelaMinutos = padroes.JanelaMinutosPadrao,
+                PersistenciaMinutos = padroes.PersistenciaMinutosPadrao
+            };
+            foreach (var erro in RegrasTagValidacao.Validar(provisoria))
+                resultado.Bloqueios.Add(Novo(BloqueioCadastroInvalido, erro, null, null));
+        }
+
+        var atual = BloqueiosDoCadastro(resultado, clienteId, prevista, pedido.RelacaoId);
+        if (resultado.Bloqueios.Count > 0)
+            return resultado;
+
+        // 2. Busca: prevista, entradas e tags da condição, cada tag uma vez.
+        var tagsDaRelacao = new[] { prevista }
+            .Concat(entradas)
+            .Concat(condicao.Select(c => c.Tag))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var series = new Dictionary<string, IReadOnlyList<PontoSeriePerfil>>(StringComparer.OrdinalIgnoreCase);
+        if (!BuscarSeries(clienteId, tagsDaRelacao, inicio, fim, series, out var falhaBridge))
+        {
+            resultado.Bloqueios.Add(falhaBridge!.Value.Bloqueio);
+            resultado.DetalheBridge = falhaBridge.Value.Detalhe;
+            return resultado;
+        }
+
+        // 3. Calibração.
+        var calibracao = CalibracaoRelacaoTags.Calibrar(
+            new CalibracaoRelacaoEntrada(
+                prevista,
+                entradas,
+                condicao,
+                series,
+                inicio,
+                fim,
+                padroes.JanelaMinutosPadrao,
+                limites.Multiplicador,
+                padroes.ToleranciaCondicao,
+                limites.MinutosMinimos));
+
+        var bloqueioCalibracao = BloqueioDaCalibracao(calibracao, condicao.Count > 0, padroes.JanelaMinutosPadrao, limites);
+        if (bloqueioCalibracao is not null)
+        {
+            resultado.Bloqueios.Add(bloqueioCalibracao);
+            return resultado;
+        }
+
+        var coeficientes = entradas
+            .Select((tag, i) => new CoeficienteRelacao(tag, calibracao.Coeficientes[i]))
+            .ToArray();
+        var candidato = new CandidatoRelacao
+        {
+            TagPrevista = prevista,
+            Nome = resultado.Nome,
+            Intercepto = calibracao.Intercepto,
+            Coeficientes = Array.AsReadOnly(coeficientes),
+            Entradas = CandidatoRelacao.FormatarEntradas(coeficientes),
+            CondicaoEstado = condicao.Count == 0
+                ? null
+                : CondicaoEstadoMapa.Parse(string.Join(";", condicao.Select(c =>
+                    c.Tag + "=" + c.Valor.ToString("R", CultureInfo.InvariantCulture)))).Formatar(),
+            Sigma1Minuto = calibracao.Sigma1Minuto,
+            SigmaJanela = calibracao.SigmaJanela,
+            ToleranciaDesvio = calibracao.ToleranciaDesvio,
+            Multiplicador = limites.Multiplicador,
+            JanelaMinutos = padroes.JanelaMinutosPadrao,
+            PersistenciaMinutos = padroes.PersistenciaMinutosPadrao,
+            R2 = calibracao.R2,
+            Pontos = calibracao.Pontos,
+            JanelasAvaliaveis = calibracao.JanelasAvaliaveis,
+            PeriodoInicio = inicio,
+            PeriodoFim = fim
+        };
+
+        // Defesa: o candidato tem de ser uma linha válida (o que a 45.4 grava).
+        var errosCandidato = RegrasTagValidacao.Validar(candidato.ParaLinha(clienteId));
+        if (errosCandidato.Count > 0)
+        {
+            foreach (var erro in errosCandidato)
+                resultado.Bloqueios.Add(Novo(BloqueioCadastroInvalido, "Candidato inválido: " + erro, null, null));
+            return resultado;
+        }
+
+        resultado.Candidato = candidato;
+        resultado.Atual = atual;
+        resultado.MinutosPeriodo = calibracao.MinutosPeriodo;
+        resultado.Aplicabilidade = calibracao.Aplicabilidade;
+        resultado.FolgaPeriodo = calibracao.Folga;
+        resultado.Serie = calibracao.Serie;
+
+        // 4. Estados observados, avisos e informações (só leitura).
+        PreencherAvisos(resultado, calibracao, clienteId, prevista, entradas, condicao, series, inicio, fim, limites);
+
+        // 5. Guarda o candidato para aplicar (45.4).
+        resultado.CarimboAtual = CalcularCarimbo(atual);
+        var guardada = _simulacoes.Registrar(
+            clienteId,
+            pedido.RelacaoId,
+            resultado.CarimboAtual,
+            candidato,
+            agoraLocal,
+            TimeSpan.FromMinutes(_opcoes.SimulacaoValidadeMinutos));
+        resultado.SimulacaoId = guardada.Id.ToString();
+        resultado.ValidaAte = guardada.ValidaAte;
+        return resultado;
+    }
+
+    // ------------------------------------------------------------------
+    // Estados observados
+    // ------------------------------------------------------------------
+
+    public EstadosObservadosResultado ConsultarEstados(
+        string clienteId,
+        IReadOnlyList<string> tags,
+        DateTime inicio,
+        DateTime fim,
+        DateTime? agora = null)
+    {
+        if (string.IsNullOrWhiteSpace(clienteId))
+            throw new ArgumentException("O clienteId é obrigatório.", nameof(clienteId));
+        ArgumentNullException.ThrowIfNull(tags);
+
+        inicio = PerfilTagService.NormalizarParaHorarioLocal(inicio);
+        fim = PerfilTagService.NormalizarParaHorarioLocal(fim);
+        var agoraLocal = PerfilTagService.NormalizarParaHorarioLocal(agora ?? DateTime.Now);
+        var limites = _opcoes.LimitesDoCliente(clienteId);
+        var lista = tags
+            .Select(t => (t ?? "").Trim())
+            .Where(t => t.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var resultado = new EstadosObservadosResultado
+        {
+            ClienteId = clienteId,
+            Tags = lista,
+            Inicio = inicio,
+            Fim = fim
+        };
+
+        resultado.Bloqueios.AddRange(BloqueiosDoPeriodo(inicio, fim, agoraLocal, limites.DuracaoMaximaDias));
+        if (lista.Count == 0)
+            resultado.Bloqueios.Add(Novo(BloqueioSemTags, "Informe ao menos uma tag de estado.", null, null));
+        foreach (var tag in lista.Where(t => _chaves.TagProibida(clienteId, t)))
+        {
+            resultado.Bloqueios.Add(Novo(
+                BloqueioTagProibida,
+                $"A tag {tag} está na lista de tags proibidas do cliente.",
+                null,
+                null));
+        }
+
+        if (resultado.Bloqueios.Count > 0)
+            return resultado;
+
+        var series = new Dictionary<string, IReadOnlyList<PontoSeriePerfil>>(StringComparer.OrdinalIgnoreCase);
+        if (!BuscarSeries(clienteId, lista, inicio, fim, series, out var falha))
+        {
+            resultado.Bloqueios.Add(falha!.Value.Bloqueio);
+            resultado.DetalheBridge = falha.Value.Detalhe;
+            return resultado;
+        }
+
+        var estados = CalibracaoRelacaoTags.EstadosObservados(series, lista, inicio, fim);
+        resultado.MinutosPeriodo = estados.MinutosPeriodo;
+        resultado.MinutosSemLeitura = estados.MinutosSemLeitura;
+        resultado.Combinacoes = estados.Combinacoes.ToList();
+        return resultado;
+    }
+
+    // ------------------------------------------------------------------
+    // Bloqueios
+    // ------------------------------------------------------------------
+
+    /// <summary>Os bloqueios de período do D2a (mesmas mensagens).</summary>
+    private static IEnumerable<AvisoTreinoPerfil> BloqueiosDoPeriodo(
+        DateTime inicio,
+        DateTime fim,
+        DateTime agora,
+        int duracaoMaximaDias)
+    {
+        if (fim <= inicio)
+        {
+            yield return Novo(BloqueioPeriodoInvertido, "O fim do período deve ser maior que o início.", null, null);
+            yield break;
+        }
+
+        if (fim > agora)
+        {
+            yield return Novo(BloqueioPeriodoNoFuturo, "O fim do período não pode estar no futuro.", null, null);
+            yield break;
+        }
+
+        if (fim - inicio > TimeSpan.FromDays(duracaoMaximaDias))
+        {
+            yield return Novo(
+                BloqueioPeriodoLongo,
+                $"O período não pode passar de {duracaoMaximaDias} dias.",
+                (fim - inicio).TotalDays,
+                duracaoMaximaDias);
+        }
+    }
+
+    private IEnumerable<AvisoTreinoPerfil> BloqueiosDasTags(
+        string clienteId,
+        string prevista,
+        IReadOnlyList<string> entradas,
+        IReadOnlyList<CondicaoEstado> condicao,
+        RelacaoTagsCalibracaoLimites limites)
+    {
+        var comparador = StringComparer.OrdinalIgnoreCase;
+
+        if (entradas.Contains(prevista, comparador))
+        {
+            yield return Novo(
+                BloqueioPrevistaNasEntradas,
+                $"A tag prevista {prevista} não pode ser uma das entradas.",
+                null,
+                null);
+        }
+
+        if (entradas.Count > limites.EntradasMaximas)
+        {
+            yield return Novo(
+                BloqueioEntradasDemais,
+                $"A relação tem {entradas.Count} entradas; o máximo é {limites.EntradasMaximas}.",
+                entradas.Count,
+                limites.EntradasMaximas);
+        }
+
+        foreach (var tag in entradas.GroupBy(t => t, comparador).Where(g => g.Count() > 1).Select(g => g.Key))
+            yield return Novo(BloqueioTagRepetida, $"A tag {tag} aparece mais de uma vez nas entradas.", null, null);
+
+        var tagsCondicao = condicao.Select(c => c.Tag).ToList();
+        foreach (var tag in tagsCondicao.GroupBy(t => t, comparador).Where(g => g.Count() > 1).Select(g => g.Key))
+            yield return Novo(BloqueioTagRepetida, $"A tag {tag} aparece mais de uma vez na condição.", null, null);
+
+        if (tagsCondicao.Contains(prevista, comparador))
+        {
+            yield return Novo(
+                BloqueioTagRepetida,
+                $"A tag prevista {prevista} não pode fazer parte da condição.",
+                null,
+                null);
+        }
+
+        foreach (var tag in tagsCondicao.Where(t => entradas.Contains(t, comparador)).Distinct(comparador))
+        {
+            yield return Novo(
+                BloqueioTagRepetida,
+                $"A tag {tag} está na condição e nas entradas (na condição ela é constante).",
+                null,
+                null);
+        }
+
+        foreach (var c in condicao.Where(c => !double.IsFinite(c.Valor)))
+            yield return Novo(BloqueioCadastroInvalido, $"Valor da condição de {c.Tag} inválido.", null, null);
+
+        var todas = new[] { prevista }.Concat(entradas).Concat(tagsCondicao).Distinct(comparador);
+        foreach (var tag in todas.Where(t => _chaves.TagProibida(clienteId, t)))
+        {
+            yield return Novo(
+                BloqueioTagProibida,
+                $"A tag {tag} está na lista de tags proibidas do cliente.",
+                null,
+                null);
+        }
+    }
+
+    /// <summary>
+    /// Relação de origem (com <paramref name="relacaoId"/>) e nome repetido.
+    /// Só lê o banco. Sem a migration T45, lança (500) com o log da migration.
+    /// </summary>
+    private TagRelacaoIa? BloqueiosDoCadastro(
+        SimulacaoRelacaoResultado resultado,
+        string clienteId,
+        string prevista,
+        int? relacaoId)
+    {
+        try
+        {
+            TagRelacaoIa? atual = null;
+            if (relacaoId is { } id)
+            {
+                atual = _context.TagsRelacoesIa
+                    .AsNoTracking()
+                    .FirstOrDefault(r => r.Id == id && r.ClienteId == clienteId);
+                if (atual is null)
+                {
+                    resultado.Bloqueios.Add(Novo(
+                        BloqueioRelacaoInexistente,
+                        $"Relação {id} não encontrada para o cliente {clienteId}.",
+                        null,
+                        null));
+                    return null;
+                }
+
+                if (!string.Equals(atual.TagName, prevista, StringComparison.OrdinalIgnoreCase))
+                {
+                    resultado.Bloqueios.Add(Novo(
+                        BloqueioRelacaoDeOutraTag,
+                        $"A relação {id} é da tag {atual.TagName}, não de {prevista}.",
+                        null,
+                        null));
+                    return null;
+                }
+            }
+
+            var nomes = _context.TagsRelacoesIa
+                .AsNoTracking()
+                .Where(r => r.ClienteId == clienteId && r.TagName == prevista && (relacaoId == null || r.Id != relacaoId))
+                .Select(r => r.Nome)
+                .ToList();
+            if (nomes.Any(n => string.Equals(n?.Trim(), resultado.Nome, StringComparison.OrdinalIgnoreCase)))
+            {
+                resultado.Bloqueios.Add(Novo(
+                    BloqueioNomeRepetido,
+                    $"Já existe uma relação \"{resultado.Nome}\" na tag {prevista}. " +
+                    "Use outro nome ou recalibre a existente (relacaoId).",
+                    null,
+                    null));
+            }
+
+            return atual;
+        }
+        catch (Exception ex) when (TabelaAusente(ex))
+        {
+            _logger.LogError(
+                ex,
+                "A migration {Migration} não foi aplicada neste banco: a tabela TagsRelacoesIa não existe. " +
+                "A prévia da relação do cliente {ClienteId} falhou e nada foi alterado.",
+                MigrationRelacao,
+                clienteId);
+            throw new InvalidOperationException(
+                $"A migration {MigrationRelacao} não foi aplicada neste banco: a tabela TagsRelacoesIa não existe. " +
+                "Nada foi alterado.",
+                ex);
+        }
+    }
+
+    private static AvisoTreinoPerfil? BloqueioDaCalibracao(
+        CalibracaoRelacaoResultado calibracao,
+        bool comCondicao,
+        int janela,
+        RelacaoTagsCalibracaoLimites limites) =>
+        calibracao.Falha switch
+        {
+            FalhaCalibracaoRelacao.Nenhuma => null,
+            FalhaCalibracaoRelacao.MinutosInsuficientes => Novo(
+                BloqueioMinutosInsuficientes,
+                $"O período tem {calibracao.Pontos} minutos com todas as tags" +
+                (comCondicao ? " e na condição" : "") +
+                $"; o mínimo é {limites.MinutosMinimos}.",
+                calibracao.Pontos,
+                limites.MinutosMinimos),
+            FalhaCalibracaoRelacao.EntradasRedundantes => Novo(
+                BloqueioEntradasRedundantes,
+                "As entradas são redundantes no período (uma é constante ou é combinação das outras): " +
+                "retire uma entrada ou escolha outro período.",
+                null,
+                null),
+            FalhaCalibracaoRelacao.SemJanelaAvaliavel => Novo(
+                BloqueioSemJanelaAvaliavel,
+                $"Nenhuma janela de {janela} min seguidos com todas as tags" +
+                (comCondicao ? " e na condição" : "") +
+                ": a tolerância não pode ser calculada.",
+                0,
+                null),
+            _ => Novo(
+                BloqueioVariacaoNula,
+                "O desvio da relação não varia no período (σ = 0): a tolerância não pode ser calculada.",
+                null,
+                null)
+        };
+
+    // ------------------------------------------------------------------
+    // Avisos e informações
+    // ------------------------------------------------------------------
+
+    private void PreencherAvisos(
+        SimulacaoRelacaoResultado resultado,
+        CalibracaoRelacaoResultado calibracao,
+        string clienteId,
+        string prevista,
+        IReadOnlyList<string> entradas,
+        IReadOnlyList<CondicaoEstado> condicao,
+        Dictionary<string, IReadOnlyList<PontoSeriePerfil>> series,
+        DateTime inicio,
+        DateTime fim,
+        RelacaoTagsCalibracaoLimites limites)
+    {
+        var avisos = resultado.Avisos;
+        var informacoes = resultado.Informacoes;
+
+        if (calibracao.R2 is not { } r2Calculado || r2Calculado < limites.R2Minimo)
+        {
+            avisos.Add(Novo(
+                AvisoR2Baixo,
+                calibracao.R2 is not { } r2
+                    ? "R² indefinido: a tag prevista não varia no período."
+                    : $"R² de {F(r2, "0.000")}, abaixo de {L(limites.R2Minimo)}: as entradas explicam pouco da tag prevista.",
+                calibracao.R2,
+                limites.R2Minimo));
+        }
+
+        if (calibracao.Aplicabilidade < limites.AplicabilidadeMinimaPercentual)
+        {
+            avisos.Add(Novo(
+                AvisoPoucoAplicavel,
+                $"Só {F(calibracao.Aplicabilidade)} % dos minutos do período têm janela avaliável " +
+                $"(avisa abaixo de {L(limites.AplicabilidadeMinimaPercentual)} %): a condição troca muito " +
+                "ou faltam leituras, e a relação vai ficar pouco tempo em uso.",
+                calibracao.Aplicabilidade,
+                limites.AplicabilidadeMinimaPercentual));
+        }
+
+        if (calibracao.Folga > limites.FolgaMaxima)
+        {
+            avisos.Add(Novo(
+                AvisoFolgaBaixa,
+                $"No próprio período, o maior desvio chegou a {F(calibracao.Folga, "0.00")} da tolerância " +
+                $"(avisa acima de {L(limites.FolgaMaxima)}): pouca folga, risco de alarme em operação normal.",
+                calibracao.Folga,
+                limites.FolgaMaxima));
+        }
+
+        // Buraco em qualquer tag da relação; valor congelado só na prevista e
+        // nas entradas (na condição, o estado constante é o esperado).
+        var medidas = new[] { prevista }.Concat(entradas);
+        var todas = medidas.Concat(condicao.Select(c => c.Tag)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        foreach (var tag in todas)
+        {
+            var tempo = AvisosTreinoPerfil.MedirTempo(series[tag].ToList(), inicio, fim);
+            var buracoGrande = tempo.MaiorBuracoMinutos >= limites.BuracoMaximoMinutos;
+            if (buracoGrande || tempo.CoberturaPercentual < limites.CoberturaMinimaPercentual)
+            {
+                avisos.Add(Novo(
+                    AvisoBuraco,
+                    $"{tag}: maior trecho sem leitura de {tempo.MaiorBuracoMinutos} min; " +
+                    $"{F(tempo.CoberturaPercentual)} % dos minutos com leitura (avisa com trecho de " +
+                    $"{limites.BuracoMaximoMinutos} min ou mais, ou menos de {L(limites.CoberturaMinimaPercentual)} % de cobertura).",
+                    buracoGrande ? tempo.MaiorBuracoMinutos : tempo.CoberturaPercentual,
+                    buracoGrande ? limites.BuracoMaximoMinutos : limites.CoberturaMinimaPercentual));
+            }
+
+            if (medidas.Contains(tag, StringComparer.OrdinalIgnoreCase) &&
+                tempo.MaiorCongeladoNaoNuloMinutos >= limites.ValorCongeladoMinutos)
+            {
+                avisos.Add(Novo(
+                    AvisoValorCongelado,
+                    $"{tag}: valor constante não nulo por {tempo.MaiorCongeladoNaoNuloMinutos} min seguidos " +
+                    $"(avisa a partir de {limites.ValorCongeladoMinutos} min): pode ser sensor congelado no período.",
+                    tempo.MaiorCongeladoNaoNuloMinutos,
+                    limites.ValorCongeladoMinutos));
+            }
+        }
+
+        var tagsMedidas = medidas.ToList();
+        var anomalias = _context.AnomaliasDetectadas
+            .AsNoTracking()
+            .Where(a => a.ClienteId == clienteId && tagsMedidas.Contains(a.TagName) && a.EhAnomalia &&
+                        a.DataDeteccao >= inicio && a.DataDeteccao < fim)
+            .GroupBy(a => a.TagName)
+            .Select(g => new { Tag = g.Key, Quantidade = g.Count() })
+            .ToList();
+        var totalAnomalias = anomalias.Sum(a => a.Quantidade);
+        if (totalAnomalias >= limites.AnomaliasNoPeriodoMinimo)
+        {
+            avisos.Add(Novo(
+                AvisoAnomaliasNoPeriodo,
+                $"{totalAnomalias} anomalia(s) registrada(s) no período na prevista ou nas entradas (" +
+                string.Join(", ", anomalias.OrderBy(a => a.Tag, StringComparer.Ordinal).Select(a => $"{a.Tag}: {a.Quantidade}")) +
+                "). O período pode conter falha; confira antes de aplicar.",
+                totalAnomalias,
+                limites.AnomaliasNoPeriodoMinimo));
+        }
+
+        // Estados: os da condição; sem condição, as tags de estado do
+        // equipamento cadastradas (T43) para o cliente.
+        if (condicao.Count > 0)
+        {
+            var tagsCondicao = condicao.Select(c => c.Tag).ToList();
+            resultado.EstadosObservados = CalibracaoRelacaoTags
+                .EstadosObservados(series, tagsCondicao, inicio, fim).Combinacoes.ToList();
+
+            var minutosNaCondicao = calibracao.Serie.Count(p => p.NaCondicao);
+            var percentual = calibracao.MinutosPeriodo == 0 ? 0 : minutosNaCondicao * 100.0 / calibracao.MinutosPeriodo;
+            informacoes.Add(Novo(
+                InformacaoMinutosNaCondicao,
+                $"A condição vale em {minutosNaCondicao} de {calibracao.MinutosPeriodo} min do período " +
+                $"({F(percentual)} %); {calibracao.Pontos} desses minutos têm todas as tags.",
+                percentual,
+                null));
+            return;
+        }
+
+        var tagsEstado = _context.TagsEstadosEquipamentoIa
+            .AsNoTracking()
+            .Where(e => e.ClienteId == clienteId && e.Ativo)
+            .Select(e => e.TagName)
+            .ToList()
+            .Select(t => t.Trim())
+            .Where(t => t.Length > 0 && !_chaves.TagProibida(clienteId, t))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(t => t, StringComparer.Ordinal)
+            .ToList();
+        if (tagsEstado.Count == 0)
+            return;
+
+        var faltando = tagsEstado.Where(t => !series.ContainsKey(t)).ToList();
+        if (!BuscarSeries(clienteId, faltando, inicio, fim, series, out var falha))
+        {
+            informacoes.Add(Novo(
+                InformacaoEstadosNaoConferidos,
+                "Não foi possível ler as tags de estado do cliente no período; a mistura de estados não foi conferida. " +
+                falha!.Value.Bloqueio.Mensagem,
+                null,
+                null));
+            return;
+        }
+
+        var estados = CalibracaoRelacaoTags.EstadosObservados(series, tagsEstado, inicio, fim).Combinacoes.ToList();
+        resultado.EstadosObservados = estados;
+        if (estados.Count > 1)
+        {
+            avisos.Add(Novo(
+                AvisoEstadosMisturados,
+                $"Sem condição de estado, e as tags de estado do cliente ({string.Join(", ", tagsEstado)}) " +
+                $"tiveram {estados.Count} combinações no período: a relação mistura estados. " +
+                "Considere uma relação por estado (condição).",
+                estados.Count,
+                1));
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Busca
+    // ------------------------------------------------------------------
+
+    /// <summary>
+    /// Uma busca por tag pelo caminho normal de histórico, recortada em
+    /// <c>[inicio, fim)</c> e reduzida a 1 ponto por minuto. O Bridge lança
+    /// <see cref="InvalidOperationException"/> sem pontos, com status de erro
+    /// ou resposta vazia: vira o bloqueio do D2b-1 e a busca para. Timeout e
+    /// falha de conexão chegam como outra exceção e saem como 500.
+    /// </summary>
+    private bool BuscarSeries(
+        string clienteId,
+        IReadOnlyList<string> tags,
+        DateTime inicio,
+        DateTime fim,
+        Dictionary<string, IReadOnlyList<PontoSeriePerfil>> series,
+        out (AvisoTreinoPerfil Bloqueio, string Detalhe)? falha)
+    {
+        falha = null;
+        foreach (var tag in tags)
+        {
+            if (series.ContainsKey(tag))
+                continue;
+
+            List<LeituraBruta> leituras;
+            try
+            {
+                leituras = (_historico.BuscarHistoricoPorPeriodo(clienteId, tag, inicio, fim) ?? [])
+                    .Where(l => l is not null && l.DataHora >= inicio && l.DataHora < fim)
+                    .ToList();
+            }
+            catch (InvalidOperationException ex)
+            {
+                falha = (
+                    Novo(
+                        BloqueioBridgeSemPontos,
+                        $"O Bridge não devolveu leituras válidas da tag {tag} no período.",
+                        null,
+                        null),
+                    ex.Message);
+                return false;
+            }
+
+            series[tag] = AvisosTreinoPerfil.MontarSeriePorMinuto(leituras);
+        }
+
+        return true;
+    }
+
+    // ------------------------------------------------------------------
+    // Auxiliares
+    // ------------------------------------------------------------------
+
+    private static bool TabelaAusente(Exception ex)
+    {
+        for (var atual = ex; atual is not null; atual = atual.InnerException)
+        {
+            if (atual is SqliteException sqlite &&
+                sqlite.Message.Contains("no such table", StringComparison.OrdinalIgnoreCase) &&
+                sqlite.Message.Contains("TagsRelacoesIa", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static AvisoTreinoPerfil Novo(string codigo, string mensagem, double? valor, double? limite) =>
+        new()
+        {
+            Codigo = codigo,
+            Mensagem = mensagem,
+            Valor = valor.HasValue && double.IsFinite(valor.Value) ? valor : null,
+            Limite = limite.HasValue && double.IsFinite(limite.Value) ? limite : null
+        };
+
+    private static string F(double valor, string formato = "0.0") =>
+        valor.ToString(formato, Numero);
+
+    private static string L(double valor) =>
+        valor.ToString("0.##", Numero);
+}

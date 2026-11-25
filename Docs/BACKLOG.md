@@ -2984,7 +2984,7 @@ Nenhum detector de regra existe ainda (A2–A4). A parte 2 só leva o cadastro a
 - **Nada lê a tabela na detecção;** nenhum cadastro do PK2 gravado; banco real intocado.
 - **Rollback:** apagar `TagBalancoMassaIa.cs`, `FluxosBalancoMapa.cs`, a migration T44 (+ `Designer`) e os 2 arquivos de teste novos; reverter `AppDbContext.cs`, `AppDbContextModelSnapshot.cs`, `RegrasTagValidacao.cs`, `RegrasTagArquivo.cs`, `CadastroRegrasTag.cs`, `Cp300Replay.cs`, `README.md`, `CadastroRegrasTagTests.cs` e `SomenteEvidenciaLeituraTests.cs`.
 
-### 45. (Produto + detecção, genérico por cadastro) Relação entre tags, configurável pelo cliente — ⏳ **PLANO aprovado em 2026-11-25 (ordem 45.1 → 45.2 → 45.5 → 45.3 → 45.4 → 45.6 → 45.7); feitas 45.1, 45.2 (+ 45.2b) e 45.5 em 25/11: aceite atendido, falha 21 detectada às +22 no replay.** Faltam 45.3, 45.4, 45.6 e 45.7, cada uma com aprovação própria. A validação com outra rodada do preset 3 continua pendente (depois da demo)
+### 45. (Produto + detecção, genérico por cadastro) Relação entre tags, configurável pelo cliente — ⏳ **PLANO aprovado em 2026-11-25 (ordem 45.1 → 45.2 → 45.5 → 45.3 → 45.4 → 45.6 → 45.7); feitas 45.1, 45.2 (+ 45.2b) e 45.5 em 25/11: aceite atendido, falha 21 detectada às +22 no replay; 45.3 (calibração e prévia pela API, sem gravar) feita em 25/11.** Faltam 45.4, 45.6 e 45.7, cada uma com aprovação própria. A validação com outra rodada do preset 3 continua pendente (depois da demo)
 
 #### 45.P Plano de produto (2026-11-25, só plano)
 
@@ -3064,7 +3064,7 @@ Nenhum detector de regra existe ainda (A2–A4). A parte 2 só leva o cadastro a
   |---|---|---|
   | 45.1 | Migration T45 (2 tabelas), modelos, validação, parsers, seção `relacoesTags` no leitor (replay) e recusa no `cadastrar-regras` | 1 — ✅ **25/11, commit "T45.1"** (ver "45.1" abaixo) |
   | 45.2 | Detector, serviço de séries generalizado da T44, leitura no `PredictionContextLoader`, `--detector-relacao`; regressão do balanço | 1–1,5 — ✅ **25/11, commits `77f760a` (T45.2) e `d6b8e6e` (T45.2b)** (ver "45.2" e "45.2b" abaixo) |
-  | 45.3 | Calibração pura + `simular` + `estados` + store genérico | 1–1,5 |
+  | 45.3 | Calibração pura + `simular` + `estados` + store genérico | 1–1,5 — ✅ **25/11, commit "T45.3"** (ver "45.3" abaixo) |
   | 45.4 | `aplicar`, versões, `GET`, `restaurar-anterior`, `ativar`/`desativar` | 1 |
   | 45.5 | Medição no replay com o exemplo (6 janelas + preset 2, placar) | 0,5 — ✅ **25/11:** `r20` não passou (358 → 364, 58 → 65, cauda); com a 45.2b, `r20b` **passou** (358 → 358, 58 → 58; 21 às +22) (ver "45.5" abaixo) |
   | 45.6 | Tela no IAFront (modo de dados falsos → API local só com prévia → gravar com a variável) | 1,5–2 |
@@ -3220,6 +3220,37 @@ Nenhum detector de regra existe ainda (A2–A4). A parte 2 só leva o cadastro a
   - 06 e 02: 0 confirmações.
 - **Limitações:** simulador, uma semente; replay, não IA real; folga normal de 0,998 da tolerância (10/11 23:53, conferência); aplicabilidade baixa com a auxiliar alternando (21: 7 de 40 min); a 21 tem 4 min seguidos (mínimo 3). A validação com outra rodada do preset 3 continua pendente (depois da demo).
 - **Rollback:** chave desligada (padrão); no código, reverter `d6b8e6e` e `77f760a`; no replay, tirar a seção `relacoesTags` do `regras_PK2.json` (cópia anterior guardada).
+
+#### 45.3 Calibração e prévia: o que foi feito (2026-11-25; commit "T45.3", sem push)
+
+- **Rotas** (`Controllers/RelacoesTagsController.cs`, `api/relacoes-tags`; nenhuma rota existente muda; a `api/tags/{tag}/relacoes` é outra coisa):
+  - `GET {clienteId}/estados?tags=a,b&inicio=&fim=`: combinações de valores das tags no período, com minutos, % dos minutos do período e minutos sem leitura;
+  - `POST simular`: `{ clienteId, relacaoId?, nome, tagPrevista, entradas[], condicao[{tag, valor}], inicio, fim }` → prévia (`200`) ou `400` só com os bloqueios (como no D2b-2); pedido mal formado → `400 { erro }`.
+- **Nunca grava:** o banco só é lido (`AsNoTracking`); aplicar é a 45.4.
+- **Dados:** uma busca por tag pelo caminho normal (`IHistoricoService.BuscarHistoricoPorPeriodo`), recorte `[inicio, fim)`, 1 ponto por minuto (`AvisosTreinoPerfil.MontarSeriePorMinuto`, a rotina do D2b-2).
+- **Calibração pura** (`Services/RelacoesTags/CalibracaoRelacaoTags.cs`), o método do `relacao.py fixar`: mínimos quadrados (equações normais com Gauss-Jordan e pivô parcial, na mesma ordem de contas do script); σ robusto 1,4826·MAD; tolerância = multiplicador (6) × σ das médias de W min inteiramente válidas; R²; aplicabilidade (% dos minutos do período com janela avaliável); folga (maior |desvio| ÷ tolerância). Janela, persistência e tolerância da condição = padrões da chave `AnomalyDetection:RelacaoTags` (10, 3, 0,001), gravados explícitos no candidato.
+- **Serviço** (`RelacaoTagsCalibracaoService`), com códigos estáveis:
+  - **bloqueios antes da busca** (o Bridge não é chamado): período invertido, no futuro e acima de 7 dias (D2a); `prevista_nas_entradas`; `tag_repetida` (nas entradas, na condição, prevista na condição, tag na condição e nas entradas); `tag_proibida` (RC-7, na prevista, nas entradas e na condição); `entradas_demais` (> 4); `cadastro_invalido` (validação da 45.1 numa linha provisória, por exemplo nome > 100);
+  - **depois da busca:** `bridge_sem_pontos` (mensagem do D2b-1 com a tag e `detalheBridge`; a busca para); `minutos_insuficientes` (< 300); `entradas_redundantes` (Cholesky da correlação das entradas, 1 − R² < 1e-10; pega entrada constante);
+  - **acrescentados (não estavam na lista aprovada; necessários para a linha ser válida/gravável):** `relacao_inexistente`, `relacao_de_outra_tag` e `nome_repetido` (com `relacaoId` ou nome já usado na tag), `sem_janela_avaliavel` (nenhuma janela de W min na condição) e `variacao_nula` (σ ≤ 1e-9 × maior |prevista|: ajuste exato);
+  - **avisos:** `r2_baixo` (< 0,9), `pouco_aplicavel` (< 20 %), `folga_baixa` (> 0,8), `buraco` (por tag, qualquer tag da relação), `valor_congelado` (por tag, **só prevista e entradas**: na condição o estado constante é o esperado), `anomalias_no_periodo` (prevista e entradas), `estados_misturados` (sem condição, com as tags de `TagsEstadosEquipamentoIa` ativas do cliente mudando no período);
+  - **informações:** `minutos_na_condicao`; `estados_nao_conferidos` (tag de estado sem pontos; não bloqueia);
+  - `estadosObservados`: das tags da condição; sem condição, das tags de estado do equipamento do cliente;
+  - `atual` (com `relacaoId`) e `carimboAtual` (`"sem-relacao"` numa relação nova); sem a tabela T45 no banco ⇒ exceção (500) com o log da migration `T45_RelacaoTags`, nada alterado.
+- **Configuração:** seção `RelacaoTags:Calibracao` (`RelacaoTagsCalibracaoOptions`: `Multiplicador`, `MinutosMinimos`, `EntradasMaximas`, `DuracaoMaximaDias`, limites dos avisos, `LimitesPorCliente` campo a campo, `SimulacaoValidadeMinutos` 15), padrões na classe, `appsettings.json` sem mudança.
+- **Store genérico:** `SimulacaoStore<T>` (`Services/SimulacaoStore.cs`) extraído do `SimulacaoPerfilStore`, que virou subclasse com o mesmo `Registrar` e o mesmo comportamento (dicionário, validade inclusiva, uso único, limpeza das vencidas, lock por store). `SimulacaoRelacaoStore` guarda o candidato imutável (`CandidatoRelacao`), a relação de origem e o carimbo, por 15 min. DI: serviço `Scoped`, store `Singleton`.
+- **Carimbo:** `CarimboLinha` (cálculo extraído do `PerfilTagService.CalcularCarimbo`, mesmo hash do perfil, conferido contra cópia congelada do código anterior); na relação, só colunas simples (sem a navegação do equipamento).
+- **Testes novos: 54** (offline; SQLite em memória, histórico falso por tag, nomes fictícios):
+  - `RelacaoTagsCalibracaoTests` (53): prévia, recorte (inclusive fim no meio do minuto), condição, nunca grava, `relacaoId`, cada bloqueio (os de antes da busca com 0 chamadas ao histórico), limites por cliente, avisos e informações, validade de 15 min e da configuração, store (uso único, vencidas, locks independentes do perfil), carimbos, rota `estados`, controller, DI;
+  - `RelacaoTagsCalibracaoCsvTests` (1), **aceite**: histórico falso servindo o `dados/cp300_09a13nov.csv`, as 10 linhas do `regras_fixadas.json` (A, B e C) com `n` e `nW` exatos; diferença relativa **≤ 1e-6 contra a precisão total** (maior: 9,9e-15) e dentro do arredondamento gravado no JSON (6 casas nos coeficientes, 4 em tolerância, σ e R²). Fica **ignorado** (não aprovado) se faltar um dos arquivos de `dados/` (fora do git).
+  - **Por que duas comparações:** o JSON é arredondado, e o próprio `relacao.py` em precisão total difere dele em até 2e-5 (relativo); a referência em precisão total foi gerada pelas funções do script (`dados/27_2/relacao/calibracao_45_3/referencia_45_3.py` → `referencia_precisao_total.json`).
+  - **Período:** o treino do script é fechado `[12/11 15:00, 13/11 15:00]`; na API o recorte é `[inicio, fim)`, então o teste usa fim = 13/11 15:01 (mesmos 1.441 minutos).
+  - No CSV, só B/ambas31 e B/ambas32 têm avisos (`r2_baixo` e `folga_baixa`; R² 0,60 e 0,51); as 3 linhas da família A (as do exemplo do replay) saem sem aviso, aplicabilidade 22–37 %, folga 0,38–0,49.
+  - Mutações temporárias, com os arquivos restaurados e conferidos com `cmp`: condição ignorada ⇒ 6 falham (inclusive o do CSV); fim inclusivo no recorte do serviço ⇒ 1 falha (só aparece com fim fora do minuto exato; com fim no minuto, o cálculo também corta).
+- **Execução (Release):** suíte completa **2127/2127** (2073 + 54; 0 ignorados, o teste do CSV rodou); `Compare-Replay.ps1 -Configuracao Release -SemBuild` **0 diferenças em 12** (`dados/rc2_rodadas/20261125_153940`) e com `-HistoricoCausal` **0 em 12** (`20261125_154407`).
+- Nada lê o store nem a seção na detecção; nenhuma chave nova da detecção; banco real intocado; busca de `TAGnn` nos arquivos novos = 0.
+- **Limitações:** a rota `estados` não limita o número de tags (cada uma é uma busca de até 7 dias); a `simular` busca as tags de estado do cliente quando não há condição (buscas a mais); simulador, não planta.
+- **Rollback:** reverter o commit "T45.3" (nada no banco; sem chave nova; o store do perfil volta à classe única).
 
 #### 45.C Conferência offline (2026-11-25; não aprovada como detector naquele momento)
 

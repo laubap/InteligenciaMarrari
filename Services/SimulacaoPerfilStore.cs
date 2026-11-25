@@ -1,5 +1,3 @@
-using System.Collections.Concurrent;
-
 /// <summary>
 /// BACKLOG 37, D2b-1 (27.3a; <c>Docs/PLANO_PRODUTO.md</c> §3.3): guarda em
 /// memória, por pouco tempo, o resultado de cada simulação de treino do
@@ -17,19 +15,20 @@ using System.Collections.Concurrent;
 /// configuração (a validade vem de quem registra) e não é lida pela
 /// detecção. Se um dia a simulação passar a ficar no banco, esta classe sai.
 ///
+/// BACKLOG 45.3: o dicionário, a validade, o uso único e o lock passaram
+/// para a base comum <see cref="SimulacaoStore{TGuardada}"/>, sem mudança
+/// de comportamento; aqui fica só o registro de uma simulação do perfil.
+/// O lock de gravação continua só do perfil: desde o D3a, todos os caminhos
+/// de gravação do perfil passam por <see cref="SimulacaoStore{TGuardada}.Sincronizar{T}"/>
+/// (gravação simulada, treino sem período, <c>retreinar-perfil</c>; desde
+/// o D3b, o voltar e a leitura do perfil com a versão anterior).
+///
 /// O instante <c>agora</c> vem sempre de quem chama (horário local do PC),
 /// como no D2a, para que os testes controlem o relógio.
 /// </summary>
-public sealed class SimulacaoPerfilStore
+public sealed class SimulacaoPerfilStore :
+    SimulacaoStore<SimulacaoPerfilGuardada>
 {
-    private readonly ConcurrentDictionary<Guid, SimulacaoPerfilGuardada> _simulacoes = new();
-
-    private readonly object _gravacaoLock = new();
-
-    /// <summary>Quantidade de simulações guardadas (inclusive vencidas ainda não removidas).</summary>
-    public int Quantidade =>
-        _simulacoes.Count;
-
     public SimulacaoPerfilGuardada Registrar(
         string clienteId,
         string tagName,
@@ -43,10 +42,7 @@ public sealed class SimulacaoPerfilStore
         ArgumentNullException.ThrowIfNull(
             statistics);
 
-        RemoverVencidas(
-            agora);
-
-        var guardada =
+        return Guardar(
             new SimulacaoPerfilGuardada(
                 Guid.NewGuid(),
                 clienteId,
@@ -56,81 +52,8 @@ public sealed class SimulacaoPerfilStore
                 carimboPerfilAtual,
                 statistics,
                 agora,
-                agora + validade);
-
-        _simulacoes[guardada.Id] =
-            guardada;
-
-        return guardada;
-    }
-
-    /// <summary>
-    /// Devolve a simulação se ela existe e ainda vale (<c>agora</c> até
-    /// <c>ValidaAte</c>, inclusive). Vencida é removida e devolve nulo.
-    /// Não consome: veja <see cref="Consumir"/>.
-    /// </summary>
-    public SimulacaoPerfilGuardada? Obter(
-        Guid simulacaoId,
-        DateTime agora)
-    {
-        if (!_simulacoes.TryGetValue(
-                simulacaoId,
-                out var guardada))
-        {
-            return null;
-        }
-
-        if (agora > guardada.ValidaAte)
-        {
-            _simulacoes.TryRemove(
-                simulacaoId,
-                out _);
-
-            return null;
-        }
-
-        return guardada;
-    }
-
-    /// <summary>Uso único: remove a simulação. Verdadeiro se ela ainda existia.</summary>
-    public bool Consumir(
-        Guid simulacaoId) =>
-        _simulacoes.TryRemove(
-            simulacaoId,
-            out _);
-
-    /// <summary>
-    /// Serializa as gravações de perfil desta instância: conferir o carimbo
-    /// e gravar acontecem sem outra gravação no meio. Desde o D3a, todos os
-    /// caminhos de gravação passam por aqui (gravação simulada, treino sem
-    /// período e <c>retreinar-perfil</c>; desde o D3b, o voltar e a leitura
-    /// do perfil com a versão anterior). Gravar é raro
-    /// (uma tag por vez, pela tela), então um lock único basta.
-    /// </summary>
-    public T Sincronizar<T>(
-        Func<T> acao)
-    {
-        ArgumentNullException.ThrowIfNull(
-            acao);
-
-        lock (_gravacaoLock)
-        {
-            return acao();
-        }
-    }
-
-    private void RemoverVencidas(
-        DateTime agora)
-    {
-        foreach (var (id, guardada) in _simulacoes)
-        {
-            if (agora > guardada.ValidaAte)
-            {
-                _simulacoes.TryRemove(
-                    id,
-                    out _);
-            }
-        }
+                agora + validade),
+            agora);
     }
 }
 
@@ -148,4 +71,5 @@ public sealed record SimulacaoPerfilGuardada(
     string CarimboPerfilAtual,
     TagProfileStatisticsResult Statistics,
     DateTime CriadaEm,
-    DateTime ValidaAte);
+    DateTime ValidaAte) :
+    ISimulacaoGuardada;

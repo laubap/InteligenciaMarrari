@@ -1,7 +1,3 @@
-using System.Globalization;
-using System.Reflection;
-using System.Security.Cryptography;
-using System.Text;
 using IAApi.Configuration.TreinoPerfil;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -1304,71 +1300,17 @@ public class PerfilTagService
     /// Formato invariante: double em "R", data pelos ticks (o
     /// <c>Kind</c> muda entre o objeto em memória e o lido do banco),
     /// texto com o tamanho na frente e nulo marcado à parte.
+    ///
+    /// BACKLOG 45.3: o cálculo passou para <see cref="CarimboLinha"/>, com
+    /// todas as propriedades, como antes (mesmo hash).
     /// </summary>
     public static string CalcularCarimbo(
-        TagPerfilIa? perfil)
-    {
-        if (perfil is null)
-        {
-            return CarimboSemPerfil;
-        }
-
-        var texto =
-            new StringBuilder();
-
-        foreach (var propriedade in
-                 typeof(TagPerfilIa)
-                     .GetProperties(
-                         BindingFlags.Public |
-                         BindingFlags.Instance)
-                     .OrderBy(
-                         item => item.Name,
-                         StringComparer.Ordinal))
-        {
-            texto
-                .Append(propriedade.Name)
-                .Append('=')
-                .Append(
-                    FormatarParaCarimbo(
-                        propriedade.GetValue(perfil)))
-                .Append('\n');
-        }
-
-        return Convert.ToHexString(
-                SHA256.HashData(
-                    Encoding.UTF8.GetBytes(
-                        texto.ToString())))
-            .ToLowerInvariant();
-    }
-
-    private static string FormatarParaCarimbo(
-        object? valor) =>
-        valor switch
-        {
-            null =>
-                "<nulo>",
-
-            string texto =>
-                $"{texto.Length}:{texto}",
-
-            double numero =>
-                numero.ToString(
-                    "R",
-                    CultureInfo.InvariantCulture),
-
-            DateTime data =>
-                data.Ticks.ToString(
-                    CultureInfo.InvariantCulture),
-
-            IFormattable formatavel =>
-                formatavel.ToString(
-                    null,
-                    CultureInfo.InvariantCulture),
-
-            _ =>
-                valor.ToString() ??
-                ""
-        };
+        TagPerfilIa? perfil) =>
+        perfil is null
+            ? CarimboSemPerfil
+            : CarimboLinha.Calcular(
+                perfil,
+                typeof(TagPerfilIa));
 
     /// <summary>
     /// Converte para o horário local do PC, sem informação de fuso: UTC

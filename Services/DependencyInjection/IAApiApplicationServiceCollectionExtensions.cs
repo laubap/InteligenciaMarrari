@@ -51,6 +51,14 @@ public static class IAApiApplicationServiceCollectionExtensions
         services.Configure<IAApi.Configuration.TreinoPerfil.TreinoPerfilOptions>(
             configuration.GetSection(
                 IAApi.Configuration.TreinoPerfil.TreinoPerfilOptions.SectionName));
+        // BACKLOG 45.3: calibração e prévia da relação entre tags. Só lê o
+        // banco e o histórico; o store guarda as prévias por 15 min (aplicar
+        // é a 45.4). Fora de AnomalyDetection: a detecção não lê esta seção.
+        services.AddScoped<RelacaoTagsCalibracaoService>();
+        services.AddSingleton<SimulacaoRelacaoStore>();
+        services.Configure<IAApi.Configuration.RelacaoTags.RelacaoTagsCalibracaoOptions>(
+            configuration.GetSection(
+                IAApi.Configuration.RelacaoTags.RelacaoTagsCalibracaoOptions.SectionName));
         // Coleta local habilitada apenas quando autorizada explicitamente.
         services.AddIntelligenceLabObservability(configuration);
         services.AddScoped<PredictionService>();

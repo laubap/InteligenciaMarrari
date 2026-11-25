@@ -1,0 +1,234 @@
+using System.Globalization;
+using IAApi.Services.AnomalyDetection.RegrasTag;
+
+// BACKLOG 45.3: pedido e resposta da prévia da relação entre tags
+// (POST api/relacoes-tags/simular) e da rota de estados observados
+// (GET api/relacoes-tags/{clienteId}/estados). Nada aqui é gravado.
+
+/// <summary>Corpo do <c>POST api/relacoes-tags/simular</c>.</summary>
+public sealed class SimularRelacaoRequest
+{
+    public string ClienteId { get; set; } = "";
+
+    /// <summary>Relação existente a recalibrar (para comparar com a atual); nulo numa relação nova.</summary>
+    public int? RelacaoId { get; set; }
+
+    public string Nome { get; set; } = "";
+
+    public string TagPrevista { get; set; } = "";
+
+    /// <summary>Tags de entrada; os coeficientes saem da calibração.</summary>
+    public List<string>? Entradas { get; set; }
+
+    /// <summary>Condição de estado opcional (vazia = qualquer estado).</summary>
+    public List<ValorEstado>? Condicao { get; set; }
+
+    /// <summary>Período normal, horário local do PC; recorte [Inicio, Fim).</summary>
+    public DateTime? Inicio { get; set; }
+
+    public DateTime? Fim { get; set; }
+}
+
+/// <summary>Uma tag e um valor de estado (condição pedida ou combinação observada).</summary>
+public sealed class ValorEstado
+{
+    public string Tag { get; set; } = "";
+
+    public double Valor { get; set; }
+}
+
+/// <summary>
+/// Resposta da prévia. Nunca grava (<see cref="Gravado"/> sempre falso). Com
+/// bloqueios, o controller responde <c>400</c> com este corpo, só com os
+/// bloqueios (como no D2b-2 do perfil): candidato, série e avisos vazios.
+/// Bloqueios, avisos e informações no formato <c>{ codigo, mensagem, valor, limite }</c>.
+/// </summary>
+public sealed class SimulacaoRelacaoResultado
+{
+    public string Mensagem { get; set; } = "";
+
+    public bool Gravado { get; } = false;
+
+    public string ClienteId { get; set; } = "";
+
+    public int? RelacaoId { get; set; }
+
+    public string Nome { get; set; } = "";
+
+    public string TagPrevista { get; set; } = "";
+
+    public DateTime Inicio { get; set; }
+
+    public DateTime Fim { get; set; }
+
+    public List<AvisoTreinoPerfil> Bloqueios { get; set; } = [];
+
+    /// <summary>Texto original do Bridge quando a busca falhou; nulo nos outros casos.</summary>
+    public string? DetalheBridge { get; set; }
+
+    /// <summary>Id para aplicar exatamente este candidato (45.4). Nulo com bloqueio.</summary>
+    public string? SimulacaoId { get; set; }
+
+    public DateTime? ValidaAte { get; set; }
+
+    /// <summary>Carimbo da relação atual que a prévia viu (<c>"sem-relacao"</c> numa relação nova).</summary>
+    public string? CarimboAtual { get; set; }
+
+    public CandidatoRelacao? Candidato { get; set; }
+
+    /// <summary>Relação gravada hoje (todas as colunas), quando a prévia é de uma relação existente.</summary>
+    public TagRelacaoIa? Atual { get; set; }
+
+    /// <summary>Minutos de relógio do período.</summary>
+    public int? MinutosPeriodo { get; set; }
+
+    /// <summary>Percentual dos minutos do período com janela avaliável.</summary>
+    public double? Aplicabilidade { get; set; }
+
+    /// <summary>Maior |desvio| ÷ tolerância no próprio período.</summary>
+    public double? FolgaPeriodo { get; set; }
+
+    public IReadOnlyList<PontoSerieRelacao> Serie { get; set; } = [];
+
+    /// <summary>
+    /// Combinações das tags de estado no período: as da condição; sem
+    /// condição, as tags de estado do equipamento cadastradas para o cliente.
+    /// </summary>
+    public List<EstadoObservado> EstadosObservados { get; set; } = [];
+
+    public List<AvisoTreinoPerfil> Avisos { get; set; } = [];
+
+    public List<AvisoTreinoPerfil> Informacoes { get; set; } = [];
+}
+
+/// <summary>
+/// Candidato da prévia: o que a 45.4 grava ao aplicar, sem nova busca.
+/// Imutável (o mesmo objeto fica guardado no store).
+/// </summary>
+public sealed record CandidatoRelacao
+{
+    public string TagPrevista { get; init; } = "";
+
+    public string Nome { get; init; } = "";
+
+    public double Intercepto { get; init; }
+
+    public IReadOnlyList<CoeficienteRelacao> Coeficientes { get; init; } = [];
+
+    /// <summary>Entradas na forma gravada (<c>tag=coeficiente;...</c>, coeficiente em "R").</summary>
+    public string Entradas { get; init; } = "";
+
+    /// <summary>Condição na forma gravada (<c>tag=valor;...</c>); nula = qualquer estado.</summary>
+    public string? CondicaoEstado { get; init; }
+
+    public double Sigma1Minuto { get; init; }
+
+    public double SigmaJanela { get; init; }
+
+    public double ToleranciaDesvio { get; init; }
+
+    public double Multiplicador { get; init; }
+
+    public int JanelaMinutos { get; init; }
+
+    public int PersistenciaMinutos { get; init; }
+
+    public double? R2 { get; init; }
+
+    public int Pontos { get; init; }
+
+    public int JanelasAvaliaveis { get; init; }
+
+    public DateTime PeriodoInicio { get; init; }
+
+    public DateTime PeriodoFim { get; init; }
+
+    /// <summary>
+    /// Linha solta (nunca adicionada a um contexto) com os valores do
+    /// candidato: serve para validar agora e para gravar na 45.4.
+    /// </summary>
+    public TagRelacaoIa ParaLinha(
+        string clienteId,
+        string? simulacaoId = null) =>
+        new()
+        {
+            ClienteId = clienteId,
+            TagName = TagPrevista,
+            Nome = Nome,
+            Ativo = true,
+            Entradas = Entradas,
+            Intercepto = Intercepto,
+            Sigma1Minuto = Sigma1Minuto,
+            ToleranciaDesvio = ToleranciaDesvio,
+            Multiplicador = Multiplicador,
+            CondicaoEstado = CondicaoEstado,
+            JanelaMinutos = JanelaMinutos,
+            PersistenciaMinutos = PersistenciaMinutos,
+            PeriodoInicio = PeriodoInicio,
+            PeriodoFim = PeriodoFim,
+            Pontos = Pontos,
+            R2 = R2,
+            SimulacaoId = simulacaoId
+        };
+
+    /// <summary>Texto canônico das entradas a partir dos coeficientes (o parser da 45.1 confere).</summary>
+    public static string FormatarEntradas(IEnumerable<CoeficienteRelacao> coeficientes) =>
+        EntradasRelacaoMapa.Parse(
+                string.Join(";", coeficientes.Select(c =>
+                    c.Tag + "=" + c.Coeficiente.ToString("R", CultureInfo.InvariantCulture))))
+            .Formatar();
+}
+
+public sealed record CoeficienteRelacao(string Tag, double Coeficiente);
+
+/// <summary>Ponto da série por minuto da prévia (horário local do PC, início do minuto).</summary>
+public sealed class PontoSerieRelacao
+{
+    public DateTime DataHora { get; set; }
+
+    public double? Real { get; set; }
+
+    /// <summary>Nulo quando falta alguma entrada no minuto.</summary>
+    public double? Previsto { get; set; }
+
+    public double? Residuo { get; set; }
+
+    /// <summary>Média dos resíduos da janela que termina no minuto; nulo se a janela não é avaliável.</summary>
+    public double? Desvio { get; set; }
+
+    public bool NaCondicao { get; set; }
+}
+
+/// <summary>Uma combinação de valores das tags de estado e quanto tempo ela durou no período.</summary>
+public sealed class EstadoObservado
+{
+    public List<ValorEstado> Valores { get; set; } = [];
+
+    public int Minutos { get; set; }
+
+    /// <summary>Percentual dos minutos do período.</summary>
+    public double Percentual { get; set; }
+}
+
+/// <summary>Resposta do <c>GET api/relacoes-tags/{clienteId}/estados</c> (só leitura).</summary>
+public sealed class EstadosObservadosResultado
+{
+    public string ClienteId { get; set; } = "";
+
+    public List<string> Tags { get; set; } = [];
+
+    public DateTime Inicio { get; set; }
+
+    public DateTime Fim { get; set; }
+
+    public int? MinutosPeriodo { get; set; }
+
+    /// <summary>Minutos do período em que falta leitura de alguma das tags.</summary>
+    public int? MinutosSemLeitura { get; set; }
+
+    public List<EstadoObservado> Combinacoes { get; set; } = [];
+
+    public List<AvisoTreinoPerfil> Bloqueios { get; set; } = [];
+
+    public string? DetalheBridge { get; set; }
+}
