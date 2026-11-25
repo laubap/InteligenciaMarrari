@@ -1199,7 +1199,10 @@ public static class Cp300Replay
             EstadosEquipamento = plano.EstadosEquipamento.Where(e => noReplay.Contains(e.Linha.TagName)).ToList(),
             FaixasValidas = plano.FaixasValidas.Where(l => noReplay.Contains(l.TagName)).ToList(),
             ValoresCongelados = plano.ValoresCongelados.Where(l => noReplay.Contains(l.TagName)).ToList(),
-            SomenteEvidenciaIndependente = plano.SomenteEvidenciaIndependente.Where(l => noReplay.Contains(l.TagName)).ToList()
+            SomenteEvidenciaIndependente = plano.SomenteEvidenciaIndependente.Where(l => noReplay.Contains(l.TagName)).ToList(),
+            // BACKLOG 44 (etapa 44.1): o balanco de massa ainda nao e carregado no
+            // replay; entra com o detector e o --detector-balanco (etapa 44.2).
+            BalancosMassa = []
         };
 
         // Equipamentos so existem no banco em memoria; o nome vem do arquivo.

@@ -120,6 +120,53 @@ public static class RegrasTagValidacao
         return erros;
     }
 
+    /// <summary>BACKLOG 44: balanço de massa (tag = nível; vazões em <c>Fluxos</c>).</summary>
+    public static IReadOnlyList<string> Validar(TagBalancoMassaIa linha)
+    {
+        ArgumentNullException.ThrowIfNull(linha);
+        var erros = Comuns(linha.ClienteId, linha.TagName, linha.Observacao);
+
+        if (!FluxosBalancoMapa.TryParse(linha.Fluxos, out var fluxos, out var erroFluxos))
+            erros.Add("Fluxos: " + erroFluxos);
+        else if (!string.IsNullOrWhiteSpace(linha.TagName) && fluxos!.Contem(linha.TagName))
+            erros.Add("Fluxos: a tag do nível não pode ser uma das vazões do próprio balanço.");
+
+        if (!Positivo(linha.Coeficiente))
+            erros.Add("Coeficiente deve ser finito e > 0.");
+        if (!double.IsFinite(linha.Vies))
+            erros.Add("Vies deve ser finito.");
+        if (!Positivo(linha.ToleranciaDeficit))
+            erros.Add("ToleranciaDeficit deve ser finita e > 0.");
+
+        if (linha.SaltoMaximoPorMinuto is { } salto)
+        {
+            if (!Positivo(salto))
+                erros.Add("SaltoMaximoPorMinuto deve ser finito e > 0 (ou vazio, sem a regra).");
+            else if (Positivo(linha.ToleranciaDeficit) && salto <= linha.ToleranciaDeficit)
+                // Com o salto menor que a tolerância, todo déficit seria tratado como descontinuidade.
+                erros.Add("SaltoMaximoPorMinuto deve ser maior que ToleranciaDeficit.");
+        }
+
+        if (linha.JanelaMinutos is { } janela && (janela < 1 || janela > MinutosMaximos))
+            erros.Add($"JanelaMinutos deve estar entre 1 e {MinutosMaximos}, ou vazia (padrão).");
+        if (linha.PersistenciaMinutos is { } persistencia && (persistencia < 1 || persistencia > MinutosMaximos))
+            erros.Add($"PersistenciaMinutos deve estar entre 1 e {MinutosMaximos}, ou vazia (padrão).");
+
+        var minimo = linha.NivelMinimoAplicavel;
+        var maximo = linha.NivelMaximoAplicavel;
+        if (minimo is { } nmin && !double.IsFinite(nmin))
+            erros.Add("NivelMinimoAplicavel deve ser finito (ou vazio).");
+        if (maximo is { } nmax && !double.IsFinite(nmax))
+            erros.Add("NivelMaximoAplicavel deve ser finito (ou vazio).");
+        if (minimo is { } a && maximo is { } b && double.IsFinite(a) && double.IsFinite(b) && b <= a)
+            erros.Add("NivelMaximoAplicavel deve ser maior que NivelMinimoAplicavel.");
+
+        if (linha.EquipamentoIaId is <= 0)
+            erros.Add("EquipamentoIaId deve indicar um equipamento cadastrado (ou ficar vazio).");
+
+        return erros;
+    }
+
     public static bool TemAjuste(TagValorCongeladoIa linha) =>
         linha.MinimoPontos is not null || linha.MinimoMinutos is not null || linha.ToleranciaIgualdade is not null ||
         linha.MinutosRepouso is not null || linha.JanelaAnteriorPontos is not null ||

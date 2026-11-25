@@ -441,6 +441,163 @@ public sealed class CadastroRegrasTagTests : IDisposable
     }
 
     // ------------------------------------------------------------------
+    // BACKLOG 44 (etapa 44.1): balanco de massa (TagsBalancosMassaIa)
+    // ------------------------------------------------------------------
+
+    // ENTRA nao esta em TagsIaConfig (vazao so lida no historico); VIDA esta.
+    private const string RegrasComBalanco = """
+        {
+          "cliente": "PLANTA-A",
+          "faixaValida": [ { "tag": "NIVEL", "minimo": 0, "maximo": 500 } ],
+          "balancoMassa": [ { "tag": "NIVEL", "fluxos": "ENTRA=1;VIDA=-0.5", "coeficiente": 0.04, "toleranciaDeficit": 2.5,
+                              "saltoMaximoPorMinuto": 30, "equipamento": "Motor 1", "observacao": "fisica, a confirmar" } ]
+        }
+        """;
+
+    private const string LinhaBalanco =
+        "PLANTA-A NIVEL balanco-massa | Ativo=1 | Fluxos=ENTRA=+1;VIDA=-0.5 Coeficiente=0.04 Vies=0 ToleranciaDeficit=2.5 " +
+        "SaltoMaximo=30 Janela=(padrao) Persistencia=(padrao) Nivel=[-, -] Equipamento=Motor 1 | obs: fisica, a confirmar";
+
+    [Fact]
+    public async Task Balanco_SimulacaoGravarEListar_LidoDeVoltaIgualAoPlano()
+    {
+        var banco = CriarBanco();
+        var hash = Hash(banco);
+
+        var simulacao = await CadastroRegrasTag.RunAsync(Opcoes(banco, Arquivo(RegrasComBalanco)));
+        Assert.False(simulacao.Gravado);
+        Assert.Contains(LinhaBalanco, simulacao.Planejado.Select(r => r.Descrever()));
+        Assert.Equal(hash, Hash(banco));
+
+        var resultado = await CadastroRegrasTag.RunAsync(Opcoes(banco, Arquivo(RegrasComBalanco), gravar: true));
+
+        Assert.True(resultado.Gravado);
+        Assert.Equal(2, resultado.Depois.Count);
+        Assert.Contains(LinhaBalanco, resultado.Depois.Select(r => r.Descrever()));
+        await using (var db = Contexto(banco))
+        {
+            var linha = await db.TagsBalancosMassaIa.AsNoTracking().Include(b => b.EquipamentoIa).SingleAsync();
+            Assert.Equal((Cliente, "NIVEL", "ENTRA=+1;VIDA=-0.5"), (linha.ClienteId, linha.TagName, linha.Fluxos));
+            Assert.Equal((0.04, 0.0, 2.5, 30.0), (linha.Coeficiente, linha.Vies, linha.ToleranciaDeficit, linha.SaltoMaximoPorMinuto!.Value));
+            Assert.Equal("Motor 1", linha.EquipamentoIa!.Nome);
+            Assert.True(linha.Ativo);
+        }
+
+        var listar = await CadastroRegrasTag.RunAsync(Opcoes(banco, arquivo: null, acao: CadastroRegrasTagAcao.Listar));
+        Assert.Contains(LinhaBalanco, listar.Antes.Select(r => r.Descrever()));
+    }
+
+    [Fact]
+    public async Task Balanco_SemEquipamento_GravaNulo()
+    {
+        var banco = CriarBanco(equipamentos: []);
+        const string json = """
+            { "cliente": "PLANTA-A",
+              "balancoMassa": [ { "tag": "NIVEL", "fluxos": "ENTRA=1", "coeficiente": 1, "toleranciaDeficit": 1 } ] }
+            """;
+
+        var resultado = await CadastroRegrasTag.RunAsync(Opcoes(banco, Arquivo(json), gravar: true));
+
+        Assert.Contains("Equipamento=-", Assert.Single(resultado.Depois).Parametros);
+        await using var db = Contexto(banco);
+        Assert.Null((await db.TagsBalancosMassaIa.AsNoTracking().SingleAsync()).EquipamentoIaId);
+    }
+
+    [Fact]
+    public async Task Balanco_TagsComPrefixoNoBanco_NivelEVazoesComAGrafiaDoBanco()
+    {
+        var banco = CriarBanco(tags: ["PLANTA-A.VIDA", "PLANTA-A.M1.EST", "PLANTA-A.NIVEL"]);
+        const string json = """
+            { "cliente": "PLANTA-A",
+              "balancoMassa": [ { "tag": "NIVEL", "fluxos": "ENTRA=1;VIDA=-0.5;OUTRO.SAI=-1", "coeficiente": 1, "toleranciaDeficit": 1 } ] }
+            """;
+
+        await CadastroRegrasTag.RunAsync(Opcoes(banco, Arquivo(json), gravar: true));
+
+        await using var db = Contexto(banco);
+        var linha = await db.TagsBalancosMassaIa.AsNoTracking().SingleAsync();
+        Assert.Equal("PLANTA-A.NIVEL", linha.TagName);
+        // Monitorada: grafia de TagsIaConfig; sem '.': ganha o prefixo; com '.': como veio.
+        Assert.Equal("PLANTA-A.ENTRA=+1;PLANTA-A.VIDA=-0.5;OUTRO.SAI=-1", linha.Fluxos);
+    }
+
+    [Fact]
+    public async Task Balanco_NivelNaoMonitorado_OuEquipamentoAusente_Recusa()
+    {
+        var semNivel = CriarBanco(tags: ["VIDA"]);
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            CadastroRegrasTag.RunAsync(Opcoes(semNivel, Arquivo(RegrasComBalanco), gravar: true)));
+        Assert.Contains("NIVEL: nao esta em TagsIaConfig do cliente PLANTA-A", ex.Message);
+
+        var semEquipamento = CriarBanco(equipamentos: []);
+        var hash = Hash(semEquipamento);
+        var ex2 = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            CadastroRegrasTag.RunAsync(Opcoes(semEquipamento, Arquivo(RegrasComBalanco), gravar: true)));
+        Assert.Contains("equipamento 'Motor 1' nao esta cadastrado no cliente PLANTA-A", ex2.Message);
+        Assert.Equal(hash, Hash(semEquipamento));
+        Assert.Equal(0, ContarRegras(semEquipamento));
+    }
+
+    [Fact]
+    public async Task Balanco_VazaoProibida_NoArquivoOuPeloNomeGravado_Recusa()
+    {
+        var banco = CriarBanco();
+        var ex = await Assert.ThrowsAsync<FormatException>(() =>
+            CadastroRegrasTag.RunAsync(Opcoes(banco, Arquivo(RegrasComBalanco), gravar: true, proibida: t => t == "ENTRA")));
+        Assert.Contains("a vazão ENTRA está na lista de tags proibidas", ex.Message);
+
+        var comPrefixo = CriarBanco(tags: ["PLANTA-A.VIDA", "PLANTA-A.NIVEL"]);
+        var ex2 = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            CadastroRegrasTag.RunAsync(Opcoes(comPrefixo, Arquivo(RegrasComBalanco), gravar: true, proibida: t => t == "PLANTA-A.ENTRA")));
+        Assert.Contains("a vazao PLANTA-A.ENTRA esta na lista de tags proibidas do cliente", ex2.Message);
+        Assert.Equal(0, ContarRegras(comPrefixo));
+    }
+
+    [Fact]
+    public async Task Balanco_Desativar_ERemover_SoDoCliente_ECargaUnica()
+    {
+        var banco = CriarBanco();
+        await CadastroRegrasTag.RunAsync(Opcoes(banco, Arquivo(RegrasComBalanco), gravar: true));
+
+        // Carga unica vale tambem para um cliente com balanco.
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            CadastroRegrasTag.RunAsync(Opcoes(banco, Arquivo(RegrasComBalanco), gravar: true)));
+        Assert.Contains("ja tem 2 regra(s) cadastrada(s)", ex.Message);
+
+        var desativar = await CadastroRegrasTag.RunAsync(Opcoes(banco, arquivo: null, acao: CadastroRegrasTagAcao.Desativar, gravar: true));
+        Assert.All(desativar.Depois, r => Assert.False(r.Ativo));
+        await using (var db = Contexto(banco))
+        {
+            var linha = await db.TagsBalancosMassaIa.AsNoTracking().SingleAsync();
+            Assert.False(linha.Ativo);
+            Assert.NotNull(linha.DataAtualizacao);
+            db.TagsIaConfig.Add(new TagIaConfig { ClienteId = "OUTRA", TagName = "N", IaAtiva = true });
+            db.TagsBalancosMassaIa.Add(new TagBalancoMassaIa
+                { ClienteId = "OUTRA", TagName = "N", Fluxos = "E=+1", Coeficiente = 1, ToleranciaDeficit = 1 });
+            await db.SaveChangesAsync();
+        }
+
+        var remover = await CadastroRegrasTag.RunAsync(Opcoes(banco, arquivo: null, acao: CadastroRegrasTagAcao.Remover, gravar: true));
+
+        Assert.Empty(remover.Depois);
+        Assert.Equal(0, ContarRegras(banco, Cliente));
+        Assert.Equal(1, ContarRegras(banco, "OUTRA"));
+    }
+
+    [Fact]
+    public async Task BancoComA5SemAMigrationT44_Recusa_SemGravar()
+    {
+        var banco = CriarBanco(ateMigracao: "20261124193324_T43_A5_SomenteEvidenciaIndependente");
+        var hash = Hash(banco);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            CadastroRegrasTag.RunAsync(Opcoes(banco, Arquivo(Regras), gravar: true)));
+
+        Assert.Contains("nao tem a migration T44_BalancoMassa", ex.Message);
+        Assert.Equal(hash, Hash(banco));
+    }
+
+    // ------------------------------------------------------------------
     // Tags proibidas lidas da configuracao (mesma secao da API)
     // ------------------------------------------------------------------
 
@@ -538,8 +695,17 @@ public sealed class CadastroRegrasTagTests : IDisposable
         return db.TagsContadoresVidaIa.AsNoTracking().AsEnumerable().Count(l => Filtro(l.ClienteId, l.Ativo)) +
                db.TagsEstadosEquipamentoIa.AsNoTracking().AsEnumerable().Count(l => Filtro(l.ClienteId, l.Ativo)) +
                db.TagsFaixasValidasIa.AsNoTracking().AsEnumerable().Count(l => Filtro(l.ClienteId, l.Ativo)) +
-               db.TagsValoresCongeladosIa.AsNoTracking().AsEnumerable().Count(l => Filtro(l.ClienteId, l.Ativo));
+               db.TagsValoresCongeladosIa.AsNoTracking().AsEnumerable().Count(l => Filtro(l.ClienteId, l.Ativo)) +
+               // BACKLOG 44: tabela do balanco (vazia nos testes da T43 sem balanco).
+               (TabelaBalancoExiste(db)
+                   ? db.TagsBalancosMassaIa.AsNoTracking().AsEnumerable().Count(l => Filtro(l.ClienteId, l.Ativo))
+                   : 0);
     }
+
+    private static bool TabelaBalancoExiste(AppDbContext db) =>
+        db.Database.SqlQueryRaw<int>(
+            "SELECT COUNT(*) AS \"Value\" FROM sqlite_master WHERE type = 'table' AND name = 'TagsBalancosMassaIa'")
+            .AsEnumerable().Single() > 0;
 
     private static string Hash(string arquivo)
     {

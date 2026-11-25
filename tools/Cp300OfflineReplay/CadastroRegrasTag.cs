@@ -10,7 +10,8 @@ namespace IAApi.Cp300OfflineReplay;
 
 // Subcomando "cadastrar-regras" (BACKLOG 43, G0 parte 1): carga das regras por
 // tag (contador de vida, estado do equipamento, faixa valida, ajuste do valor
-// congelado) a partir de um arquivo JSON, para QUALQUER cliente.
+// congelado e, pela BACKLOG 44, balanco de massa) a partir de um arquivo JSON,
+// para QUALQUER cliente.
 //
 // Mesma infraestrutura e mesmas regras do cadastrar-regimes (CadastroBanco):
 //   - nunca cria banco; sem --gravar so le (conexao somente leitura);
@@ -34,7 +35,7 @@ public enum CadastroRegrasTagAcao
     /// <summary>Ativo = false em todas as regras do cliente (rollback sem apagar).</summary>
     Desativar,
 
-    /// <summary>Apaga as regras do cliente nas 4 tabelas.</summary>
+    /// <summary>Apaga as regras do cliente nas tabelas de regras (4 da T43 + balanco da T44).</summary>
     Remover
 }
 
@@ -75,6 +76,8 @@ public sealed record RegraTagCadastrada(
     public const string ValorCongelado = "valor-congelado";
     /// <summary>BACKLOG 43 (A5): TagsIaConfig.SomenteEvidenciaIndependente = true.</summary>
     public const string SomenteEvidencia = "somente-evidencia";
+    /// <summary>BACKLOG 44: TagsBalancosMassaIa.</summary>
+    public const string BalancoMassa = "balanco-massa";
 
     public string Descrever() =>
         $"{ClienteId} {TagName} {Tipo} | Ativo={(Ativo ? 1 : 0)} | {Parametros}" +
@@ -95,6 +98,9 @@ public static class CadastroRegrasTag
 
     /// <summary>BACKLOG 43 (A5): coluna TagsIaConfig.SomenteEvidenciaIndependente.</summary>
     public const string MigracaoA5 = "_T43_A5_SomenteEvidenciaIndependente";
+
+    /// <summary>BACKLOG 44: tabela TagsBalancosMassaIa.</summary>
+    public const string MigracaoT44 = "_T44_BalancoMassa";
 
     public static async Task<CadastroRegrasTagResultado> RunAsync(CadastroRegrasTagOptions options)
     {
@@ -131,6 +137,8 @@ public static class CadastroRegrasTag
             "O banco nao tem a migration T43 (T43_AddRegrasTag; BACKLOG 43). Nada foi feito.");
         CadastroBanco.ConferirMigracao(connection, MigracaoA5,
             "O banco nao tem a migration T43_A5_SomenteEvidenciaIndependente (BACKLOG 43, A5). Nada foi feito.");
+        CadastroBanco.ConferirMigracao(connection, MigracaoT44,
+            "O banco nao tem a migration T44_BalancoMassa (BACKLOG 44). Nada foi feito.");
 
         var dbOptions = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
         await using var db = new AppDbContext(dbOptions);
@@ -158,6 +166,7 @@ public static class CadastroRegrasTag
                 db.TagsEstadosEquipamentoIa.AddRange(linhas.EstadosEquipamento);
                 db.TagsFaixasValidasIa.AddRange(linhas.FaixasValidas);
                 db.TagsValoresCongeladosIa.AddRange(linhas.ValoresCongelados);
+                db.TagsBalancosMassaIa.AddRange(linhas.BalancosMassa);
                 await DefinirSomenteEvidenciaAsync(db, clienteId, linhas.SomenteEvidencia);
                 await db.SaveChangesAsync();
                 return await ConferirEConfirmarAsync(db, transacao, clienteId, log, acao, antes, planejado);
@@ -182,6 +191,8 @@ public static class CadastroRegrasTag
                     (l.Ativo, l.DataAtualizacao) = (false, agora);
                 foreach (var l in await db.TagsValoresCongeladosIa.Where(l => l.ClienteId == clienteId).ToListAsync())
                     (l.Ativo, l.DataAtualizacao) = (false, agora);
+                foreach (var l in await db.TagsBalancosMassaIa.Where(l => l.ClienteId == clienteId).ToListAsync())
+                    (l.Ativo, l.DataAtualizacao) = (false, agora);
                 await DefinirSomenteEvidenciaAsync(db, clienteId, []);
                 await db.SaveChangesAsync();
                 return await ConferirEConfirmarAsync(db, transacao, clienteId, log, acao, antes, planejado);
@@ -199,6 +210,7 @@ public static class CadastroRegrasTag
                 db.TagsEstadosEquipamentoIa.RemoveRange(await db.TagsEstadosEquipamentoIa.Where(l => l.ClienteId == clienteId).ToListAsync());
                 db.TagsFaixasValidasIa.RemoveRange(await db.TagsFaixasValidasIa.Where(l => l.ClienteId == clienteId).ToListAsync());
                 db.TagsValoresCongeladosIa.RemoveRange(await db.TagsValoresCongeladosIa.Where(l => l.ClienteId == clienteId).ToListAsync());
+                db.TagsBalancosMassaIa.RemoveRange(await db.TagsBalancosMassaIa.Where(l => l.ClienteId == clienteId).ToListAsync());
                 await DefinirSomenteEvidenciaAsync(db, clienteId, []);
                 await db.SaveChangesAsync();
                 return await ConferirEConfirmarAsync(db, transacao, clienteId, log, acao, antes, planejado);
@@ -218,6 +230,9 @@ public static class CadastroRegrasTag
     {
         /// <summary>BACKLOG 43 (A5): tags (grafia de TagsIaConfig) com a opcao "so evidencia independente" ligada.</summary>
         public IReadOnlyList<string> SomenteEvidencia { get; init; } = [];
+
+        /// <summary>BACKLOG 44: balancos de massa (nivel e vazoes com a grafia resolvida).</summary>
+        public IReadOnlyList<TagBalancoMassaIa> BalancosMassa { get; init; } = [];
     }
 
     /// <summary>
@@ -301,13 +316,52 @@ public static class CadastroRegrasTag
             }
         }
 
+        // BACKLOG 44: vazoes do balanco. Nao precisam estar em TagsIaConfig (so
+        // sao lidas no historico); a grafia segue a convencao do cadastrar-regimes:
+        // a de TagsIaConfig, se a vazao estiver la; senao, o prefixo "<cliente>."
+        // quando o nivel ganhou o prefixo e a vazao nao tem '.'; senao, como veio.
+        var balancos = new List<TagBalancoMassaIa>();
+        foreach (var (linha, equipamento) in plano.BalancosMassa)
+        {
+            var nivelArquivo = linha.TagName;
+            Renomear(linha, x => x.TagName, (x, n) => x.TagName = n, x => x.DataCriacao = agora);
+            if (!nomes.ContainsKey(nivelArquivo))
+                continue; // erro ja registrado (nivel fora de TagsIaConfig ou proibido)
+
+            var nivelGanhouPrefixo = linha.TagName.StartsWith(prefixo, StringComparison.OrdinalIgnoreCase) &&
+                                     !nivelArquivo.StartsWith(prefixo, StringComparison.OrdinalIgnoreCase);
+            string NomeVazao(string vazao) =>
+                CadastroBanco.ResolverMonitorada(monitoradas, clienteId, vazao) ??
+                (nivelGanhouPrefixo && !vazao.Contains('.') ? prefixo + vazao : vazao);
+
+            if (FluxosBalancoMapa.TryParse(linha.Fluxos, out var mapa, out _))
+            {
+                var resolvido = mapa!.Renomear(NomeVazao);
+                // Defesa extra: a lista vale tambem para o nome gravado.
+                foreach (var fluxo in resolvido.Fluxos.Where(f => tagProibida?.Invoke(f.Tag) == true))
+                    erros.Add($"{linha.TagName}: a vazao {fluxo.Tag} esta na lista de tags proibidas do cliente.");
+                linha.Fluxos = resolvido.Formatar();
+            }
+
+            if (equipamento is not null)
+            {
+                if (Equipamento(equipamento) is not { } id)
+                    continue;
+                linha.EquipamentoIaId = id;
+            }
+
+            erros.AddRange(RegrasTagValidacao.Validar(linha).Select(e => $"{linha.TagName}: {e}"));
+            balancos.Add(linha);
+        }
+
         // Dois nomes do arquivo podem virar o mesmo nome gravado.
         foreach (var (secao, tags) in new (string, IEnumerable<string>)[]
                  {
                      ("contadorVida", contadores.Select(l => l.TagName)),
                      ("estadoEquipamento", estados.Select(l => l.TagName)),
                      ("faixaValida", faixas.Select(l => l.TagName)),
-                     ("valorCongelado", congelados.Select(l => l.TagName))
+                     ("valorCongelado", congelados.Select(l => l.TagName)),
+                     ("balancoMassa", balancos.Select(l => l.TagName))
                  })
         {
             foreach (var repetida in tags.GroupBy(t => t, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
@@ -324,7 +378,11 @@ public static class CadastroRegrasTag
             .Distinct(StringComparer.Ordinal)
             .ToList();
 
-        return new LinhasRegras(contadores, estados, faixas, congelados) { SomenteEvidencia = somenteEvidencia };
+        return new LinhasRegras(contadores, estados, faixas, congelados)
+        {
+            SomenteEvidencia = somenteEvidencia,
+            BalancosMassa = balancos
+        };
     }
 
     private static async Task RecusarSeClienteJaTemRegraAsync(AppDbContext db, string clienteId)
@@ -335,6 +393,7 @@ public static class CadastroRegrasTag
         clientes.AddRange(await db.TagsEstadosEquipamentoIa.AsNoTracking().Select(l => l.ClienteId).ToListAsync());
         clientes.AddRange(await db.TagsFaixasValidasIa.AsNoTracking().Select(l => l.ClienteId).ToListAsync());
         clientes.AddRange(await db.TagsValoresCongeladosIa.AsNoTracking().Select(l => l.ClienteId).ToListAsync());
+        clientes.AddRange(await db.TagsBalancosMassaIa.AsNoTracking().Select(l => l.ClienteId).ToListAsync());
         clientes.AddRange(await db.TagsIaConfig.AsNoTracking().Where(c => c.SomenteEvidenciaIndependente).Select(c => c.ClienteId).ToListAsync());
         var existentes = clientes.Count(c => string.Equals(c?.Trim(), clienteId, StringComparison.OrdinalIgnoreCase));
         if (existentes > 0)
@@ -383,7 +442,8 @@ public static class CadastroRegrasTag
         {
             SomenteEvidencia = await db.TagsIaConfig.AsNoTracking()
                 .Where(c => c.ClienteId == clienteId && c.SomenteEvidenciaIndependente)
-                .Select(c => c.TagName).ToListAsync()
+                .Select(c => c.TagName).ToListAsync(),
+            BalancosMassa = await db.TagsBalancosMassaIa.AsNoTracking().Where(l => l.ClienteId == clienteId).ToListAsync()
         };
         return Descrever(linhas, await NomesEquipamentosAsync(db, clienteId), clienteId);
     }
@@ -416,6 +476,13 @@ public static class CadastroRegrasTag
             $"MinimoPontos={I(l.MinimoPontos)} MinimoMinutos={N(l.MinimoMinutos)} ToleranciaIgualdade={N(l.ToleranciaIgualdade)} " +
             $"MinutosRepouso={N(l.MinutosRepouso)} JanelaAnteriorPontos={I(l.JanelaAnteriorPontos)} " +
             $"TaxaMaximaPassosIguaisAntes={N(l.TaxaMaximaPassosIguaisAntes)}",
+            l.Observacao)));
+        regras.AddRange(linhas.BalancosMassa.Select(l => new RegraTagCadastrada(
+            RegraTagCadastrada.BalancoMassa, l.ClienteId, l.TagName, l.Ativo,
+            $"Fluxos={l.Fluxos} Coeficiente={N(l.Coeficiente)} Vies={N(l.Vies)} ToleranciaDeficit={N(l.ToleranciaDeficit)} " +
+            $"SaltoMaximo={N(l.SaltoMaximoPorMinuto, "(sem regra)")} Janela={I(l.JanelaMinutos)} " +
+            $"Persistencia={I(l.PersistenciaMinutos)} Nivel=[{N(l.NivelMinimoAplicavel, "-")}, {N(l.NivelMaximoAplicavel, "-")}] " +
+            $"Equipamento={(l.EquipamentoIaId is { } eq ? equipamentos.GetValueOrDefault(eq) ?? "#" + I(eq) : "-")}",
             l.Observacao)));
         regras.AddRange(linhas.SomenteEvidencia.Select(tag => new RegraTagCadastrada(
             RegraTagCadastrada.SomenteEvidencia, clienteId, tag, true,

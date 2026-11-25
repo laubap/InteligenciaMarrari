@@ -26,15 +26,17 @@ public class SomenteEvidenciaLeituraTests
     // ------------------------------------------------------------------
 
     [Fact]
-    public void A5_EhAUltima_VemLogoDepoisDaT43_ESemMudancaPendente()
+    public void A5_VemLogoDepoisDaT43_ESemMudancaPendente()
     {
         using var connection = M.AbrirConexao();
         using var context = M.CriarContexto(connection);
 
         var migracoes = context.Database.GetMigrations().ToList();
 
-        Assert.EndsWith("_" + MigracaoA5, migracoes[^1]);
-        Assert.Equal(MigracaoT43, migracoes[^2]);
+        // BACKLOG 44 (25/11): a T44_BalancoMassa veio depois da A5.
+        var a5 = migracoes.FindIndex(m => m.EndsWith("_" + MigracaoA5, StringComparison.Ordinal));
+        Assert.True(a5 > 0);
+        Assert.Equal(MigracaoT43, migracoes[a5 - 1]);
         Assert.False(context.Database.HasPendingModelChanges());
     }
 

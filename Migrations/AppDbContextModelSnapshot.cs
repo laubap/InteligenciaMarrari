@@ -822,6 +822,80 @@ namespace IAApi.Migrations
                     b.ToTable("ProcessoTagsIa");
                 });
 
+            modelBuilder.Entity("TagBalancoMassaIa", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ClienteId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("Coeficiente")
+                        .HasColumnType("REAL");
+
+                    b.Property<DateTime?>("DataAtualizacao")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("DataCriacao")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("EquipamentoIaId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Fluxos")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("JanelaMinutos")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double?>("NivelMaximoAplicavel")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("NivelMinimoAplicavel")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("Observacao")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("PersistenciaMinutos")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double?>("SaltoMaximoPorMinuto")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("TagName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("ToleranciaDeficit")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("Vies")
+                        .HasColumnType("REAL");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EquipamentoIaId");
+
+                    b.HasIndex("ClienteId", "TagName")
+                        .IsUnique();
+
+                    b.ToTable("TagsBalancosMassaIa", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TagsBalancosMassaIa_Coeficiente", "\"Coeficiente\" > 0");
+
+                            t.HasCheckConstraint("CK_TagsBalancosMassaIa_Fluxos", "length(\"Fluxos\") > 0");
+
+                            t.HasCheckConstraint("CK_TagsBalancosMassaIa_Tolerancia", "\"ToleranciaDeficit\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("TagComportamentoIa", b =>
                 {
                     b.Property<int>("Id")
@@ -1699,6 +1773,16 @@ namespace IAApi.Migrations
                         .IsRequired();
 
                     b.Navigation("ProcessoIa");
+                });
+
+            modelBuilder.Entity("TagBalancoMassaIa", b =>
+                {
+                    b.HasOne("EquipamentoIa", "EquipamentoIa")
+                        .WithMany()
+                        .HasForeignKey("EquipamentoIaId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("EquipamentoIa");
                 });
 
             modelBuilder.Entity("TagComportamentoOcorrenciaIa", b =>

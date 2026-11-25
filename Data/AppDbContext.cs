@@ -28,6 +28,8 @@ public DbSet<TagRegimeOperacionalIa> TagsRegimesOperacionaisIa { get; set; } = n
     public DbSet<TagEstadoEquipamentoIa> TagsEstadosEquipamentoIa { get; set; } = null!;
     public DbSet<TagFaixaValidaIa> TagsFaixasValidasIa { get; set; } = null!;
     public DbSet<TagValorCongeladoIa> TagsValoresCongeladosIa { get; set; } = null!;
+    // BACKLOG 44: balanço de massa de um reservatório (tag de nível + vazões).
+    public DbSet<TagBalancoMassaIa> TagsBalancosMassaIa { get; set; } = null!;
     public DbSet<AnomaliaDetectada> AnomaliasDetectadas { get; set; } = null!;
     public DbSet<AnomaliaDependenciaDetectada> AnomaliaDependenciasDetectadas { get; set; } = null!;
     public DbSet<ProcessoIa> ProcessosIa { get; set; } = null!;
@@ -144,6 +146,32 @@ modelBuilder.Entity<TagRegimeOperacionalIa>()
         modelBuilder.Entity<TagValorCongeladoIa>(entity =>
         {
             entity.ToTable("TagsValoresCongeladosIa");
+
+            entity.HasIndex(x => new { x.ClienteId, x.TagName })
+                .IsUnique();
+        });
+
+        // BACKLOG 44: mesmo padrão das regras da T43.
+        modelBuilder.Entity<TagBalancoMassaIa>(entity =>
+        {
+            entity.ToTable("TagsBalancosMassaIa", table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_TagsBalancosMassaIa_Coeficiente",
+                    "\"Coeficiente\" > 0");
+                table.HasCheckConstraint(
+                    "CK_TagsBalancosMassaIa_Tolerancia",
+                    "\"ToleranciaDeficit\" > 0");
+                table.HasCheckConstraint(
+                    "CK_TagsBalancosMassaIa_Fluxos",
+                    "length(\"Fluxos\") > 0");
+            });
+
+            // Restrict, como no estado do equipamento.
+            entity.HasOne(x => x.EquipamentoIa)
+                .WithMany()
+                .HasForeignKey(x => x.EquipamentoIaId)
+                .OnDelete(DeleteBehavior.Restrict);
 
             entity.HasIndex(x => new { x.ClienteId, x.TagName })
                 .IsUnique();
