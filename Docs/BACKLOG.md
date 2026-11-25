@@ -2776,7 +2776,7 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
   | A3 | Estado do equipamento + placar (`bombas.estado`, `ALVO.estado`, `estendeEnquanto` no mapa json; TAG45 na falha 11) | 2 | ✅ **24/11, aprovada pela responsável; commit "T43 A3"** (ver "A3" abaixo e `dados/27_2/estado/resumo.md`): falha 01 às +0 na TAG42; 0 falsos a mais em 09–13/11; preset 2 com 0 falsos a mais com a extensão e +15 (TAG42 15:29–15:43) sem ela; 0 minutos 1→0; 6 da média sem nenhum alarme na TAG42/43/45 |
   | A2 | Contador de vida | 1,5 | ✅ **24/11, aprovada pela responsável com 1 ressalva; commit "T43 A2"** (ver "A2" abaixo e `dados/27_2/contador/resumo.md`): falha 30 às **+1** (TAG40, 17:00; congelado às +10); falha 32 detectada às **+10** (18:44–18:46; depois 9 min seguidos); 0 falsos a mais (09–13/11 358 → 358; preset 2 58 → 58); 0 minutos 1→0; 32 confirmações = as 32 da conferência offline. **Ressalva aceita (como na A1.1):** 17:14 e 19:04 no preset 4, 1º minuto depois das falhas 30 e 32, com avanço de 15 no dado; TAG40 recusada pela decisão 9 só no preset 4 |
   | G1 | Mensagem no formatador | 0,5 | — |
-  | A5 | TAG34–37 sem regime (perfis via `simular-perfis`) | 1 | ❌ **24/11, medida, NÃO aprovada pela responsável** (+125 falsos nas janelas normais; ver "A5 sem regime" abaixo e `dados/27_2/tag34_37/resumo.md`): falha 08 às +1 (TAG35, média); falha 25 às +10 (TAG34, valor congelado); falha 09 não detectada pelo placar (TAG36 excluída pela P21); falsos fora 09–13/11 **358 → 483** e preset 2 **58 → 136**, todos da média. **A5 com regime também medida e NÃO aprovada (24/11):** 09–13/11 **358 → 1.027**; preset 2 **58 → 176**. Decisão: TAG34–37 "só regras" (congelado + faixa), por opção genérica de cadastro. 🔶 **Opção só evidência independente: código pronto, medição s20 pendente (24/11; ver "43.A5")** |
+  | A5 | TAG34–37 sem regime (perfis via `simular-perfis`) | 1 | ❌ **24/11, medida, NÃO aprovada pela responsável** (+125 falsos nas janelas normais; ver "A5 sem regime" abaixo e `dados/27_2/tag34_37/resumo.md`): falha 08 às +1 (TAG35, média); falha 25 às +10 (TAG34, valor congelado); falha 09 não detectada pelo placar (TAG36 excluída pela P21); falsos fora 09–13/11 **358 → 483** e preset 2 **58 → 136**, todos da média. **A5 com regime também medida e NÃO aprovada (24/11):** 09–13/11 **358 → 1.027**; preset 2 **58 → 176**. Decisão: TAG34–37 "só regras" (congelado + faixa), por opção genérica de cadastro. ✅ **Opção só evidência independente (commit `5312a35`) medida na `s20` (25/11; ver "43.A5"): aceite atendido.** Falha 25 às +10 (TAG34, congelado); falsos 09–13/11 **358 → 358** e preset 2 **58 → 58**; 16 tags idênticas; 6 da média com 0 alarmes na TAG34–37. 08 e 09 **não detectadas, limitação: inércia térmica** |
   | A6 | Injeções 05 e 11 (operador, 27/11 de manhã) e replay | 0,5 | — |
   | R | Regressão (`Compare-Replay.ps1` 12 + 12, suíte, busca de literais = 0) e registro | 0,5 | — |
 
@@ -2883,9 +2883,9 @@ Nenhum detector de regra existe ainda (A2–A4). A parte 2 só leva o cadastro a
 - **Decisão da responsável (24/11):** não medir mais variantes. A TAG34–37 fica **"só regras"** (valor congelado + faixa válida, sem os 6 detectores da média), por uma opção genérica de cadastro. Plano aprovado em 24/11; ver "43.A5" abaixo.
 - **Pendência registrada (não corrigir sem aprovação):** `placar --janela-antes 0` sai com código 2 e a mensagem `Must be less than or equal to upperValue. (Parameter 'lowerValue')`. Porém o `tools/Cp300OfflineReplay/README.md` §6 diz que `0` desliga a verificação, e o `Cp300Placar.cs:356` só recusa valores negativos. A causa no código não foi investigada.
 
-#### 43.A5 Opção só evidência independente: código pronto, medição s20 pendente (2026-11-24)
+#### 43.A5 Opção só evidência independente: código pronto (24/11), medição s20 feita (25/11)
 
-- **Situação:** código e testes prontos e aprovados pela responsável (24/11), inclusive os 2 desvios do plano (abaixo). Faltam a medição `s20`, a seção da TAG34–37 no `regras_PK2.json` e o registro do resultado.
+- **Situação:** código e testes prontos e aprovados pela responsável (24/11), inclusive os 2 desvios do plano (abaixo); commit `5312a35`. **Medição `s20` feita em 25/11, aceite atendido** (ver "Medição s20" abaixo).
 - **Opção:** `TagsIaConfig.SomenteEvidenciaIndependente` (bool, padrão `false`).
   - **Migration:** `20261124193324_T43_A5_SomenteEvidenciaIndependente`, só aditiva (`AddColumn` com padrão 0; `Down` = `DropColumn`). Gerada com `dotnet ef migrations add`, sem abrir banco; **não aplicada em nenhum banco real** (`ia_config.db*` com o mesmo tamanho e a mesma data).
   - **Contrato HTTP:** `[JsonIgnore]` no `TagIaConfig`, então o JSON dos controllers fica igual; um teste confere o literal. O cadastro é pelo `cadastrar-regras` (a API de cadastro já está no BACKLOG).
@@ -2914,6 +2914,14 @@ Nenhum detector de regra existe ainda (A2–A4). A parte 2 só leva o cadastro a
   - falsos fora 09–13/11 358 → 358 e preset 2 58 → 58;
   - as 16 tags idênticas linha a linha à `t16`.
   - As falhas 08 e 09 deixam de ser detectadas (só a média as pegava): limitação registrada.
+- **Medição `s20` (25/11; `dados/27_2/tag34_37/resumo.md`, 3ª parte):**
+  - **Cadastro (fora do código):** seção `somenteEvidenciaIndependente` (TAG34, TAG35, TAG36, TAG37) no `dados/27_2/estado/regras_PK2.json`; cópia anterior em `dados/27_2/tag34_37/regras_PK2_antes_s20.json`. Só no replay (`--regras`); `cadastrar-regras` não executado, nenhum banco real tocado.
+  - **Método:** o mesmo da `t20` (`rodar_a5.py s20`), binário Release do `5312a35` (árvore limpa), mesmas 6 janelas, congelado, estado, faixa e contador ligados. Log: `so evidencia independente 4 (TAG34,TAG35,TAG36,TAG37)`.
+  - **Regressão:** as 16 tags idênticas linha a linha à `t16` nas 6 janelas (0 minutos 1 → 0). Na TAG34–37, os 6 da média `BlockedByApplicabilityPolicy` em todos os 10.296 minutos-tag (0 alarmes); congelado e faixa iguais aos da `t20` minuto a minuto.
+  - **Falha 25:** às **+10** na TAG34 (congelado; 20:02, confirmada 20:04, 30 min seguidos). Únicos alarmes da TAG34–37 nas 6 janelas.
+  - **Falsos fora:** 09–13/11 **358 → 358** (t20: 483) e preset 2 **58 → 58** (t20: 136); 0 na TAG34–37.
+  - **Falhas 08 e 09:** **não detectadas, limitação: inércia térmica** (só a média as pegava, e a média nessas tags não separa a falha do transitório térmico normal; ver 43.A5a).
+  - Eventos detectados: 09–13/11 6 → 7 de 11; preset 2 3 de 7 (igual à `t16`).
 - **Rollback:**
   - **Em execução:** `cadastrar-regras --desativar` ou as chaves de regra desligadas.
   - **No código:** reverter o commit "T43 A5". A migration é só aditiva.
