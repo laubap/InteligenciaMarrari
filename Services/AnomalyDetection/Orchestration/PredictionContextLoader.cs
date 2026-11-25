@@ -171,10 +171,59 @@ public sealed class PredictionContextLoader
                 }
             }
 
+            // BACKLOG 45: relações em que a tag é a prevista (linhas ativas, em
+            // ordem de Id). Sem as séries das entradas e da condição: o
+            // PredictionService as busca depois. Linha inválida no banco ou com
+            // entrada ou tag da condição proibida no cliente ⇒ só ela não é aplicada.
+            var relacoes = new List<RegraRelacaoTags>();
+            if (_regras.RelacaoTagsPara(clienteId))
+            {
+                var linhas = _context.TagsRelacoesIa.AsNoTracking()
+                    .Where(x => x.ClienteId == clienteId && x.TagName == tagName && x.Ativo)
+                    .OrderBy(x => x.Id)
+                    .Select(x => new
+                    {
+                        x.Nome, x.Entradas, x.Intercepto, x.ToleranciaDesvio, x.CondicaoEstado,
+                        x.JanelaMinutos, x.PersistenciaMinutos,
+                        Equipamento = x.EquipamentoIa != null ? x.EquipamentoIa.Nome : null
+                    })
+                    .ToList();
+                foreach (var linha in linhas)
+                {
+                    CondicaoEstadoMapa? condicao = null;
+                    if (!EntradasRelacaoMapa.TryParse(linha.Entradas, out var entradas, out _) ||
+                        (linha.CondicaoEstado is not null &&
+                         !CondicaoEstadoMapa.TryParse(linha.CondicaoEstado, out condicao, out _)) ||
+                        !(double.IsFinite(linha.ToleranciaDesvio) && linha.ToleranciaDesvio > 0) ||
+                        !double.IsFinite(linha.Intercepto) ||
+                        linha.JanelaMinutos is < 1 || linha.PersistenciaMinutos is < 1)
+                    {
+                        Console.WriteLine(
+                            $"RELACAO ENTRE TAGS NAO APLICADA (linha invalida) Cliente={clienteId} Tag={tagName} Relacao={linha.Nome}");
+                        continue;
+                    }
+
+                    var regra = new RegraRelacaoTags(
+                        linha.Nome, entradas!, linha.Intercepto, linha.ToleranciaDesvio, condicao,
+                        linha.JanelaMinutos, linha.PersistenciaMinutos, linha.Equipamento);
+                    var proibida = regra.TagsAuxiliares.FirstOrDefault(t => _regras.TagProibida(clienteId, t));
+                    if (proibida is not null)
+                    {
+                        Console.WriteLine(
+                            $"RELACAO ENTRE TAGS NAO APLICADA (tag proibida) Cliente={clienteId} Tag={tagName} Relacao={linha.Nome} TagProibida={proibida}");
+                        continue;
+                    }
+
+                    relacoes.Add(regra);
+                }
+            }
+
             var regras = new RegrasTagEntrada(contador, estado, faixa, congelado)
             {
                 SomenteEvidenciaIndependente = somenteEvidencia,
-                BalancoMassa = balanco
+                BalancoMassa = balanco,
+                // Sem relação: o vazio padrão (resultado igual ao de antes da BACKLOG 45).
+                Relacoes = relacoes.Count == 0 ? Array.Empty<RegraRelacaoTags>() : relacoes
             };
             return regras.Vazia ? null : regras;
         }

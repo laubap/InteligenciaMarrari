@@ -209,6 +209,44 @@ public sealed class BalancoMassaOptions :
 }
 
 /// <summary>
+/// Seção <c>AnomalyDetection:RelacaoTags</c> (BACKLOG 45): relação entre tags
+/// (tag prevista a partir de outras). Só padrões genéricos; cada relação
+/// (entradas, coeficientes, tolerância, condição de estado) vem do cadastro
+/// <c>TagsRelacoesIa</c>, nunca daqui.
+/// </summary>
+public sealed class RelacaoTagsOptions :
+    EvidenciaIndependenteOptions
+{
+    public const string SectionName =
+        "AnomalyDetection:RelacaoTags";
+
+    /// <summary>Janela da média do desvio, em minutos, quando a linha não define.</summary>
+    public int JanelaMinutosPadrao { get; set; } = 10;
+
+    /// <summary>Avaliações seguidas fora da tolerância para confirmar, quando a linha não define.</summary>
+    public int PersistenciaMinutosPadrao { get; set; } = 3;
+
+    /// <summary>
+    /// Diferença máxima entre a leitura de uma tag da condição e o valor
+    /// cadastrado para o minuto contar como "na condição" (estados são
+    /// números inteiros; a mesma tolerância do estado do equipamento).
+    /// </summary>
+    public double ToleranciaCondicao { get; set; } = 0.001;
+
+    public override IEnumerable<string> ValidarParametros()
+    {
+        if (JanelaMinutosPadrao < 1 || JanelaMinutosPadrao > 1440)
+            yield return "RelacaoTags.JanelaMinutosPadrao deve estar entre 1 e 1440.";
+
+        if (PersistenciaMinutosPadrao < 1 || PersistenciaMinutosPadrao > 1440)
+            yield return "RelacaoTags.PersistenciaMinutosPadrao deve estar entre 1 e 1440.";
+
+        if (!double.IsFinite(ToleranciaCondicao) || ToleranciaCondicao < 0 || ToleranciaCondicao >= 0.5)
+            yield return "RelacaoTags.ToleranciaCondicao deve estar entre 0 e 0,5 (exclusivo).";
+    }
+}
+
+/// <summary>
 /// Seção <c>AnomalyDetection:RuidoExcessivo</c> (BACKLOG 33.R).
 /// Os parâmetros do detector entram no passo 4.
 /// </summary>

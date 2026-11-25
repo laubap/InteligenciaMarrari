@@ -156,6 +156,17 @@ public sealed record Cp300ReplayOptions
     public bool DetectorBalanco { get; init; }
 
     /// <summary>
+    /// BACKLOG 45: registra o RelacaoTagsDetector (evidencia independente,
+    /// "OU" com a media) nos dois ensembles, depois do balanco, com a chave
+    /// AnomalyDetection:RelacaoTags ligada so para o cliente do CSV (janela,
+    /// persistencia e tolerancia da condicao padrao da chave). As relacoes de
+    /// cada tag prevista vem do arquivo de --regras; as entradas e as tags da
+    /// condicao vem do historico do CSV ate a hora da leitura.
+    /// False (padrao) = saida igual a de antes, byte a byte.
+    /// </summary>
+    public bool DetectorRelacao { get; init; }
+
+    /// <summary>
     /// BACKLOG 43: tag -> TipoRepresentacao, gravado como TagContextoIa no banco
     /// em memoria (como o cadastro do cliente). A producao e o detalhamento leem
     /// o tipo dali. Vazio (padrao) = sem TagContextoIa, tipo
@@ -577,7 +588,20 @@ public static class Cp300Replay
             log.WriteLine("Detector de balanco de massa: ligado (AnomalyDetection:BalancoMassa:Habilitado = true no replay, " +
                           $"cliente {clienteId}; janela padrao {balancoMassa.JanelaMinutosPadrao} min, " +
                           $"persistencia padrao {balancoMassa.PersistenciaMinutosPadrao}; balanco de cada nivel vem de --regras).");
-        var evidencias = new EvidenciasDeRegra(estadoEquipamento, faixaValida, contadorVida) { Balanco = balancoMassa };
+        // BACKLOG 45: so com --detector-relacao (sem a opcao, nada muda).
+        var relacaoTags = options.DetectorRelacao
+            ? new RelacaoTagsOptions { Habilitado = true, ClientesHabilitados = [clienteId] }
+            : null;
+        if (relacaoTags is not null)
+            log.WriteLine("Detector de relacao entre tags: ligado (AnomalyDetection:RelacaoTags:Habilitado = true no replay, " +
+                          $"cliente {clienteId}; janela padrao {relacaoTags.JanelaMinutosPadrao} min, " +
+                          $"persistencia padrao {relacaoTags.PersistenciaMinutosPadrao}, tolerancia da condicao " +
+                          $"{relacaoTags.ToleranciaCondicao.ToString("G", CultureInfo.InvariantCulture)}; relacoes de cada tag vem de --regras).");
+        var evidencias = new EvidenciasDeRegra(estadoEquipamento, faixaValida, contadorVida)
+        {
+            Balanco = balancoMassa,
+            Relacao = relacaoTags
+        };
         // RC-10: componente 1 na linha principal (com MapaEstados), 2..N na
         // tabela de componentes, como a configuracao alvo de §6.2. A montagem e
         // compartilhada com o subcomando cadastrar-regimes (RC-12).
@@ -723,7 +747,7 @@ public static class Cp300Replay
         var detailPreparation = BuildPreparation(db, history, regimes.Count > 0, options.HistoricoCausal,
             regimeCombinadoCliente);
         var detailEnsemble = BuildEnsemble(detectionOptions, valorCongelado, evidencias);
-        var detailVazoes = new BalancoMassaVazoesService(history, regrasChaves);
+        var detailSeries = new SeriesRegrasService(history, regrasChaves);
         var resolver = new TagBehaviorProfileResolver();
 
         var readings = treinadas
@@ -778,7 +802,7 @@ public static class Cp300Replay
                     .SingleAsync(p => p.ClienteId == clienteId && p.TagName == tag);
                 var prepared = await detailPreparation.PrepararAsync(
                     request, perfil, tiposNoReplay.GetValueOrDefault(tag) ?? TipoTagPadrao, reading.DataHora);
-                prepared.EntradaDetector.Regras = detailVazoes.Completar(
+                prepared.EntradaDetector.Regras = detailSeries.Completar(
                     detailContext.CarregarRegras(clienteId, tag), clienteId, tag, reading.DataHora);
                 FillDetail(row, prepared, detailEnsemble, resolver);
             }
@@ -1097,6 +1121,9 @@ public static class Cp300Replay
     {
         /// <summary>BACKLOG 44: --detector-balanco (depois do contador).</summary>
         public BalancoMassaOptions? Balanco { get; init; }
+
+        /// <summary>BACKLOG 45: --detector-relacao (depois do balanco).</summary>
+        public RelacaoTagsOptions? Relacao { get; init; }
     }
 
     private static IAnomalyDetector[] BuildDetectors(
@@ -1126,6 +1153,8 @@ public static class Cp300Replay
             detectores = [.. detectores, new ContadorVidaDetector(evidencias.Contador)];
         if (evidencias.Balanco is not null)
             detectores = [.. detectores, new BalancoMassaDetector(evidencias.Balanco)];
+        if (evidencias.Relacao is not null)
+            detectores = [.. detectores, new RelacaoTagsDetector(evidencias.Relacao)];
         return detectores;
     }
 
@@ -1228,14 +1257,14 @@ public static class Cp300Replay
             SomenteEvidenciaIndependente = plano.SomenteEvidenciaIndependente.Where(l => noReplay.Contains(l.TagName)).ToList(),
             // BACKLOG 44: nivel no replay (as vazoes vem do historico do CSV).
             BalancosMassa = plano.BalancosMassa.Where(b => noReplay.Contains(b.Linha.TagName)).ToList(),
-            // BACKLOG 45 (45.1): relacoes lidas e validadas, mas ainda nao gravadas
-            // (o detector e a 45.2); saida e log iguais aos de antes.
-            Relacoes = []
+            // BACKLOG 45: tag prevista no replay (entradas e condicao vem do historico do CSV).
+            Relacoes = plano.Relacoes.Where(r => noReplay.Contains(r.Linha.TagName)).ToList()
         };
 
         // Equipamentos so existem no banco em memoria; o nome vem do arquivo.
         foreach (var nome in filtrado.EstadosEquipamento.Select(e => e.Equipamento)
                      .Concat(filtrado.BalancosMassa.Select(b => b.Equipamento).OfType<string>())
+                     .Concat(filtrado.Relacoes.Select(r => r.Equipamento).OfType<string>())
                      .Distinct(StringComparer.OrdinalIgnoreCase))
             db.EquipamentosIa.Add(new EquipamentoIa { ClienteId = clienteId, Nome = nome });
         await db.SaveChangesAsync();
@@ -1246,6 +1275,20 @@ public static class Cp300Replay
         db.TagsFaixasValidasIa.AddRange(linhas.FaixasValidas);
         db.TagsValoresCongeladosIa.AddRange(linhas.ValoresCongelados);
         db.TagsBalancosMassaIa.AddRange(linhas.BalancosMassa);
+        // BACKLOG 45: relacoes so no banco em memoria (o cadastrar-regras as recusa;
+        // no banco real, so pela API). Nome da tag como no arquivo (= nome no CSV).
+        var relacoes = new List<TagRelacaoIa>();
+        foreach (var (linha, equipamento) in filtrado.Relacoes)
+        {
+            if (equipamento is not null)
+                linha.EquipamentoIaId = (await db.EquipamentosIa.AsNoTracking()
+                    .Where(e => e.ClienteId == clienteId)
+                    .ToListAsync())
+                    .Single(e => string.Equals(e.Nome, equipamento, StringComparison.OrdinalIgnoreCase)).Id;
+            relacoes.Add(linha);
+        }
+
+        db.TagsRelacoesIa.AddRange(relacoes);
         // A5: mesma gravacao do cadastrar-regras (TagsIaConfig.SomenteEvidenciaIndependente).
         await CadastroRegrasTag.DefinirSomenteEvidenciaAsync(db, clienteId, linhas.SomenteEvidencia);
         await db.SaveChangesAsync();
@@ -1261,8 +1304,15 @@ public static class Cp300Replay
                       (linhas.BalancosMassa.Count > 0
                           ? $", balanco de massa {linhas.BalancosMassa.Count} (" +
                             string.Join(" ", linhas.BalancosMassa.Select(b => $"{b.TagName}: {b.Fluxos}")) + ")"
+                          : "") +
+                      // BACKLOG 45: sem relacao no arquivo, a linha fica igual a de antes.
+                      (relacoes.Count > 0
+                          ? $", relacao entre tags {relacoes.Count} (" +
+                            string.Join(" ", relacoes.Select(r =>
+                                $"{r.TagName} [{r.Nome}]: {r.Entradas}" + (r.CondicaoEstado is null ? "" : $" se {r.CondicaoEstado}"))) + ")"
                           : ""));
-        foreach (var fora in plano.Tags.Where(t => !noReplay.Contains(t)).Distinct(StringComparer.OrdinalIgnoreCase)
+        foreach (var fora in plano.Tags.Concat(plano.Relacoes.Select(r => r.Linha.TagName))
+                     .Where(t => !noReplay.Contains(t)).Distinct(StringComparer.OrdinalIgnoreCase)
                      .Order(StringComparer.Ordinal))
             log.WriteLine($"Regras: {fora} esta no arquivo e fica fora do replay.");
     }
@@ -1280,6 +1330,7 @@ public static class Cp300Replay
             estadoEquipamento: evidencias.Estado,
             faixaValida: evidencias.Faixa,
             balancoMassa: evidencias.Balanco,
+            relacaoTags: evidencias.Relacao,
             proibidas: new OperationalRegimeForbiddenTagsOptions
             {
                 TagsProibidasPorCliente = new Dictionary<string, List<string>>
@@ -1323,8 +1374,9 @@ public static class Cp300Replay
             postDecision, finalization, decision,
             BuildPreparation(db, history, comRegime, historicoCausal, regimeCombinadoCliente),
             multivariateShadowRuntimeCoordinator: null,
-            // BACKLOG 44: vazoes do balanco pelo historico do CSV (sem balanco lido, nada e consultado).
-            balancoMassaVazoes: new BalancoMassaVazoesService(history, regrasChaves));
+            // BACKLOG 44 e 45: series das regras pelo historico do CSV (sem balanco
+            // nem relacao lidos, nada e consultado).
+            seriesRegras: new SeriesRegrasService(history, regrasChaves));
     }
 
     private static void FillDetail(

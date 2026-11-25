@@ -34,11 +34,52 @@ public sealed record RegrasTagEntrada(
     /// </summary>
     public RegraBalancoMassa? BalancoMassa { get; init; }
 
+    /// <summary>
+    /// BACKLOG 45: relações em que a tag é a prevista (linhas ativas de
+    /// <c>TagsRelacoesIa</c>, uma por condição de estado, em ordem de Id). As
+    /// séries das entradas e da condição são preenchidas pelo
+    /// <c>PredictionService</c> depois da leitura do cadastro.
+    /// </summary>
+    public IReadOnlyList<RegraRelacaoTags> Relacoes { get; init; } = Array.Empty<RegraRelacaoTags>();
+
     public bool Vazia =>
         ContadorVida is null && EstadoEquipamento is null &&
         FaixaValida is null && ValorCongelado is null &&
-        BalancoMassa is null &&
+        BalancoMassa is null && Relacoes.Count == 0 &&
         !SomenteEvidenciaIndependente;
+}
+
+/// <summary>
+/// BACKLOG 45: relação entre tags cadastrada para a tag prevista. Campos nulos
+/// = padrão da chave <c>AnomalyDetection:RelacaoTags</c> (janela,
+/// persistência) ou sem a regra (condição: vale em qualquer estado;
+/// equipamento).
+/// </summary>
+public sealed record RegraRelacaoTags(
+    string Nome,
+    EntradasRelacaoMapa Entradas,
+    double Intercepto,
+    double ToleranciaDesvio,
+    CondicaoEstadoMapa? Condicao,
+    int? JanelaMinutos,
+    int? PersistenciaMinutos,
+    string? Equipamento)
+{
+    /// <summary>Tags lidas no histórico: as entradas e as da condição, sem repetir.</summary>
+    public IEnumerable<string> TagsAuxiliares =>
+        Entradas.Entradas.Select(e => e.Tag)
+            .Concat(Condicao?.Condicoes.Select(c => c.Tag) ?? [])
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Histórico de cada tag auxiliar (entrada ou condição → pontos até a hora
+    /// da leitura, nunca depois). Nulo = ainda não buscado ou a busca falhou
+    /// (ver <see cref="FalhaSeries"/>): a relação fica não aplicável.
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<HistoricoDetectorPoint>>? Series { get; init; }
+
+    /// <summary>Motivo de as séries não estarem disponíveis (busca falhou).</summary>
+    public string? FalhaSeries { get; init; }
 }
 
 /// <summary>

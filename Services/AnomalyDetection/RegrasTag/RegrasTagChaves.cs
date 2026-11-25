@@ -6,7 +6,7 @@ namespace IAApi.Services.AnomalyDetection.RegrasTag;
 ///
 /// Junta as chaves <c>AnomalyDetection:ValorCongelado</c>, <c>:ContadorVida</c>,
 /// <c>:EstadoEquipamento</c>, <c>:FaixaValida</c> e, pela BACKLOG 44,
-/// <c>:BalancoMassa</c> (todas desligadas por padrão) e a lista <c>AnomalyDetection:RegimeOperacional:TagsProibidasPorCliente</c>.
+/// <c>:BalancoMassa</c> e, pela BACKLOG 45, <c>:RelacaoTags</c> (todas desligadas por padrão) e a lista <c>AnomalyDetection:RegimeOperacional:TagsProibidasPorCliente</c>.
 /// Com tudo desligado, o <c>PredictionContextLoader</c> não faz nenhuma
 /// consulta às tabelas de regra.
 /// </summary>
@@ -17,6 +17,7 @@ public sealed class RegrasTagChaves
     private readonly EstadoEquipamentoOptions _estadoEquipamento;
     private readonly FaixaValidaOptions _faixaValida;
     private readonly BalancoMassaOptions _balancoMassa;
+    private readonly RelacaoTagsOptions _relacaoTags;
     private readonly OperationalRegimeForbiddenTagsOptions _proibidas;
 
     public RegrasTagChaves(
@@ -25,7 +26,8 @@ public sealed class RegrasTagChaves
         EstadoEquipamentoOptions? estadoEquipamento = null,
         FaixaValidaOptions? faixaValida = null,
         OperationalRegimeForbiddenTagsOptions? proibidas = null,
-        BalancoMassaOptions? balancoMassa = null)
+        BalancoMassaOptions? balancoMassa = null,
+        RelacaoTagsOptions? relacaoTags = null)
     {
         _valorCongelado = valorCongelado ?? new ValorCongeladoOptions();
         _contadorVida = contadorVida ?? new ContadorVidaOptions();
@@ -33,6 +35,7 @@ public sealed class RegrasTagChaves
         _faixaValida = faixaValida ?? new FaixaValidaOptions();
         _proibidas = proibidas ?? new OperationalRegimeForbiddenTagsOptions();
         _balancoMassa = balancoMassa ?? new BalancoMassaOptions();
+        _relacaoTags = relacaoTags ?? new RelacaoTagsOptions();
     }
 
     /// <summary>Todas as chaves desligadas (o padrão).</summary>
@@ -52,10 +55,16 @@ public sealed class RegrasTagChaves
     /// <summary>Opções do balanço de massa (padrões de janela e persistência para a busca das vazões).</summary>
     public BalancoMassaOptions BalancoMassa => _balancoMassa;
 
+    /// <summary>BACKLOG 45.</summary>
+    public bool RelacaoTagsPara(string? clienteId) => _relacaoTags.EstaHabilitadoPara(clienteId);
+
+    /// <summary>Opções da relação entre tags (padrões de janela e persistência para a busca das séries).</summary>
+    public RelacaoTagsOptions RelacaoTags => _relacaoTags;
+
     public bool AlgumaPara(string? clienteId) =>
         ValorCongeladoPara(clienteId) || ContadorVidaPara(clienteId) ||
         EstadoEquipamentoPara(clienteId) || FaixaValidaPara(clienteId) ||
-        BalancoMassaPara(clienteId);
+        BalancoMassaPara(clienteId) || RelacaoTagsPara(clienteId);
 
     public bool TagProibida(string? clienteId, string? tagName) =>
         _proibidas.IsForbidden(clienteId, tagName);

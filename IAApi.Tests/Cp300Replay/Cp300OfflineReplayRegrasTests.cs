@@ -46,11 +46,12 @@ public sealed partial class Cp300OfflineReplayTests
     }
 
     [Fact]
-    public async Task Relacao_SecaoRelacoesTags_LidaEValidada_MasSaidaELogIguais()
+    public async Task Relacao_SemAChave_SaidaIgual_ELogMostraARelacao()
     {
-        // BACKLOG 45 (45.1): a secao e lida e validada (erro nela derruba o
-        // replay), mas nada e gravado ate a 45.2: saida e log iguais aos do
-        // mesmo arquivo sem a secao (fora o caminho e o SHA-256 do arquivo).
+        // BACKLOG 45: a secao e lida, validada (erro nela derruba o replay) e
+        // gravada no banco em memoria (45.2); sem --detector-relacao, a saida e
+        // igual a do mesmo arquivo sem a secao, e o log so ganha a relacao na
+        // linha das regras (fora o caminho e o SHA-256 do arquivo).
         var input = WriteCsv();
         var semRelacao = Escrever("regras-sem-relacao.json", RegrasDoTeste);
         var comRelacao = Escrever("regras-com-relacao.json", RegrasDoTeste.TrimEnd().TrimEnd('}') + """
@@ -70,7 +71,9 @@ public sealed partial class Cp300OfflineReplayTests
         static string SemArquivo(string log) =>
             string.Join(Environment.NewLine, log.Split(Environment.NewLine)
                 .Select(l => l.StartsWith("Regras (--regras): ", StringComparison.Ordinal) ? l[l.IndexOf("| carregadas", StringComparison.Ordinal)..] : l));
-        Assert.Equal(SemArquivo(logSem.ToString()), SemArquivo(logCom.ToString()));
+        Assert.Equal(
+            SemArquivo(logSem.ToString()).Replace("ajuste do valor congelado 1", "ajuste do valor congelado 1, relacao entre tags 1 (TAG22 [R1]: TAG24=0.5 se TAG28=0)"),
+            SemArquivo(logCom.ToString()));
 
         // Erro na secao derruba o replay, como nas outras secoes.
         var invalida = Escrever("regras-relacao-invalida.json", File.ReadAllText(comRelacao).Replace("TAG24=0.5", "TAG22=0.5"));

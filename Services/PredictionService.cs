@@ -20,7 +20,7 @@ public class PredictionService
 
     // BACKLOG 44: vazões do balanço de massa (nulo = não buscadas; o detector
     // fica não aplicável).
-    private readonly BalancoMassaVazoesService? _balancoMassaVazoes;
+    private readonly SeriesRegrasService? _seriesRegras;
 
     private readonly IIntelligenceLabDiagnosticCollector? _diagnosticCollector;
     private readonly DiagnosticVersionMetadata? _diagnosticVersion;
@@ -52,10 +52,10 @@ public class PredictionService
         DiagnosticVersionMetadata? diagnosticVersion = null,
         IntelligenceLabHealthMetrics? diagnosticHealth = null,
         PerformanceDiagnostics? performanceDiagnostics = null,
-        BalancoMassaVazoesService? balancoMassaVazoes = null)
+        SeriesRegrasService? seriesRegras = null)
     {
         _performanceDiagnostics = performanceDiagnostics;
-        _balancoMassaVazoes = balancoMassaVazoes;
+        _seriesRegras = seriesRegras;
 
         _predictionContextLoader =
             predictionContextLoader;
@@ -203,15 +203,16 @@ public class PredictionService
                         request.ClienteId,
                         request.TagName);
 
-                // BACKLOG 44: vazões do balanço de massa, só quando a tag tem
-                // balanço (chave ligada para o cliente). Nunca depois da leitura.
-                if (_balancoMassaVazoes is not null &&
-                    entradaDetector.Regras?.BalancoMassa is not null)
+                // BACKLOG 44 e 45: séries das regras (vazões do balanço, entradas
+                // e condição da relação), só quando a tag tem a regra (chave
+                // ligada para o cliente). Nunca depois da leitura.
+                if (_seriesRegras is not null &&
+                    SeriesRegrasService.PrecisaDeSeries(entradaDetector.Regras))
                 {
                     entradaDetector.Regras =
                         PerformanceDiagnostics.Measure(
-                        _performanceDiagnostics, request.ClienteId, request.TagName, "Prediction.BalancoMassaVazoes",
-                        () => _balancoMassaVazoes.Completar(
+                        _performanceDiagnostics, request.ClienteId, request.TagName, "Prediction.SeriesRegras",
+                        () => _seriesRegras.Completar(
                             entradaDetector.Regras,
                             request.ClienteId,
                             request.TagName,

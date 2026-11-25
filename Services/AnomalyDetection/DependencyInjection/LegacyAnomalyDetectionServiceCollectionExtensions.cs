@@ -54,6 +54,12 @@ public static class LegacyAnomalyDetectionServiceCollectionExtensions
             BalancoMassaOptions.SectionName,
             (_, options) => new BalancoMassaDetector(options));
 
+        // BACKLOG 45: relação entre tags, depois do balanço.
+        services.AddEvidenciaIndependente<RelacaoTagsOptions>(
+            configuration,
+            RelacaoTagsOptions.SectionName,
+            (_, options) => new RelacaoTagsDetector(options));
+
         return services;
     }
 

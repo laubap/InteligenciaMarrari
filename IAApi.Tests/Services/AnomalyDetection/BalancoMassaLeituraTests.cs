@@ -8,7 +8,7 @@ using M = RegimeCombinadoMigrationTests;
 /// <summary>
 /// BACKLOG 44 (etapa 44.2): leitura do balanço pelo
 /// <see cref="PredictionContextLoader"/> e busca das vazões pelo
-/// <see cref="BalancoMassaVazoesService"/>. SQLite em memória e histórico
+/// <see cref="SeriesRegrasService"/>. SQLite em memória e histórico
 /// falso em memória; nomes fictícios; nenhum banco real nem Bridge.
 /// </summary>
 public class BalancoMassaLeituraTests
@@ -84,14 +84,14 @@ public class BalancoMassaLeituraTests
     }
 
     // ------------------------------------------------------------------
-    // BalancoMassaVazoesService
+    // SeriesRegrasService
     // ------------------------------------------------------------------
 
     [Fact]
     public void Vazoes_SemBalanco_MesmoObjeto_NenhumaConsulta()
     {
         var historico = new HistoricoFalso();
-        var servico = new BalancoMassaVazoesService(historico);
+        var servico = new SeriesRegrasService(historico);
         var regras = new RegrasTagEntrada(null, null, new RegraFaixaValida(0, 10, false, true, 0, null), null);
 
         Assert.Same(regras, servico.Completar(regras, Cliente, "NIVEL", Agora));
@@ -103,7 +103,7 @@ public class BalancoMassaLeituraTests
     public void Vazoes_UmaConsultaPorVazao_SoNoTrechoUsado_NadaDepoisDaLeitura()
     {
         var historico = new HistoricoFalso();
-        var servico = new BalancoMassaVazoesService(historico);
+        var servico = new SeriesRegrasService(historico);
 
         var regras = servico.Completar(ComBalanco(janela: 7, persistencia: 2), Cliente, "NIVEL", Agora);
 
@@ -129,7 +129,7 @@ public class BalancoMassaLeituraTests
         var historico = new HistoricoFalso();
         var chaves = new RegrasTagChaves(balancoMassa: new BalancoMassaOptions { JanelaMinutosPadrao = 4, PersistenciaMinutosPadrao = 1 });
 
-        new BalancoMassaVazoesService(historico, chaves).Completar(ComBalanco(janela: null, persistencia: null), Cliente, "NIVEL", Agora);
+        new SeriesRegrasService(historico, chaves).Completar(ComBalanco(janela: null, persistencia: null), Cliente, "NIVEL", Agora);
 
         Assert.All(historico.Consultas, c => Assert.Equal(Agora.AddMinutes(-6), c.Inicio));
     }
@@ -137,7 +137,7 @@ public class BalancoMassaLeituraTests
     [Fact]
     public void Vazoes_FalhaNaBusca_RegraSemVazoes_DetectorNaoAplicavel()
     {
-        var servico = new BalancoMassaVazoesService(new HistoricoFalso { Falhar = true });
+        var servico = new SeriesRegrasService(new HistoricoFalso { Falhar = true });
 
         var regras = servico.Completar(ComBalanco(), Cliente, "NIVEL", Agora);
 

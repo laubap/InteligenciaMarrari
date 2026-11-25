@@ -62,6 +62,11 @@ public static class AnomalyDetectionServiceCollectionExtensions
             configuration.GetSection(
                 BalancoMassaOptions.SectionName));
 
+        // BACKLOG 45: relação entre tags (desligada por padrão).
+        services.Configure<RelacaoTagsOptions>(
+            configuration.GetSection(
+                RelacaoTagsOptions.SectionName));
+
         // Lido pelo PredictionContextLoader: com tudo desligado, nenhuma
         // consulta às tabelas de regra.
         services.AddSingleton(provider =>
@@ -71,7 +76,8 @@ public static class AnomalyDetectionServiceCollectionExtensions
                 LerChave<EstadoEquipamentoOptions>(provider),
                 LerChave<FaixaValidaOptions>(provider),
                 provider.GetRequiredService<IOptions<OperationalRegimeForbiddenTagsOptions>>().Value,
-                LerChave<BalancoMassaOptions>(provider)));
+                LerChave<BalancoMassaOptions>(provider),
+                LerChave<RelacaoTagsOptions>(provider)));
 
         return services;
     }
@@ -127,6 +133,10 @@ public static class AnomalyDetectionServiceCollectionExtensions
             IValidateOptions<BalancoMassaOptions>,
             EvidenciaIndependenteOptionsValidator<BalancoMassaOptions>>();
 
+        services.AddSingleton<
+            IValidateOptions<RelacaoTagsOptions>,
+            EvidenciaIndependenteOptionsValidator<RelacaoTagsOptions>>();
+
         return services;
     }
 
@@ -158,11 +168,12 @@ public static IServiceCollection AddOperationalRegimeServices(
     IAApi.Services.AnomalyDetection.Orchestration
         .PredictionDetectionPreparationService>();
 
-    // BACKLOG 44: vazões do balanço de massa. Só consulta o histórico quando
-    // a tag tem balanço cadastrado e a chave está ligada para o cliente.
+    // BACKLOG 44 e 45: séries das regras (vazões do balanço, entradas e
+    // condição da relação). Só consulta o histórico quando a tag tem a regra
+    // cadastrada e a chave está ligada para o cliente.
     services.AddScoped<
     IAApi.Services.AnomalyDetection.Orchestration
-        .BalancoMassaVazoesService>();
+        .SeriesRegrasService>();
 
     
 
