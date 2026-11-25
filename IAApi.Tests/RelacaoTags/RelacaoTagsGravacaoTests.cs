@@ -492,6 +492,7 @@ public sealed class RelacaoTagsGravacaoTests
     [Theory]
     [InlineData("GET", "api/relacoes-tags/PKX", nameof(RelacoesTagsController.Listar))]
     [InlineData("GET", "api/relacoes-tags/PKX/7", nameof(RelacoesTagsController.Obter))]
+    [InlineData("GET", "api/relacoes-tags/PKX/tags-estado", nameof(RelacoesTagsController.TagsEstado))]
     [InlineData("GET", "api/relacoes-tags/PKX/estados", nameof(RelacoesTagsController.Estados))]
     [InlineData("POST", "api/relacoes-tags/simular", nameof(RelacoesTagsController.Simular))]
     [InlineData("POST", "api/relacoes-tags/aplicar", nameof(RelacoesTagsController.Aplicar))]

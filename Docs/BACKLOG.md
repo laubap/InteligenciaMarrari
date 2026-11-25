@@ -3276,6 +3276,25 @@ Nenhum detector de regra existe ainda (A2–A4). A parte 2 só leva o cadastro a
 - **Limitações:** o restaurar não confere se o equipamento da versão ainda existe (FK; apagar equipamento com relação é raro); `simular` sem condição ainda busca as tags de estado do cliente.
 - **Rollback:** em execução, `desativar` (ou a chave desligada); no código, reverter o commit "T45.4".
 
+#### 45.4b Campo tag nos avisos e rota das tags de estado (2026-11-25; commit "T45.4b", sem push)
+
+Pedido pelo plano da tela (IAFront).
+
+- **Campo `tag` nos avisos da prévia** (`POST simular`): os avisos agora usam o tipo `AvisoRelacaoTags` (`codigo`, `mensagem`, `valor`, `limite`, `tag`). `tag` é preenchido em `buraco` (qualquer tag da relação, inclusive da condição) e `valor_congelado`; nos outros (`r2_baixo`, `pouco_aplicavel`, `folga_baixa`, `anomalias_no_periodo`, `estados_misturados`) fica `null`. Código e mensagem não mudam. Os bloqueios e as informações continuam no formato do D2b-2.
+  - **Por que um tipo próprio, e não um campo no `AvisoTreinoPerfil`:** esse tipo é usado também na resposta do perfil (D2b-2). Um campo novo nele mudaria aquele contrato.
+- **Rota nova `GET api/relacoes-tags/{clienteId}/tags-estado`** (`RelacaoTagsCalibracaoService.ListarTagsEstado`): lista as tags de estado que já estão no cadastro do cliente. Entram as de `TagsEstadosEquipamentoIa` (ativas ou não, com `equipamentoIaId` e o nome do equipamento) e as tags de estado dos regimes operacionais (`TagRegime` da configuração e dos componentes 2..N, com as tags analisadas que as usam em `tagsDosRegimes`).
+  - Só lê o banco (`AsNoTracking`); o Bridge não é chamado.
+  - Tags proibidas do cliente ficam de fora (a prévia as bloquearia).
+  - Comparação sem caixa e sem espaços nas pontas; ordem ordinal.
+  - Nenhum nome de tag no código.
+  - Respostas: `200`; `400` sem `clienteId`.
+- **Testes novos: 9** (offline; SQLite em memória e histórico falso; nomes fictícios):
+  - 8 em `RelacaoTagsAvisosETagsEstadoTests`: tag em buraco e congelado (código, mensagem, valor e limite como antes), buraco na tag da condição, tag nula nos outros avisos, JSON (`tag` presente e `null`; perfil, bloqueios e informações sem o campo), rota com equipamento e regimes (outro cliente fora; regime inativo entra), lista vazia e tags proibidas, nada gravado, controller;
+  - 1 caso novo no teste de rotas (cada caminho cai numa única ação).
+- **Execução (Release):** suíte completa **2170/2170** (2161 + 9). `Compare-Replay.ps1 -Configuracao Release`: **0 diferenças em 12** (`dados/rc2_rodadas/20261125_165513`) e com `-HistoricoCausal` **0 em 12** (`20261125_170130`).
+- Banco real intocado; nenhuma chave da detecção mudou.
+- **Rollback:** reverter o commit "T45.4b".
+
 #### 45.C Conferência offline (2026-11-25; não aprovada como detector naquele momento)
 
 - **Pedido:** detector genérico de relação entre tags por cadastro: uma tag é prevista a partir de outras por um modelo linear aprendido no período normal 12/11 15:00 → 13/11 15:00. Quando real − previsto fica fora da tolerância por um tempo seguido, é anomalia. Mesmos requisitos das tarefas 43 e 44: coeficientes e tolerância do período normal com multiplicador genérico fixado antes (6 σ); condição de aplicação por estado do equipamento; evidência independente com decisão por "OU"; chave desligada; mensagem só com o cadastro; gabarito só no placar. Só conferência offline (Python stdlib `-I`, sem a IAApi, sem replay, sem banco; simulador, uma semente, uma injeção por falha).

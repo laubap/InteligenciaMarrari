@@ -159,6 +159,19 @@ public class RelacoesTagsController : ControllerBase
             : Ok(resultado);
     }
 
+    [HttpGet("{clienteId}/tags-estado")]
+    // Endpoint: GET /api/relacoes-tags/{clienteId}/tags-estado
+    // T45.4b: tags de estado já cadastradas para o cliente
+    // (TagsEstadosEquipamentoIa, com o equipamento, e as dos regimes
+    // operacionais). Só lê o banco; o Bridge não é chamado. 200.
+    public IActionResult TagsEstado(string clienteId)
+    {
+        if (string.IsNullOrWhiteSpace(clienteId))
+            return BadRequest(new { erro = "clienteId é obrigatório." });
+
+        return Ok(_calibracao.ListarTagsEstado(clienteId));
+    }
+
     [HttpPost("simular")]
     // Endpoint: POST /api/relacoes-tags/simular
     // { clienteId, relacaoId?, nome, tagPrevista, entradas[], condicao[{tag, valor}], inicio, fim }

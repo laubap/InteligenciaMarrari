@@ -96,7 +96,8 @@ public sealed class SimulacaoRelacaoResultado
     /// </summary>
     public List<EstadoObservado> EstadosObservados { get; set; } = [];
 
-    public List<AvisoTreinoPerfil> Avisos { get; set; } = [];
+    /// <summary>Avisos com o campo <c>tag</c> (T45.4b); bloqueios e informações seguem o formato do D2b-2.</summary>
+    public List<AvisoRelacaoTags> Avisos { get; set; } = [];
 
     public List<AvisoTreinoPerfil> Informacoes { get; set; } = [];
 }
@@ -231,4 +232,59 @@ public sealed class EstadosObservadosResultado
     public List<AvisoTreinoPerfil> Bloqueios { get; set; } = [];
 
     public string? DetalheBridge { get; set; }
+}
+
+/// <summary>
+/// T45.4b: aviso da prévia da relação. Mesmos campos do
+/// <see cref="AvisoTreinoPerfil"/> (código e mensagem sem mudança) mais
+/// <see cref="Tag"/>: a tag a que o aviso se refere (<c>buraco</c>,
+/// <c>valor_congelado</c>); nula nos avisos que não são de uma tag. Tipo
+/// próprio para não acrescentar o campo à resposta do perfil (D2b-2).
+/// </summary>
+public sealed class AvisoRelacaoTags
+{
+    public string Codigo { get; set; } = "";
+
+    public string Mensagem { get; set; } = "";
+
+    public double? Valor { get; set; }
+
+    public double? Limite { get; set; }
+
+    public string? Tag { get; set; }
+}
+
+/// <summary>
+/// T45.4b: uma tag de estado já cadastrada para o cliente, para a tela
+/// montar a condição sem buscar no Bridge. Vem de
+/// <c>TagsEstadosEquipamentoIa</c> (com o equipamento) e das tags de estado
+/// dos regimes operacionais (componente 1 e componentes 2..N).
+/// </summary>
+public sealed class TagEstadoCadastrada
+{
+    public string Tag { get; set; } = "";
+
+    /// <summary>Está em <c>TagsEstadosEquipamentoIa</c>.</summary>
+    public bool EstadoEquipamento { get; set; }
+
+    /// <summary>Ativa em <c>TagsEstadosEquipamentoIa</c>; nulo se não está lá.</summary>
+    public bool? EstadoEquipamentoAtivo { get; set; }
+
+    public int? EquipamentoIaId { get; set; }
+
+    public string? Equipamento { get; set; }
+
+    /// <summary>Usada como tag de estado em algum regime operacional do cliente.</summary>
+    public bool Regime { get; set; }
+
+    /// <summary>Tags analisadas cujos regimes usam esta tag de estado (ordenadas).</summary>
+    public List<string> TagsDosRegimes { get; set; } = [];
+}
+
+/// <summary>Resposta do <c>GET api/relacoes-tags/{clienteId}/tags-estado</c> (só leitura do banco).</summary>
+public sealed class TagsEstadoResultado
+{
+    public string ClienteId { get; set; } = "";
+
+    public List<TagEstadoCadastrada> Tags { get; set; } = [];
 }

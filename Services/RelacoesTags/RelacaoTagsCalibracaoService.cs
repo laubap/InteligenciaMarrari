@@ -358,6 +358,99 @@ public sealed class RelacaoTagsCalibracaoService
     }
 
     // ------------------------------------------------------------------
+    // Tags de estado cadastradas (T45.4b)
+    // ------------------------------------------------------------------
+
+    /// <summary>
+    /// Tags de estado que já existem no cadastro do cliente: as de
+    /// <c>TagsEstadosEquipamentoIa</c> (ativas ou não, com o equipamento) e as
+    /// tags de estado dos regimes operacionais (componente 1 e 2..N). Só lê o
+    /// banco; o Bridge não é chamado. Tags proibidas do cliente ficam de fora
+    /// (a prévia as bloquearia). Grafia de <c>TagsEstadosEquipamentoIa</c>
+    /// quando a tag está nas duas origens; comparação sem caixa; ordem ordinal.
+    /// </summary>
+    public TagsEstadoResultado ListarTagsEstado(string clienteId)
+    {
+        if (string.IsNullOrWhiteSpace(clienteId))
+            throw new ArgumentException("O clienteId é obrigatório.", nameof(clienteId));
+
+        var porTag = new Dictionary<string, TagEstadoCadastrada>(StringComparer.OrdinalIgnoreCase);
+        TagEstadoCadastrada Item(string tag)
+        {
+            if (!porTag.TryGetValue(tag, out var item))
+                porTag[tag] = item = new TagEstadoCadastrada { Tag = tag };
+            return item;
+        }
+
+        var estados = _context.TagsEstadosEquipamentoIa
+            .AsNoTracking()
+            .Where(e => e.ClienteId == clienteId)
+            .Select(e => new
+            {
+                e.TagName,
+                e.Ativo,
+                e.EquipamentoIaId,
+                Equipamento = e.EquipamentoIa == null ? null : e.EquipamentoIa.Nome
+            })
+            .ToList();
+        foreach (var e in estados.OrderBy(e => e.TagName, StringComparer.Ordinal))
+        {
+            var tag = (e.TagName ?? "").Trim();
+            if (tag.Length == 0)
+                continue;
+
+            var item = Item(tag);
+            // Uma linha por cliente + tag; se houver mais, vale a ativa.
+            if (item.EstadoEquipamento && item.EstadoEquipamentoAtivo == true && !e.Ativo)
+                continue;
+
+            item.EstadoEquipamento = true;
+            item.EstadoEquipamentoAtivo = e.Ativo;
+            item.EquipamentoIaId = e.EquipamentoIaId;
+            item.Equipamento = e.Equipamento;
+        }
+
+        var regimes = _context.TagsRegimesOperacionaisIa
+            .AsNoTracking()
+            .Where(r => r.ClienteId == clienteId)
+            .Select(r => new { r.Id, r.TagName, r.TagRegime })
+            .ToList();
+        var ids = regimes.Select(r => r.Id).ToList();
+        var componentes = _context.TagsRegimesComponentesIa
+            .AsNoTracking()
+            .Where(c => ids.Contains(c.ConfiguracaoId))
+            .Select(c => new { c.ConfiguracaoId, c.TagRegime })
+            .ToList();
+        var analisadaPorId = regimes.ToDictionary(r => r.Id, r => (r.TagName ?? "").Trim());
+        var usos = regimes
+            .Select(r => (Estado: r.TagRegime, Analisada: analisadaPorId[r.Id]))
+            .Concat(componentes.Select(c => (Estado: c.TagRegime, Analisada: analisadaPorId[c.ConfiguracaoId])));
+        foreach (var (estado, analisada) in usos)
+        {
+            var tag = (estado ?? "").Trim();
+            if (tag.Length == 0)
+                continue;
+
+            var item = Item(tag);
+            item.Regime = true;
+            if (analisada.Length > 0 && !item.TagsDosRegimes.Contains(analisada, StringComparer.OrdinalIgnoreCase))
+                item.TagsDosRegimes.Add(analisada);
+        }
+
+        foreach (var item in porTag.Values)
+            item.TagsDosRegimes.Sort(StringComparer.Ordinal);
+
+        return new TagsEstadoResultado
+        {
+            ClienteId = clienteId,
+            Tags = porTag.Values
+                .Where(t => !_chaves.TagProibida(clienteId, t.Tag))
+                .OrderBy(t => t.Tag, StringComparer.Ordinal)
+                .ToList()
+        };
+    }
+
+    // ------------------------------------------------------------------
     // Bloqueios
     // ------------------------------------------------------------------
 
@@ -583,7 +676,7 @@ public sealed class RelacaoTagsCalibracaoService
 
         if (calibracao.R2 is not { } r2Calculado || r2Calculado < limites.R2Minimo)
         {
-            avisos.Add(Novo(
+            avisos.Add(NovoAviso(
                 AvisoR2Baixo,
                 calibracao.R2 is not { } r2
                     ? "R² indefinido: a tag prevista não varia no período."
@@ -594,7 +687,7 @@ public sealed class RelacaoTagsCalibracaoService
 
         if (calibracao.Aplicabilidade < limites.AplicabilidadeMinimaPercentual)
         {
-            avisos.Add(Novo(
+            avisos.Add(NovoAviso(
                 AvisoPoucoAplicavel,
                 $"Só {F(calibracao.Aplicabilidade)} % dos minutos do período têm janela avaliável " +
                 $"(avisa abaixo de {L(limites.AplicabilidadeMinimaPercentual)} %): a condição troca muito " +
@@ -605,7 +698,7 @@ public sealed class RelacaoTagsCalibracaoService
 
         if (calibracao.Folga > limites.FolgaMaxima)
         {
-            avisos.Add(Novo(
+            avisos.Add(NovoAviso(
                 AvisoFolgaBaixa,
                 $"No próprio período, o maior desvio chegou a {F(calibracao.Folga, "0.00")} da tolerância " +
                 $"(avisa acima de {L(limites.FolgaMaxima)}): pouca folga, risco de alarme em operação normal.",
@@ -623,24 +716,26 @@ public sealed class RelacaoTagsCalibracaoService
             var buracoGrande = tempo.MaiorBuracoMinutos >= limites.BuracoMaximoMinutos;
             if (buracoGrande || tempo.CoberturaPercentual < limites.CoberturaMinimaPercentual)
             {
-                avisos.Add(Novo(
+                avisos.Add(NovoAviso(
                     AvisoBuraco,
                     $"{tag}: maior trecho sem leitura de {tempo.MaiorBuracoMinutos} min; " +
                     $"{F(tempo.CoberturaPercentual)} % dos minutos com leitura (avisa com trecho de " +
                     $"{limites.BuracoMaximoMinutos} min ou mais, ou menos de {L(limites.CoberturaMinimaPercentual)} % de cobertura).",
                     buracoGrande ? tempo.MaiorBuracoMinutos : tempo.CoberturaPercentual,
-                    buracoGrande ? limites.BuracoMaximoMinutos : limites.CoberturaMinimaPercentual));
+                    buracoGrande ? limites.BuracoMaximoMinutos : limites.CoberturaMinimaPercentual,
+                    tag));
             }
 
             if (medidas.Contains(tag, StringComparer.OrdinalIgnoreCase) &&
                 tempo.MaiorCongeladoNaoNuloMinutos >= limites.ValorCongeladoMinutos)
             {
-                avisos.Add(Novo(
+                avisos.Add(NovoAviso(
                     AvisoValorCongelado,
                     $"{tag}: valor constante não nulo por {tempo.MaiorCongeladoNaoNuloMinutos} min seguidos " +
                     $"(avisa a partir de {limites.ValorCongeladoMinutos} min): pode ser sensor congelado no período.",
                     tempo.MaiorCongeladoNaoNuloMinutos,
-                    limites.ValorCongeladoMinutos));
+                    limites.ValorCongeladoMinutos,
+                    tag));
             }
         }
 
@@ -655,7 +750,7 @@ public sealed class RelacaoTagsCalibracaoService
         var totalAnomalias = anomalias.Sum(a => a.Quantidade);
         if (totalAnomalias >= limites.AnomaliasNoPeriodoMinimo)
         {
-            avisos.Add(Novo(
+            avisos.Add(NovoAviso(
                 AvisoAnomaliasNoPeriodo,
                 $"{totalAnomalias} anomalia(s) registrada(s) no período na prevista ou nas entradas (" +
                 string.Join(", ", anomalias.OrderBy(a => a.Tag, StringComparer.Ordinal).Select(a => $"{a.Tag}: {a.Quantidade}")) +
@@ -712,7 +807,7 @@ public sealed class RelacaoTagsCalibracaoService
         resultado.EstadosObservados = estados;
         if (estados.Count > 1)
         {
-            avisos.Add(Novo(
+            avisos.Add(NovoAviso(
                 AvisoEstadosMisturados,
                 $"Sem condição de estado, e as tags de estado do cliente ({string.Join(", ", tagsEstado)}) " +
                 $"tiveram {estados.Count} combinações no período: a relação mistura estados. " +
@@ -789,6 +884,29 @@ public sealed class RelacaoTagsCalibracaoService
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Aviso da prévia (T45.4b): mesmo código, mensagem, valor e limite de
+    /// <see cref="Novo"/>, mais a tag a que o aviso se refere (nula nos
+    /// avisos que não são de uma tag).
+    /// </summary>
+    private static AvisoRelacaoTags NovoAviso(
+        string codigo,
+        string mensagem,
+        double? valor,
+        double? limite,
+        string? tag = null)
+    {
+        var aviso = Novo(codigo, mensagem, valor, limite);
+        return new AvisoRelacaoTags
+        {
+            Codigo = aviso.Codigo,
+            Mensagem = aviso.Mensagem,
+            Valor = aviso.Valor,
+            Limite = aviso.Limite,
+            Tag = tag
+        };
     }
 
     private static AvisoTreinoPerfil Novo(string codigo, string mensagem, double? valor, double? limite) =>
