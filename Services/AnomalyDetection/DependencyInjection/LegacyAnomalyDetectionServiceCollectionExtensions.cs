@@ -48,6 +48,12 @@ public static class LegacyAnomalyDetectionServiceCollectionExtensions
             ContadorVidaOptions.SectionName,
             (_, options) => new ContadorVidaDetector(options));
 
+        // BACKLOG 44: balanço de massa, depois do contador.
+        services.AddEvidenciaIndependente<BalancoMassaOptions>(
+            configuration,
+            BalancoMassaOptions.SectionName,
+            (_, options) => new BalancoMassaDetector(options));
+
         return services;
     }
 

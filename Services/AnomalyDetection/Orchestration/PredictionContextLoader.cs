@@ -137,9 +137,44 @@ public sealed class PredictionContextLoader
                     .Select(x => x.SomenteEvidenciaIndependente)
                     .FirstOrDefault();
 
+            // BACKLOG 44: balanço de massa (a tag é o nível). Sem as séries das
+            // vazões: o PredictionService as busca depois. Vazão na lista de
+            // tags proibidas do cliente ⇒ a regra não é aplicada.
+            RegraBalancoMassa? balanco = null;
+            if (_regras.BalancoMassaPara(clienteId))
+            {
+                var linha = _context.TagsBalancosMassaIa.AsNoTracking()
+                    .Where(x => x.ClienteId == clienteId && x.TagName == tagName && x.Ativo)
+                    .Select(x => new
+                    {
+                        x.Fluxos, x.Coeficiente, x.Vies, x.ToleranciaDeficit, x.SaltoMaximoPorMinuto,
+                        x.JanelaMinutos, x.PersistenciaMinutos, x.NivelMinimoAplicavel, x.NivelMaximoAplicavel,
+                        Equipamento = x.EquipamentoIa != null ? x.EquipamentoIa.Nome : null
+                    })
+                    .FirstOrDefault();
+                if (linha is not null &&
+                    FluxosBalancoMapa.TryParse(linha.Fluxos, out var fluxos, out _))
+                {
+                    var proibida = fluxos!.Fluxos.FirstOrDefault(f => _regras.TagProibida(clienteId, f.Tag));
+                    if (proibida is not null)
+                    {
+                        Console.WriteLine(
+                            $"BALANCO DE MASSA NAO APLICADO (vazao proibida) Cliente={clienteId} Tag={tagName} Vazao={proibida.Tag}");
+                    }
+                    else
+                    {
+                        balanco = new RegraBalancoMassa(
+                            fluxos, linha.Coeficiente, linha.Vies, linha.ToleranciaDeficit, linha.SaltoMaximoPorMinuto,
+                            linha.JanelaMinutos, linha.PersistenciaMinutos, linha.NivelMinimoAplicavel,
+                            linha.NivelMaximoAplicavel, linha.Equipamento);
+                    }
+                }
+            }
+
             var regras = new RegrasTagEntrada(contador, estado, faixa, congelado)
             {
-                SomenteEvidenciaIndependente = somenteEvidencia
+                SomenteEvidenciaIndependente = somenteEvidencia,
+                BalancoMassa = balanco
             };
             return regras.Vazia ? null : regras;
         }

@@ -146,6 +146,16 @@ public sealed record Cp300ReplayOptions
     public bool DetectorContadorVida { get; init; }
 
     /// <summary>
+    /// BACKLOG 44: registra o BalancoMassaDetector (evidencia independente,
+    /// "OU" com a media) nos dois ensembles, depois do contador, com a chave
+    /// AnomalyDetection:BalancoMassa ligada so para o cliente do CSV (janela e
+    /// persistencia padrao da chave). O balanco de cada nivel vem do arquivo de
+    /// --regras; as vazoes vem do historico do CSV ate a hora da leitura.
+    /// False (padrao) = saida igual a de antes, byte a byte.
+    /// </summary>
+    public bool DetectorBalanco { get; init; }
+
+    /// <summary>
     /// BACKLOG 43: tag -> TipoRepresentacao, gravado como TagContextoIa no banco
     /// em memoria (como o cadastro do cliente). A producao e o detalhamento leem
     /// o tipo dali. Vazio (padrao) = sem TagContextoIa, tipo
@@ -559,7 +569,15 @@ public static class Cp300Replay
             log.WriteLine("Detector de contador de vida: ligado (AnomalyDetection:ContadorVida:Habilitado = true no replay, " +
                           $"cliente {clienteId}; tolerancia padrao {contadorVida.ToleranciaPercentualPadrao:G} %, " +
                           $"janela padrao {contadorVida.JanelaMinutosPadrao} min; contador de cada tag vem de --regras).");
-        var evidencias = new EvidenciasDeRegra(estadoEquipamento, faixaValida, contadorVida);
+        // BACKLOG 44: so com --detector-balanco (sem a opcao, nada muda).
+        var balancoMassa = options.DetectorBalanco
+            ? new BalancoMassaOptions { Habilitado = true, ClientesHabilitados = [clienteId] }
+            : null;
+        if (balancoMassa is not null)
+            log.WriteLine("Detector de balanco de massa: ligado (AnomalyDetection:BalancoMassa:Habilitado = true no replay, " +
+                          $"cliente {clienteId}; janela padrao {balancoMassa.JanelaMinutosPadrao} min, " +
+                          $"persistencia padrao {balancoMassa.PersistenciaMinutosPadrao}; balanco de cada nivel vem de --regras).");
+        var evidencias = new EvidenciasDeRegra(estadoEquipamento, faixaValida, contadorVida) { Balanco = balancoMassa };
         // RC-10: componente 1 na linha principal (com MapaEstados), 2..N na
         // tabela de componentes, como a configuracao alvo de §6.2. A montagem e
         // compartilhada com o subcomando cadastrar-regimes (RC-12).
@@ -705,6 +723,7 @@ public static class Cp300Replay
         var detailPreparation = BuildPreparation(db, history, regimes.Count > 0, options.HistoricoCausal,
             regimeCombinadoCliente);
         var detailEnsemble = BuildEnsemble(detectionOptions, valorCongelado, evidencias);
+        var detailVazoes = new BalancoMassaVazoesService(history, regrasChaves);
         var resolver = new TagBehaviorProfileResolver();
 
         var readings = treinadas
@@ -759,7 +778,8 @@ public static class Cp300Replay
                     .SingleAsync(p => p.ClienteId == clienteId && p.TagName == tag);
                 var prepared = await detailPreparation.PrepararAsync(
                     request, perfil, tiposNoReplay.GetValueOrDefault(tag) ?? TipoTagPadrao, reading.DataHora);
-                prepared.EntradaDetector.Regras = detailContext.CarregarRegras(clienteId, tag);
+                prepared.EntradaDetector.Regras = detailVazoes.Completar(
+                    detailContext.CarregarRegras(clienteId, tag), clienteId, tag, reading.DataHora);
                 FillDetail(row, prepared, detailEnsemble, resolver);
             }
             catch (Exception ex)
@@ -1073,7 +1093,11 @@ public static class Cp300Replay
     private sealed record EvidenciasDeRegra(
         EstadoEquipamentoOptions? Estado,
         FaixaValidaOptions? Faixa,
-        ContadorVidaOptions? Contador);
+        ContadorVidaOptions? Contador)
+    {
+        /// <summary>BACKLOG 44: --detector-balanco (depois do contador).</summary>
+        public BalancoMassaOptions? Balanco { get; init; }
+    }
 
     private static IAnomalyDetector[] BuildDetectors(
         AnomalyDetectionOptions options, ValorCongeladoOptions? valorCongelado, EvidenciasDeRegra evidencias)
@@ -1100,6 +1124,8 @@ public static class Cp300Replay
             detectores = [.. detectores, new FaixaValidaDetector(evidencias.Faixa)];
         if (evidencias.Contador is not null)
             detectores = [.. detectores, new ContadorVidaDetector(evidencias.Contador)];
+        if (evidencias.Balanco is not null)
+            detectores = [.. detectores, new BalancoMassaDetector(evidencias.Balanco)];
         return detectores;
     }
 
@@ -1200,13 +1226,13 @@ public static class Cp300Replay
             FaixasValidas = plano.FaixasValidas.Where(l => noReplay.Contains(l.TagName)).ToList(),
             ValoresCongelados = plano.ValoresCongelados.Where(l => noReplay.Contains(l.TagName)).ToList(),
             SomenteEvidenciaIndependente = plano.SomenteEvidenciaIndependente.Where(l => noReplay.Contains(l.TagName)).ToList(),
-            // BACKLOG 44 (etapa 44.1): o balanco de massa ainda nao e carregado no
-            // replay; entra com o detector e o --detector-balanco (etapa 44.2).
-            BalancosMassa = []
+            // BACKLOG 44: nivel no replay (as vazoes vem do historico do CSV).
+            BalancosMassa = plano.BalancosMassa.Where(b => noReplay.Contains(b.Linha.TagName)).ToList()
         };
 
         // Equipamentos so existem no banco em memoria; o nome vem do arquivo.
         foreach (var nome in filtrado.EstadosEquipamento.Select(e => e.Equipamento)
+                     .Concat(filtrado.BalancosMassa.Select(b => b.Equipamento).OfType<string>())
                      .Distinct(StringComparer.OrdinalIgnoreCase))
             db.EquipamentosIa.Add(new EquipamentoIa { ClienteId = clienteId, Nome = nome });
         await db.SaveChangesAsync();
@@ -1216,6 +1242,7 @@ public static class Cp300Replay
         db.TagsEstadosEquipamentoIa.AddRange(linhas.EstadosEquipamento);
         db.TagsFaixasValidasIa.AddRange(linhas.FaixasValidas);
         db.TagsValoresCongeladosIa.AddRange(linhas.ValoresCongelados);
+        db.TagsBalancosMassaIa.AddRange(linhas.BalancosMassa);
         // A5: mesma gravacao do cadastrar-regras (TagsIaConfig.SomenteEvidenciaIndependente).
         await CadastroRegrasTag.DefinirSomenteEvidenciaAsync(db, clienteId, linhas.SomenteEvidencia);
         await db.SaveChangesAsync();
@@ -1226,6 +1253,11 @@ public static class Cp300Replay
                       $"ajuste do valor congelado {linhas.ValoresCongelados.Count}" +
                       (linhas.SomenteEvidencia.Count > 0
                           ? $", so evidencia independente {linhas.SomenteEvidencia.Count} ({string.Join(",", linhas.SomenteEvidencia)})"
+                          : "") +
+                      // BACKLOG 44: sem balanco no arquivo, a linha fica igual a de antes.
+                      (linhas.BalancosMassa.Count > 0
+                          ? $", balanco de massa {linhas.BalancosMassa.Count} (" +
+                            string.Join(" ", linhas.BalancosMassa.Select(b => $"{b.TagName}: {b.Fluxos}")) + ")"
                           : ""));
         foreach (var fora in plano.Tags.Where(t => !noReplay.Contains(t)).Distinct(StringComparer.OrdinalIgnoreCase)
                      .Order(StringComparer.Ordinal))
@@ -1244,6 +1276,7 @@ public static class Cp300Replay
             contadorVida: evidencias.Contador,
             estadoEquipamento: evidencias.Estado,
             faixaValida: evidencias.Faixa,
+            balancoMassa: evidencias.Balanco,
             proibidas: new OperationalRegimeForbiddenTagsOptions
             {
                 TagsProibidasPorCliente = new Dictionary<string, List<string>>
@@ -1286,7 +1319,9 @@ public static class Cp300Replay
             new PredictionContextLoader(db, new ProcessoAnaliseService(db), regrasChaves),
             postDecision, finalization, decision,
             BuildPreparation(db, history, comRegime, historicoCausal, regimeCombinadoCliente),
-            multivariateShadowRuntimeCoordinator: null);
+            multivariateShadowRuntimeCoordinator: null,
+            // BACKLOG 44: vazoes do balanco pelo historico do CSV (sem balanco lido, nada e consultado).
+            balancoMassaVazoes: new BalancoMassaVazoesService(history, regrasChaves));
     }
 
     private static void FillDetail(

@@ -57,6 +57,11 @@ public static class AnomalyDetectionServiceCollectionExtensions
             configuration.GetSection(
                 FaixaValidaOptions.SectionName));
 
+        // BACKLOG 44: balanço de massa (desligado por padrão).
+        services.Configure<BalancoMassaOptions>(
+            configuration.GetSection(
+                BalancoMassaOptions.SectionName));
+
         // Lido pelo PredictionContextLoader: com tudo desligado, nenhuma
         // consulta às tabelas de regra.
         services.AddSingleton(provider =>
@@ -65,7 +70,8 @@ public static class AnomalyDetectionServiceCollectionExtensions
                 LerChave<ContadorVidaOptions>(provider),
                 LerChave<EstadoEquipamentoOptions>(provider),
                 LerChave<FaixaValidaOptions>(provider),
-                provider.GetRequiredService<IOptions<OperationalRegimeForbiddenTagsOptions>>().Value));
+                provider.GetRequiredService<IOptions<OperationalRegimeForbiddenTagsOptions>>().Value,
+                LerChave<BalancoMassaOptions>(provider)));
 
         return services;
     }
@@ -117,6 +123,10 @@ public static class AnomalyDetectionServiceCollectionExtensions
             IValidateOptions<FaixaValidaOptions>,
             EvidenciaIndependenteOptionsValidator<FaixaValidaOptions>>();
 
+        services.AddSingleton<
+            IValidateOptions<BalancoMassaOptions>,
+            EvidenciaIndependenteOptionsValidator<BalancoMassaOptions>>();
+
         return services;
     }
 
@@ -147,6 +157,12 @@ public static IServiceCollection AddOperationalRegimeServices(
     services.AddScoped<
     IAApi.Services.AnomalyDetection.Orchestration
         .PredictionDetectionPreparationService>();
+
+    // BACKLOG 44: vazões do balanço de massa. Só consulta o histórico quando
+    // a tag tem balanço cadastrado e a chave está ligada para o cliente.
+    services.AddScoped<
+    IAApi.Services.AnomalyDetection.Orchestration
+        .BalancoMassaVazoesService>();
 
     
 

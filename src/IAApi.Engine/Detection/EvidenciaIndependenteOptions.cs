@@ -182,6 +182,33 @@ public sealed class FaixaValidaOptions :
 }
 
 /// <summary>
+/// Seção <c>AnomalyDetection:BalancoMassa</c> (BACKLOG 44). Só a chave e
+/// padrões genéricos; o balanço de cada reservatório (vazões, coeficiente,
+/// tolerância) vem do cadastro <c>TagsBalancosMassaIa</c>, nunca daqui.
+/// </summary>
+public sealed class BalancoMassaOptions :
+    EvidenciaIndependenteOptions
+{
+    public const string SectionName =
+        "AnomalyDetection:BalancoMassa";
+
+    /// <summary>Janela da média do déficit, em minutos, quando a linha não define.</summary>
+    public int JanelaMinutosPadrao { get; set; } = 10;
+
+    /// <summary>Avaliações seguidas com déficit para confirmar, quando a linha não define.</summary>
+    public int PersistenciaMinutosPadrao { get; set; } = 3;
+
+    public override IEnumerable<string> ValidarParametros()
+    {
+        if (JanelaMinutosPadrao < 1 || JanelaMinutosPadrao > 1440)
+            yield return "BalancoMassa.JanelaMinutosPadrao deve estar entre 1 e 1440.";
+
+        if (PersistenciaMinutosPadrao < 1 || PersistenciaMinutosPadrao > 1440)
+            yield return "BalancoMassa.PersistenciaMinutosPadrao deve estar entre 1 e 1440.";
+    }
+}
+
+/// <summary>
 /// Seção <c>AnomalyDetection:RuidoExcessivo</c> (BACKLOG 33.R).
 /// Os parâmetros do detector entram no passo 4.
 /// </summary>

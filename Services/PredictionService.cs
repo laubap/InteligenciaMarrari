@@ -18,6 +18,10 @@ public class PredictionService
 
     private readonly PredictionContextLoader _predictionContextLoader;
 
+    // BACKLOG 44: vazões do balanço de massa (nulo = não buscadas; o detector
+    // fica não aplicável).
+    private readonly BalancoMassaVazoesService? _balancoMassaVazoes;
+
     private readonly IIntelligenceLabDiagnosticCollector? _diagnosticCollector;
     private readonly DiagnosticVersionMetadata? _diagnosticVersion;
     private readonly IntelligenceLabHealthMetrics? _diagnosticHealth;
@@ -47,9 +51,11 @@ public class PredictionService
         IIntelligenceLabDiagnosticCollector? diagnosticCollector = null,
         DiagnosticVersionMetadata? diagnosticVersion = null,
         IntelligenceLabHealthMetrics? diagnosticHealth = null,
-        PerformanceDiagnostics? performanceDiagnostics = null)
+        PerformanceDiagnostics? performanceDiagnostics = null,
+        BalancoMassaVazoesService? balancoMassaVazoes = null)
     {
         _performanceDiagnostics = performanceDiagnostics;
+        _balancoMassaVazoes = balancoMassaVazoes;
 
         _predictionContextLoader =
             predictionContextLoader;
@@ -196,6 +202,21 @@ public class PredictionService
                     _predictionContextLoader.CarregarRegras(
                         request.ClienteId,
                         request.TagName);
+
+                // BACKLOG 44: vazões do balanço de massa, só quando a tag tem
+                // balanço (chave ligada para o cliente). Nunca depois da leitura.
+                if (_balancoMassaVazoes is not null &&
+                    entradaDetector.Regras?.BalancoMassa is not null)
+                {
+                    entradaDetector.Regras =
+                        PerformanceDiagnostics.Measure(
+                        _performanceDiagnostics, request.ClienteId, request.TagName, "Prediction.BalancoMassaVazoes",
+                        () => _balancoMassaVazoes.Completar(
+                            entradaDetector.Regras,
+                            request.ClienteId,
+                            request.TagName,
+                            dataHoraAtual));
+                }
 
                 var baselineComportamentalAplicado =
                     preparation.BaselineComportamentalAplicado;

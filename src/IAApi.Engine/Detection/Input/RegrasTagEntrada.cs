@@ -27,10 +27,46 @@ public sealed record RegrasTagEntrada(
     /// </summary>
     public bool SomenteEvidenciaIndependente { get; init; }
 
+    /// <summary>
+    /// BACKLOG 44: balanço de massa em que a tag é o nível (linha ativa de
+    /// <c>TagsBalancosMassaIa</c>). As séries das vazões são preenchidas pelo
+    /// <c>PredictionService</c> depois da leitura do cadastro.
+    /// </summary>
+    public RegraBalancoMassa? BalancoMassa { get; init; }
+
     public bool Vazia =>
         ContadorVida is null && EstadoEquipamento is null &&
         FaixaValida is null && ValorCongelado is null &&
+        BalancoMassa is null &&
         !SomenteEvidenciaIndependente;
+}
+
+/// <summary>
+/// BACKLOG 44: balanço de massa cadastrado para a tag de nível. Campos nulos =
+/// padrão da chave <c>AnomalyDetection:BalancoMassa</c> (janela, persistência)
+/// ou sem a regra (salto, limites de nível, equipamento).
+/// </summary>
+public sealed record RegraBalancoMassa(
+    FluxosBalancoMapa Fluxos,
+    double Coeficiente,
+    double Vies,
+    double ToleranciaDeficit,
+    double? SaltoMaximoPorMinuto,
+    int? JanelaMinutos,
+    int? PersistenciaMinutos,
+    double? NivelMinimoAplicavel,
+    double? NivelMaximoAplicavel,
+    string? Equipamento)
+{
+    /// <summary>
+    /// Histórico de cada vazão (tag de <see cref="Fluxos"/> → pontos até a hora
+    /// da leitura, nunca depois). Nulo = ainda não buscado ou a busca falhou
+    /// (ver <see cref="FalhaVazoes"/>): o detector fica não aplicável.
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<HistoricoDetectorPoint>>? Vazoes { get; init; }
+
+    /// <summary>Motivo de as vazões não estarem disponíveis (busca falhou).</summary>
+    public string? FalhaVazoes { get; init; }
 }
 
 /// <summary>A tag é um contador de vida (linha ativa de <c>TagsContadoresVidaIa</c>).</summary>
