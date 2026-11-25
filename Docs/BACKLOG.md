@@ -3062,7 +3062,7 @@ Nenhum detector de regra existe ainda (A2–A4). A parte 2 só leva o cadastro a
 
   | Etapa | O que | Sessões |
   |---|---|---|
-  | 45.1 | Migration T45 (2 tabelas), modelos, validação, parsers, seção `relacoesTags` no leitor (replay) e recusa no `cadastrar-regras` | 1 |
+  | 45.1 | Migration T45 (2 tabelas), modelos, validação, parsers, seção `relacoesTags` no leitor (replay) e recusa no `cadastrar-regras` | 1 — ✅ **25/11, commit "T45.1"** (ver "45.1" abaixo) |
   | 45.2 | Detector, serviço de séries generalizado da T44, leitura no `PredictionContextLoader`, `--detector-relacao`; regressão do balanço | 1–1,5 |
   | 45.3 | Calibração pura + `simular` + `estados` + store genérico | 1–1,5 |
   | 45.4 | `aplicar`, versões, `GET`, `restaurar-anterior`, `ativar`/`desativar` | 1 |
@@ -3097,6 +3097,55 @@ Nenhum detector de regra existe ainda (A2–A4). A parte 2 só leva o cadastro a
   - no banco: a migration é só aditiva;
   - no código: reverter as etapas;
   - no IAFront: reverter os commits da tela.
+
+#### 45.1 Cadastro e versões: o que foi feito (2026-11-25; commit "T45.1", sem push)
+
+- **Migration `20261125163107_T45_RelacaoTags`**, gerada com `dotnet ef migrations add` numa cópia do repositório no scratchpad, sem nenhum `.db`; só aditiva.
+  - Tabela `TagsRelacoesIa`: colunas do plano, índice único (`ClienteId`, `TagName`, `Nome`), FK opcional `EquipamentoIaId` → `EquipamentosIa` com `Restrict` e CHECKs `ToleranciaDesvio > 0`, `Sigma1Minuto > 0`, `Multiplicador > 0`, `Entradas` e `Nome` não vazios.
+  - Tabela `TagsRelacoesVersoesIa`: cópia de todas as colunas mais `RelacaoIaId`, `Origem` e `DataVersao`, sem FK, índice (`ClienteId`, `RelacaoIaId`).
+  - `Down` apaga só as 2 tabelas. Snapshot: 194 linhas acrescentadas, 0 removidas.
+  - **Não aplicada em nenhum banco real** (`ia_config.db*` com o mesmo SHA-256 antes e depois).
+- **Modelos:**
+  - `Models/TagRelacaoIa.cs`;
+  - `Models/TagRelacaoVersaoIa.cs`, com `CopiarDe`/`ParaRelacao` no padrão do `TagPerfilVersaoIa` e `OrigemVersaoRelacao` (`calibracao`, `restauracao`, `ativacao`, `desativacao`; validada no código, sem CHECK);
+  - `AppDbContext`: 2 `DbSet` e configuração.
+  - Período, pontos, R² e `SimulacaoId` fazem parte da própria relação e vêm na cópia; `Origem`/`DataVersao` descrevem a operação que substituiu o conteúdo.
+- **Parsers** (Engine, `src/IAApi.Engine/Detection/RegrasTag/`):
+  - **`ListaTagNumero`**: parser comum de `tag=número;...`, extraído do `FluxosBalancoMapa` da T44, que passou a usá-lo **com as mesmas mensagens e a mesma ordem** (travadas antes da extração por `ListaTagNumeroTests`, 14 casos, verdes no código antigo e no novo);
+  - **`EntradasRelacaoMapa`** (`tag=coeficiente`, ≠ 0);
+  - **`CondicaoEstadoMapa`** (`tag=valor`, zero permitido; −0 vira 0);
+  - formatação canônica em "R".
+- **Validação** (`RegrasTagValidacao.Validar(TagRelacaoIa)`), só invariantes genéricos:
+  - nome obrigatório (até 100);
+  - entradas válidas; a prevista não é entrada nem faz parte da condição; uma tag não fica na condição e nas entradas;
+  - intercepto finito; σ, tolerância e multiplicador > 0;
+  - janela e persistência entre 1 e 1440;
+  - período completo e crescente; pontos ≥ 1; R² finito ≤ 1; equipamento > 0.
+  - O limite de 4 entradas e os 300 minutos são da calibração (45.3), não da linha.
+- **Arquivo** (`RegrasTagArquivo`):
+  - seção `relacoesTags`; obrigatórios `nome`, `entradas`, `intercepto`, `sigma1Minuto`, `toleranciaDesvio` e `multiplicador`;
+  - tag + nome repetidos recusados, sem diferenciar caixa: `Mapear` ganhou uma chave opcional, e as outras seções não mudam;
+  - tag proibida na prevista, nas entradas e na condição;
+  - forma canônica;
+  - a relação conta como regra para `somenteEvidenciaIndependente` e na mensagem "nenhuma regra";
+  - `RegrasTagPlano.Relacoes`; `Tags` não inclui as relações (45.2).
+- **`cadastrar-regras`** (decisão 3): arquivo com `relacoesTags` é **recusado inteiro antes de abrir o banco** (`ArgumentException`, código 2, nada feito; conferido pela linha de comando com um banco vazio no scratchpad). Linhas de `TagsRelacoesIa` não contam na carga única e não são tocadas por `--desativar`/`--remover`.
+- **Replay:** `--regras` lê e valida a seção (erro nela derruba o replay; rótulo TAG60–TAG81 recusado), mas nada é gravado até a 45.2 (`Relacoes = []` no filtro): saída e log iguais. README §2.7.
+- **Testes novos: 88** (offline; SQLite em memória ou temporário; nomes fictícios, fora as tags do CSV sintético do replay):
+  - `ListaTagNumeroTests` (14);
+  - `RelacaoTagsMigrationTests` (8);
+  - `RelacaoTagsValidacaoTests` (62): mapas com mensagens exatas, linha, arquivo, versão com paridade de colunas por reflexão e ida e volta em todas as colunas;
+  - `CadastroRegrasTagTests` (+3, `Relacao_*`);
+  - `Cp300OfflineReplayRegrasTests` (+1).
+  - Ajustado: `BalancoMassaMigrationTests.T44_EhAUltima_…` → `T44_VemLogoDepoisDaA5_…` (a T44 deixou de ser a última).
+  - Mutações temporárias, com os arquivos restaurados e conferidos com `cmp`: sem a recusa no `cadastrar-regras` ⇒ 2 falham; sem a chave tag + nome ⇒ 1 falha.
+- **Execução (Release):**
+  - relacionados **492/492**;
+  - **suíte completa 2000/2000** (1912 + 88);
+  - `Compare-Replay.ps1 -Configuracao Release -SemBuild` **0 diferenças em 12** (`dados/rc2_rodadas/20261125_133831`) e com `-HistoricoCausal` **0 em 12** (`20261125_134306`);
+  - busca de `"TAGnn"` em `Services`, `src`, `Controllers`, `Models`, `Configuration` e `Data` = **0**.
+- **Nada lê as tabelas na detecção;** nenhuma chave nova; banco real intocado; `regras_PK2.json` sem mudança (o exemplo entra na 45.2).
+- **Rollback:** reverter o commit "T45.1" (migration só aditiva, não aplicada em banco real).
 
 #### 45.C Conferência offline (2026-11-25; não aprovada como detector naquele momento)
 

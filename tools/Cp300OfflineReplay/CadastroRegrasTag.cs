@@ -122,6 +122,13 @@ public static class CadastroRegrasTag
             if (string.IsNullOrWhiteSpace(options.ArquivoPath))
                 throw new ArgumentException("Cadastrar exige --arquivo <regras.json>.");
             plano = RegrasTagArquivo.LerArquivo(Path.GetFullPath(options.ArquivoPath), clienteId, options.TagProibida);
+            // BACKLOG 45 (decisao 3): relacoes entre tags so pela API, com versao.
+            // O arquivo inteiro e recusado antes de abrir o banco (nada e feito).
+            if (plano.Relacoes.Count > 0)
+                throw new ArgumentException(
+                    $"O arquivo tem {plano.Relacoes.Count} relacao(oes) entre tags (secao relacoesTags). " +
+                    "O cadastrar-regras nao grava relacoes: elas sao criadas e versionadas pela API " +
+                    "(api/relacoes-tags, BACKLOG 45). Tire a secao do arquivo; o replay continua lendo a secao (--regras). Nada foi feito.");
         }
         else if (!string.IsNullOrWhiteSpace(options.ArquivoPath))
         {

@@ -167,6 +167,74 @@ public static class RegrasTagValidacao
         return erros;
     }
 
+    public const int TamanhoMaximoNome = 100;
+
+    /// <summary>
+    /// BACKLOG 45: relação entre tags (tag = prevista; entradas em
+    /// <c>Entradas</c>; condição opcional em <c>CondicaoEstado</c>).
+    /// </summary>
+    public static IReadOnlyList<string> Validar(TagRelacaoIa linha)
+    {
+        ArgumentNullException.ThrowIfNull(linha);
+        var erros = Comuns(linha.ClienteId, linha.TagName, linha.Observacao);
+
+        if (string.IsNullOrWhiteSpace(linha.Nome))
+            erros.Add("Nome é obrigatório.");
+        else if (linha.Nome.Length > TamanhoMaximoNome)
+            erros.Add($"Nome com mais de {TamanhoMaximoNome} caracteres.");
+
+        EntradasRelacaoMapa? entradas = null;
+        if (!EntradasRelacaoMapa.TryParse(linha.Entradas, out entradas, out var erroEntradas))
+            erros.Add("Entradas: " + erroEntradas);
+        else if (!string.IsNullOrWhiteSpace(linha.TagName) && entradas!.Contem(linha.TagName))
+            erros.Add("Entradas: a tag prevista não pode ser uma das próprias entradas.");
+
+        if (linha.CondicaoEstado is not null)
+        {
+            if (!CondicaoEstadoMapa.TryParse(linha.CondicaoEstado, out var condicao, out var erroCondicao))
+            {
+                erros.Add("CondicaoEstado: " + erroCondicao + " (deixe vazia para valer em qualquer estado).");
+            }
+            else
+            {
+                if (!string.IsNullOrWhiteSpace(linha.TagName) && condicao!.Contem(linha.TagName))
+                    erros.Add("CondicaoEstado: a tag prevista não pode fazer parte da condição.");
+                // Na condição a tag fica constante: como entrada, não traria informação.
+                foreach (var c in condicao!.Condicoes.Where(c => entradas?.Contem(c.Tag) == true))
+                    erros.Add($"CondicaoEstado: a tag {c.Tag} está na condição e nas entradas (na condição ela é constante).");
+            }
+        }
+
+        if (!double.IsFinite(linha.Intercepto))
+            erros.Add("Intercepto deve ser finito.");
+        if (!Positivo(linha.Sigma1Minuto))
+            erros.Add("Sigma1Minuto deve ser finito e > 0.");
+        if (!Positivo(linha.ToleranciaDesvio))
+            erros.Add("ToleranciaDesvio deve ser finita e > 0.");
+        if (!Positivo(linha.Multiplicador))
+            erros.Add("Multiplicador deve ser finito e > 0.");
+
+        if (linha.JanelaMinutos is { } janela && (janela < 1 || janela > MinutosMaximos))
+            erros.Add($"JanelaMinutos deve estar entre 1 e {MinutosMaximos}, ou vazia (padrão).");
+        if (linha.PersistenciaMinutos is { } persistencia && (persistencia < 1 || persistencia > MinutosMaximos))
+            erros.Add($"PersistenciaMinutos deve estar entre 1 e {MinutosMaximos}, ou vazia (padrão).");
+
+        if (linha.PeriodoInicio.HasValue != linha.PeriodoFim.HasValue)
+            erros.Add("PeriodoInicio e PeriodoFim vêm juntos (ou os dois vazios).");
+        else if (linha.PeriodoInicio is { } inicio && linha.PeriodoFim is { } fim && fim <= inicio)
+            erros.Add("PeriodoFim deve ser depois de PeriodoInicio.");
+
+        if (linha.Pontos is < 1)
+            erros.Add("Pontos deve ser >= 1 (ou vazio).");
+        if (linha.R2 is { } r2 && (!double.IsFinite(r2) || r2 > 1))
+            erros.Add("R2 deve ser finito e <= 1 (ou vazio).");
+
+        if (linha.EquipamentoIaId is <= 0)
+            erros.Add("EquipamentoIaId deve indicar um equipamento cadastrado (ou ficar vazio).");
+
+        return erros;
+    }
+
     public static bool TemAjuste(TagValorCongeladoIa linha) =>
         linha.MinimoPontos is not null || linha.MinimoMinutos is not null || linha.ToleranciaIgualdade is not null ||
         linha.MinutosRepouso is not null || linha.JanelaAnteriorPontos is not null ||

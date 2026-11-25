@@ -15,15 +15,17 @@ public class BalancoMassaMigrationTests
     private const string Tabela = "TagsBalancosMassaIa";
 
     [Fact]
-    public void T44_EhAUltima_VemLogoDepoisDaA5_ESemMudancaPendente()
+    public void T44_VemLogoDepoisDaA5_ESemMudancaPendente()
     {
         using var connection = M.AbrirConexao();
         using var context = M.CriarContexto(connection);
 
         var migracoes = context.Database.GetMigrations().ToList();
 
-        Assert.EndsWith("_" + MigracaoT44, migracoes[^1]);
-        Assert.Equal(MigracaoA5, migracoes[^2]);
+        // BACKLOG 45: a T44 deixou de ser a última (a T45 vem depois).
+        var t44 = migracoes.FindIndex(m => m.EndsWith("_" + MigracaoT44, StringComparison.Ordinal));
+        Assert.True(t44 > 0);
+        Assert.Equal(MigracaoA5, migracoes[t44 - 1]);
         Assert.Equal("_" + MigracaoT44, IAApi.Cp300OfflineReplay.CadastroRegrasTag.MigracaoT44);
         Assert.False(context.Database.HasPendingModelChanges());
     }

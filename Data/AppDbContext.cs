@@ -30,6 +30,9 @@ public DbSet<TagRegimeOperacionalIa> TagsRegimesOperacionaisIa { get; set; } = n
     public DbSet<TagValorCongeladoIa> TagsValoresCongeladosIa { get; set; } = null!;
     // BACKLOG 44: balanço de massa de um reservatório (tag de nível + vazões).
     public DbSet<TagBalancoMassaIa> TagsBalancosMassaIa { get; set; } = null!;
+    // BACKLOG 45: relação entre tags (tag prevista + entradas) e as versões de cada alteração.
+    public DbSet<TagRelacaoIa> TagsRelacoesIa { get; set; } = null!;
+    public DbSet<TagRelacaoVersaoIa> TagsRelacoesVersoesIa { get; set; } = null!;
     public DbSet<AnomaliaDetectada> AnomaliasDetectadas { get; set; } = null!;
     public DbSet<AnomaliaDependenciaDetectada> AnomaliaDependenciasDetectadas { get; set; } = null!;
     public DbSet<ProcessoIa> ProcessosIa { get; set; } = null!;
@@ -175,6 +178,48 @@ modelBuilder.Entity<TagRegimeOperacionalIa>()
 
             entity.HasIndex(x => new { x.ClienteId, x.TagName })
                 .IsUnique();
+        });
+
+        // BACKLOG 45: padrão das regras da T43/T44, mas único por cliente +
+        // tag + nome (uma linha por condição de estado da mesma tag prevista).
+        modelBuilder.Entity<TagRelacaoIa>(entity =>
+        {
+            entity.ToTable("TagsRelacoesIa", table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_TagsRelacoesIa_Tolerancia",
+                    "\"ToleranciaDesvio\" > 0");
+                table.HasCheckConstraint(
+                    "CK_TagsRelacoesIa_Sigma",
+                    "\"Sigma1Minuto\" > 0");
+                table.HasCheckConstraint(
+                    "CK_TagsRelacoesIa_Multiplicador",
+                    "\"Multiplicador\" > 0");
+                table.HasCheckConstraint(
+                    "CK_TagsRelacoesIa_Entradas",
+                    "length(\"Entradas\") > 0");
+                table.HasCheckConstraint(
+                    "CK_TagsRelacoesIa_Nome",
+                    "length(\"Nome\") > 0");
+            });
+
+            // Restrict, como no estado do equipamento e no balanço.
+            entity.HasOne(x => x.EquipamentoIa)
+                .WithMany()
+                .HasForeignKey(x => x.EquipamentoIaId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(x => new { x.ClienteId, x.TagName, x.Nome })
+                .IsUnique();
+        });
+
+        // BACKLOG 45: versões no padrão da PerfisVersoesIa (sem FK; a
+        // "versão anterior" é a de maior Id da relação).
+        modelBuilder.Entity<TagRelacaoVersaoIa>(entity =>
+        {
+            entity.ToTable("TagsRelacoesVersoesIa");
+
+            entity.HasIndex(x => new { x.ClienteId, x.RelacaoIaId });
         });
 
         modelBuilder.Entity<TagPerfilIa>()

@@ -584,6 +584,65 @@ public sealed class CadastroRegrasTagTests : IDisposable
         Assert.Equal(1, ContarRegras(banco, "OUTRA"));
     }
 
+    // ------------------------------------------------------------------
+    // BACKLOG 45 (decisao 3): relacoes entre tags so pela API
+    // ------------------------------------------------------------------
+
+    private const string RegrasComRelacao = """
+        {
+          "cliente": "PLANTA-A",
+          "faixaValida":  [ { "tag": "NIVEL", "minimo": 0, "maximo": 500 } ],
+          "relacoesTags": [ { "tag": "NIVEL", "nome": "R1", "entradas": "VIDA=0.5", "intercepto": 1,
+                              "sigma1Minuto": 1, "toleranciaDesvio": 6, "multiplicador": 6 } ]
+        }
+        """;
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Relacao_ArquivoComRelacoes_RecusadoInteiro_NadaGravado(bool gravar)
+    {
+        var banco = CriarBanco();
+        var hash = Hash(banco);
+
+        var ex = await Assert.ThrowsAsync<ArgumentException>(() =>
+            CadastroRegrasTag.RunAsync(Opcoes(banco, Arquivo(RegrasComRelacao), gravar: gravar)));
+
+        Assert.Contains("O arquivo tem 1 relacao(oes) entre tags (secao relacoesTags)", ex.Message);
+        Assert.Contains("api/relacoes-tags", ex.Message);
+        Assert.Equal(hash, Hash(banco));
+        Assert.Equal(0, ContarRegras(banco));
+    }
+
+    [Fact]
+    public async Task Relacao_LinhasDaApi_NaoSaoTocadas_NemContamNaCargaUnica()
+    {
+        var banco = CriarBanco();
+        await using (var db = Contexto(banco))
+        {
+            db.TagsRelacoesIa.Add(new TagRelacaoIa
+            {
+                ClienteId = Cliente, TagName = "NIVEL", Nome = "R1", Entradas = "VIDA=0.5",
+                Intercepto = 1, Sigma1Minuto = 1, ToleranciaDesvio = 6, Multiplicador = 6
+            });
+            await db.SaveChangesAsync();
+        }
+
+        // Carga unica: a relacao (da API) nao conta como regra do cadastrar-regras.
+        var cadastro = await CadastroRegrasTag.RunAsync(Opcoes(banco, Arquivo(Regras), gravar: true));
+        Assert.True(cadastro.Gravado);
+        Assert.DoesNotContain(cadastro.Depois, r => r.Descrever().Contains("R1", StringComparison.Ordinal));
+
+        await CadastroRegrasTag.RunAsync(Opcoes(banco, arquivo: null, acao: CadastroRegrasTagAcao.Desativar, gravar: true));
+        await CadastroRegrasTag.RunAsync(Opcoes(banco, arquivo: null, acao: CadastroRegrasTagAcao.Remover, gravar: true));
+
+        Assert.Equal(0, ContarRegras(banco, Cliente));
+        await using var depois = Contexto(banco);
+        var relacao = await depois.TagsRelacoesIa.AsNoTracking().SingleAsync();
+        Assert.True(relacao.Ativo);
+        Assert.Null(relacao.DataAtualizacao);
+    }
+
     [Fact]
     public async Task BancoComA5SemAMigrationT44_Recusa_SemGravar()
     {

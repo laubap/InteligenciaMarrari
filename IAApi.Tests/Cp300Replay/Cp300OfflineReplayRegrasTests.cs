@@ -46,6 +46,46 @@ public sealed partial class Cp300OfflineReplayTests
     }
 
     [Fact]
+    public async Task Relacao_SecaoRelacoesTags_LidaEValidada_MasSaidaELogIguais()
+    {
+        // BACKLOG 45 (45.1): a secao e lida e validada (erro nela derruba o
+        // replay), mas nada e gravado ate a 45.2: saida e log iguais aos do
+        // mesmo arquivo sem a secao (fora o caminho e o SHA-256 do arquivo).
+        var input = WriteCsv();
+        var semRelacao = Escrever("regras-sem-relacao.json", RegrasDoTeste);
+        var comRelacao = Escrever("regras-com-relacao.json", RegrasDoTeste.TrimEnd().TrimEnd('}') + """
+              , "relacoesTags": [ { "tag": "TAG22", "nome": "R1", "entradas": "TAG24=0.5", "intercepto": 1,
+                                    "sigma1Minuto": 1, "toleranciaDesvio": 6, "multiplicador": 6, "condicaoEstado": "TAG28=0" } ]
+            }
+            """);
+        var sem = Path.Combine(_root, "relacao-sem.csv");
+        var com = Path.Combine(_root, "relacao-com.csv");
+        var logSem = new StringWriter();
+        var logCom = new StringWriter();
+
+        await Cp300Replay.RunAsync(Options(input, sem) with { RegrasPath = semRelacao, Log = logSem, DetectorValorCongelado = true });
+        await Cp300Replay.RunAsync(Options(input, com) with { RegrasPath = comRelacao, Log = logCom, DetectorValorCongelado = true });
+
+        Assert.Equal(File.ReadAllBytes(sem), File.ReadAllBytes(com));
+        static string SemArquivo(string log) =>
+            string.Join(Environment.NewLine, log.Split(Environment.NewLine)
+                .Select(l => l.StartsWith("Regras (--regras): ", StringComparison.Ordinal) ? l[l.IndexOf("| carregadas", StringComparison.Ordinal)..] : l));
+        Assert.Equal(SemArquivo(logSem.ToString()), SemArquivo(logCom.ToString()));
+
+        // Erro na secao derruba o replay, como nas outras secoes.
+        var invalida = Escrever("regras-relacao-invalida.json", File.ReadAllText(comRelacao).Replace("TAG24=0.5", "TAG22=0.5"));
+        var ex = await Assert.ThrowsAsync<FormatException>(() =>
+            Cp300Replay.RunAsync(Options(input, Path.Combine(_root, "relacao-invalida.csv")) with { RegrasPath = invalida }));
+        Assert.Contains("a tag prevista não pode ser uma das próprias entradas", ex.Message);
+
+        // Rotulo do simulador na condicao: recusado (lista de tags proibidas do replay).
+        var rotulo = Escrever("regras-relacao-rotulo.json", File.ReadAllText(comRelacao).Replace("TAG28=0", "TAG73=0"));
+        var ex2 = await Assert.ThrowsAsync<FormatException>(() =>
+            Cp300Replay.RunAsync(Options(input, Path.Combine(_root, "relacao-rotulo.csv")) with { RegrasPath = rotulo }));
+        Assert.Contains("a tag TAG73 da condição está na lista de tags proibidas", ex2.Message);
+    }
+
+    [Fact]
     public async Task Regras_ComCongeladoLigado_SaoLidasMasNaoMudamASaida()
     {
         // A chave do valor congelado ligada faz o PredictionService ler o

@@ -1631,6 +1631,190 @@ namespace IAApi.Migrations
                     b.ToTable("TagsRegimesOperacionaisIa");
                 });
 
+            modelBuilder.Entity("TagRelacaoIa", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ClienteId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CondicaoEstado")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("DataAtualizacao")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("DataCriacao")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Entradas")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("EquipamentoIaId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("Intercepto")
+                        .HasColumnType("REAL");
+
+                    b.Property<int?>("JanelaMinutos")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("Multiplicador")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Observacao")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("PeriodoFim")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("PeriodoInicio")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("PersistenciaMinutos")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("Pontos")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double?>("R2")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("Sigma1Minuto")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("SimulacaoId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TagName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("ToleranciaDesvio")
+                        .HasColumnType("REAL");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EquipamentoIaId");
+
+                    b.HasIndex("ClienteId", "TagName", "Nome")
+                        .IsUnique();
+
+                    b.ToTable("TagsRelacoesIa", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TagsRelacoesIa_Entradas", "length(\"Entradas\") > 0");
+
+                            t.HasCheckConstraint("CK_TagsRelacoesIa_Multiplicador", "\"Multiplicador\" > 0");
+
+                            t.HasCheckConstraint("CK_TagsRelacoesIa_Nome", "length(\"Nome\") > 0");
+
+                            t.HasCheckConstraint("CK_TagsRelacoesIa_Sigma", "\"Sigma1Minuto\" > 0");
+
+                            t.HasCheckConstraint("CK_TagsRelacoesIa_Tolerancia", "\"ToleranciaDesvio\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("TagRelacaoVersaoIa", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ClienteId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CondicaoEstado")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("DataAtualizacao")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("DataCriacao")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("DataVersao")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Entradas")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("EquipamentoIaId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("Intercepto")
+                        .HasColumnType("REAL");
+
+                    b.Property<int?>("JanelaMinutos")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("Multiplicador")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Observacao")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Origem")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("PeriodoFim")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("PeriodoInicio")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("PersistenciaMinutos")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("Pontos")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double?>("R2")
+                        .HasColumnType("REAL");
+
+                    b.Property<int>("RelacaoIaId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("Sigma1Minuto")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("SimulacaoId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TagName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("ToleranciaDesvio")
+                        .HasColumnType("REAL");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClienteId", "RelacaoIaId");
+
+                    b.ToTable("TagsRelacoesVersoesIa", (string)null);
+                });
+
             modelBuilder.Entity("TagValorCongeladoIa", b =>
                 {
                     b.Property<int>("Id")
@@ -1821,6 +2005,16 @@ namespace IAApi.Migrations
                         .HasForeignKey("ConfiguracaoId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("TagRelacaoIa", b =>
+                {
+                    b.HasOne("EquipamentoIa", "EquipamentoIa")
+                        .WithMany()
+                        .HasForeignKey("EquipamentoIaId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("EquipamentoIa");
                 });
 
             modelBuilder.Entity("AnomaliaDetectada", b =>

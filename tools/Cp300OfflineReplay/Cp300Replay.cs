@@ -1227,7 +1227,10 @@ public static class Cp300Replay
             ValoresCongelados = plano.ValoresCongelados.Where(l => noReplay.Contains(l.TagName)).ToList(),
             SomenteEvidenciaIndependente = plano.SomenteEvidenciaIndependente.Where(l => noReplay.Contains(l.TagName)).ToList(),
             // BACKLOG 44: nivel no replay (as vazoes vem do historico do CSV).
-            BalancosMassa = plano.BalancosMassa.Where(b => noReplay.Contains(b.Linha.TagName)).ToList()
+            BalancosMassa = plano.BalancosMassa.Where(b => noReplay.Contains(b.Linha.TagName)).ToList(),
+            // BACKLOG 45 (45.1): relacoes lidas e validadas, mas ainda nao gravadas
+            // (o detector e a 45.2); saida e log iguais aos de antes.
+            Relacoes = []
         };
 
         // Equipamentos so existem no banco em memoria; o nome vem do arquivo.

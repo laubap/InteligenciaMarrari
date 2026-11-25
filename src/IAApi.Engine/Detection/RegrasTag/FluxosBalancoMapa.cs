@@ -19,7 +19,7 @@ namespace IAApi.Services.AnomalyDetection.RegrasTag;
 /// </summary>
 public sealed class FluxosBalancoMapa
 {
-    public const int TamanhoMaximoTag = 256;
+    public const int TamanhoMaximoTag = ListaTagNumero.TamanhoMaximoTag;
 
     private readonly FluxoBalanco[] _fluxos;
 
@@ -40,68 +40,30 @@ public sealed class FluxosBalancoMapa
     {
         mapa = null;
         erro = null;
-        if (string.IsNullOrWhiteSpace(texto))
+        // BACKLOG 45: estrutura no parser comum; mensagens e ordem iguais às da T44.
+        if (!ListaTagNumero.TryParse(texto, permitirZero: false, out var itens, out var falha))
         {
-            erro = "A lista de vazões está vazia.";
+            erro = Mensagem(falha!);
             return false;
         }
 
-        var fluxos = new List<FluxoBalanco>();
-        foreach (var bruta in texto.Split(';'))
-        {
-            var entrada = bruta.Trim();
-            if (entrada.Length == 0)
-            {
-                erro = $"Entrada vazia em '{texto}'.";
-                return false;
-            }
-
-            var igual = entrada.IndexOf('=');
-            if (igual < 0)
-            {
-                erro = $"Entrada '{entrada}' sem '=' (use tag=fator, com + para entrada e - para saída).";
-                return false;
-            }
-
-            var tag = entrada[..igual].Trim();
-            var textoFator = entrada[(igual + 1)..].Trim();
-            if (tag.Length == 0)
-            {
-                erro = $"Tag vazia em '{entrada}'.";
-                return false;
-            }
-
-            if (tag.Length > TamanhoMaximoTag)
-            {
-                erro = $"Tag com mais de {TamanhoMaximoTag} caracteres em '{entrada}'.";
-                return false;
-            }
-
-            if (!double.TryParse(textoFator, NumberStyles.Float, CultureInfo.InvariantCulture, out var fator) ||
-                !double.IsFinite(fator))
-            {
-                erro = $"Fator '{textoFator}' inválido em '{entrada}' (número com ponto decimal, + entrada, - saída).";
-                return false;
-            }
-
-            if (fator == 0)
-            {
-                erro = $"Fator zero em '{entrada}' (use + para entrada e - para saída).";
-                return false;
-            }
-
-            if (fluxos.Any(f => string.Equals(f.Tag, tag, StringComparison.OrdinalIgnoreCase)))
-            {
-                erro = $"Tag {tag} repetida em '{texto}'.";
-                return false;
-            }
-
-            fluxos.Add(new FluxoBalanco(tag, fator));
-        }
-
-        mapa = new FluxosBalancoMapa(fluxos.ToArray());
+        mapa = new FluxosBalancoMapa(itens.Select(i => new FluxoBalanco(i.Tag, i.Valor)).ToArray());
         return true;
     }
+
+    private static string Mensagem(ListaTagNumeroErro e) =>
+        e.Tipo switch
+        {
+            ListaTagNumeroErroTipo.Vazia => "A lista de vazões está vazia.",
+            ListaTagNumeroErroTipo.EntradaVazia => $"Entrada vazia em '{e.Texto}'.",
+            ListaTagNumeroErroTipo.SemIgual => $"Entrada '{e.Entrada}' sem '=' (use tag=fator, com + para entrada e - para saída).",
+            ListaTagNumeroErroTipo.TagVazia => $"Tag vazia em '{e.Entrada}'.",
+            ListaTagNumeroErroTipo.TagLonga => $"Tag com mais de {TamanhoMaximoTag} caracteres em '{e.Entrada}'.",
+            ListaTagNumeroErroTipo.NumeroInvalido => $"Fator '{e.TextoNumero}' inválido em '{e.Entrada}' (número com ponto decimal, + entrada, - saída).",
+            ListaTagNumeroErroTipo.Zero => $"Fator zero em '{e.Entrada}' (use + para entrada e - para saída).",
+            ListaTagNumeroErroTipo.TagRepetida => $"Tag {e.Tag} repetida em '{e.Texto}'.",
+            _ => throw new ArgumentOutOfRangeException(nameof(e))
+        };
 
     /// <summary>Mesmo mapa com outro nome para cada tag (por exemplo, a grafia do banco).</summary>
     public FluxosBalancoMapa Renomear(Func<string, string> nome)

@@ -14,7 +14,10 @@ namespace IAApi.Services.AnomalyDetection.RegrasTag;
 ///   "valorCongelado":    [ { "tag": "...", "minimoMinutos": 15 } ],
 ///   "somenteEvidenciaIndependente": [ { "tag": "..." } ],  (BACKLOG 43, A5: TagsIaConfig)
 ///   "balancoMassa":      [ { "tag": "nível", "fluxos": "entrada=+1;saida=-1", "coeficiente": 0.5,
-///                            "toleranciaDeficit": 1, "equipamento": "nome (opcional)" } ]   (BACKLOG 44)
+///                            "toleranciaDeficit": 1, "equipamento": "nome (opcional)" } ],  (BACKLOG 44)
+///   "relacoesTags":      [ { "tag": "prevista", "nome": "...", "entradas": "a=1.5;b=-0.2", "intercepto": 3,
+///                            "sigma1Minuto": 2, "toleranciaDesvio": 12, "multiplicador": 6,
+///                            "condicaoEstado": "estado=2 (opcional)" } ]   (BACKLOG 45)
 /// }
 /// </code>
 /// Opcionais por entrada: <c>ativo</c> (padrão true) e <c>observacao</c>; os
@@ -23,7 +26,9 @@ namespace IAApi.Services.AnomalyDetection.RegrasTag;
 /// digitação). Os nomes de tag são os do cliente, sem nada fixo no código.
 ///
 /// O mesmo leitor serve ao subcomando <c>cadastrar-regras</c> e, na parte 2,
-/// ao replay (<c>--regras</c>).
+/// ao replay (<c>--regras</c>). BACKLOG 45: a seção <c>relacoesTags</c> é só
+/// para o replay; o <c>cadastrar-regras</c> a recusa (as relações são criadas
+/// e versionadas pela API).
 /// </summary>
 public static class RegrasTagArquivo
 {
@@ -217,6 +222,69 @@ public static class RegrasTagArquivo
             return new RegrasTagBalancoPlanejado(linha, Limpar(e.Equipamento));
         });
 
+        // BACKLOG 45: relação entre tags. A tag da entrada é a prevista; pode
+        // repetir com nomes diferentes (uma linha por condição de estado). As
+        // entradas e as tags da condição passam pela lista de tags proibidas.
+        var relacoes = Mapear(dto.RelacoesTags, "relacoesTags", cliente, erros, tagProibida, (e, local) =>
+        {
+            var completo = true;
+            void Exigir(bool presente, string mensagem)
+            {
+                if (presente)
+                    return;
+                local.Add(mensagem);
+                completo = false;
+            }
+
+            Exigir(!string.IsNullOrWhiteSpace(e.Nome), "'nome' é obrigatório (único por tag).");
+            Exigir(!string.IsNullOrWhiteSpace(e.Entradas), "'entradas' é obrigatório (tag=coeficiente;...).");
+            Exigir(e.Intercepto is not null, "'intercepto' é obrigatório (unidade da tag prevista).");
+            Exigir(e.Sigma1Minuto is not null, "'sigma1Minuto' é obrigatório (σ do resíduo de 1 minuto na calibração).");
+            Exigir(e.ToleranciaDesvio is not null, "'toleranciaDesvio' é obrigatória (unidade da tag prevista).");
+            Exigir(e.Multiplicador is not null, "'multiplicador' é obrigatório (σ usados na tolerância).");
+            var linha = new TagRelacaoIa
+            {
+                ClienteId = cliente,
+                TagName = e.Tag!.Trim(),
+                Nome = e.Nome?.Trim() ?? "",
+                Ativo = e.Ativo ?? true,
+                Entradas = e.Entradas?.Trim() ?? "",
+                Intercepto = e.Intercepto ?? double.NaN,
+                Sigma1Minuto = e.Sigma1Minuto ?? double.NaN,
+                ToleranciaDesvio = e.ToleranciaDesvio ?? double.NaN,
+                Multiplicador = e.Multiplicador ?? double.NaN,
+                CondicaoEstado = Limpar(e.CondicaoEstado),
+                JanelaMinutos = e.JanelaMinutos,
+                PersistenciaMinutos = e.PersistenciaMinutos,
+                PeriodoInicio = e.PeriodoInicio,
+                PeriodoFim = e.PeriodoFim,
+                Pontos = e.Pontos,
+                R2 = e.R2,
+                Observacao = Limpar(e.Observacao)
+            };
+            if (completo)
+            {
+                local.AddRange(RegrasTagValidacao.Validar(linha));
+                // Forma canônica (mesmas listas, mesma ordem) e tags proibidas.
+                if (EntradasRelacaoMapa.TryParse(linha.Entradas, out var entradas, out _))
+                {
+                    foreach (var entrada in entradas!.Entradas.Where(x => tagProibida?.Invoke(x.Tag) == true))
+                        local.Add($"a entrada {entrada.Tag} está na lista de tags proibidas do cliente {cliente} (nunca pode ser entrada da IA).");
+                    linha.Entradas = entradas.Formatar();
+                }
+                if (linha.CondicaoEstado is not null && CondicaoEstadoMapa.TryParse(linha.CondicaoEstado, out var condicao, out _))
+                {
+                    foreach (var c in condicao!.Condicoes.Where(x => tagProibida?.Invoke(x.Tag) == true))
+                        local.Add($"a tag {c.Tag} da condição está na lista de tags proibidas do cliente {cliente} (nunca pode ser entrada da IA).");
+                    linha.CondicaoEstado = condicao.Formatar();
+                }
+            }
+
+            return new RegrasTagRelacaoPlanejada(linha, Limpar(e.Equipamento));
+        },
+        chave: e => e.Tag!.Trim() + "\n" + (e.Nome?.Trim() ?? ""),
+        mensagemRepetida: "tag e nome repetidos nesta seção (o nome tem de ser único por tag).");
+
         // BACKLOG 43 (A5): a tag avaliada só por evidência independente precisa
         // de alguma regra no mesmo arquivo (senão ficaria sem nenhum detector).
         var somenteEvidencia = Mapear(dto.SomenteEvidenciaIndependente, "somenteEvidenciaIndependente", cliente, erros, tagProibida, (e, local) =>
@@ -227,15 +295,16 @@ public static class RegrasTagArquivo
                 estados.Any(l => string.Equals(l.Linha.TagName, tag, StringComparison.OrdinalIgnoreCase) && l.Linha.Ativo) ||
                 faixas.Any(l => string.Equals(l.TagName, tag, StringComparison.OrdinalIgnoreCase) && l.Ativo) ||
                 congelados.Any(l => string.Equals(l.TagName, tag, StringComparison.OrdinalIgnoreCase) && l.Ativo) ||
-                balancos.Any(l => string.Equals(l.Linha.TagName, tag, StringComparison.OrdinalIgnoreCase) && l.Linha.Ativo);
+                balancos.Any(l => string.Equals(l.Linha.TagName, tag, StringComparison.OrdinalIgnoreCase) && l.Linha.Ativo) ||
+                relacoes.Any(l => string.Equals(l.Linha.TagName, tag, StringComparison.OrdinalIgnoreCase) && l.Linha.Ativo);
             var ativo = e.Ativo ?? true;
             if (ativo && !temRegra)
-                local.Add("a tag não tem nenhuma regra ativa neste arquivo (contadorVida, estadoEquipamento, faixaValida, valorCongelado ou balancoMassa); só com evidência independente ela ficaria sem nenhum detector.");
+                local.Add("a tag não tem nenhuma regra ativa neste arquivo (contadorVida, estadoEquipamento, faixaValida, valorCongelado, balancoMassa ou relacoesTags); só com evidência independente ela ficaria sem nenhum detector.");
             return new RegrasTagSomenteEvidenciaPlanejada(tag, ativo, Limpar(e.Observacao));
         });
 
-        if (erros.Count == 0 && contadores.Count + estados.Count + faixas.Count + congelados.Count + balancos.Count == 0)
-            erros.Add("O arquivo não tem nenhuma regra (contadorVida, estadoEquipamento, faixaValida, valorCongelado ou balancoMassa).");
+        if (erros.Count == 0 && contadores.Count + estados.Count + faixas.Count + congelados.Count + balancos.Count + relacoes.Count == 0)
+            erros.Add("O arquivo não tem nenhuma regra (contadorVida, estadoEquipamento, faixaValida, valorCongelado, balancoMassa ou relacoesTags).");
 
         if (erros.Count > 0)
             throw new FormatException("Cadastro inválido:" + Environment.NewLine + string.Join(Environment.NewLine, erros.Select(e => "  - " + e)));
@@ -243,7 +312,8 @@ public static class RegrasTagArquivo
         return new RegrasTagPlano(cliente, contadores, estados, faixas, congelados)
         {
             SomenteEvidenciaIndependente = somenteEvidencia,
-            BalancosMassa = balancos
+            BalancosMassa = balancos,
+            Relacoes = relacoes
         };
     }
 
@@ -253,7 +323,9 @@ public static class RegrasTagArquivo
         string cliente,
         List<string> erros,
         Func<string, bool>? tagProibida,
-        Func<TEntrada, List<string>, TLinha> criar)
+        Func<TEntrada, List<string>, TLinha> criar,
+        Func<TEntrada, string>? chave = null,
+        string mensagemRepetida = "tag repetida nesta seção.")
         where TEntrada : RegrasTagEntradaDto
     {
         var linhas = new List<TLinha>();
@@ -279,8 +351,8 @@ public static class RegrasTagArquivo
             var tag = entrada.Tag.Trim();
             var prefixo = $"{secao}[{i}] ({tag})";
             var locais = new List<string>();
-            if (!vistas.Add(tag))
-                locais.Add("tag repetida nesta seção.");
+            if (!vistas.Add(chave?.Invoke(entrada) ?? tag))
+                locais.Add(mensagemRepetida);
             if (tagProibida?.Invoke(tag) == true)
                 locais.Add($"a tag está na lista de tags proibidas do cliente {cliente} (nunca pode ser entrada da IA).");
 
@@ -315,8 +387,16 @@ public sealed record RegrasTagPlano(
         Array.Empty<RegrasTagBalancoPlanejado>();
 
     /// <summary>
+    /// BACKLOG 45: relações entre tags (tag = prevista). Só o replay as lê; o
+    /// <c>cadastrar-regras</c> recusa o arquivo que as tem.
+    /// </summary>
+    public IReadOnlyList<RegrasTagRelacaoPlanejada> Relacoes { get; init; } =
+        Array.Empty<RegrasTagRelacaoPlanejada>();
+
+    /// <summary>
     /// Tags que recebem regra (têm de estar em <c>TagsIaConfig</c>). As vazões
-    /// dos balanços não entram: só são lidas no histórico.
+    /// dos balanços não entram: só são lidas no histórico. As relações (45)
+    /// ficam de fora até o replay gravá-las (45.2).
     /// </summary>
     public IEnumerable<string> Tags =>
         ContadoresVida.Select(l => l.TagName)
@@ -326,6 +406,9 @@ public sealed record RegrasTagPlano(
             .Concat(SomenteEvidenciaIndependente.Select(l => l.TagName))
             .Concat(BalancosMassa.Select(b => b.Linha.TagName));
 }
+
+/// <summary>BACKLOG 45: linha de relação com o nome do equipamento (opcional), a resolver no banco.</summary>
+public sealed record RegrasTagRelacaoPlanejada(TagRelacaoIa Linha, string? Equipamento);
 
 /// <summary>BACKLOG 44: linha de balanço com o nome do equipamento (opcional), a resolver no banco.</summary>
 public sealed record RegrasTagBalancoPlanejado(TagBalancoMassaIa Linha, string? Equipamento);
@@ -352,6 +435,25 @@ internal sealed class RegrasTagArquivoDto
     public List<ValorCongeladoDto?>? ValorCongelado { get; set; }
     public List<RegrasTagEntradaDto?>? SomenteEvidenciaIndependente { get; set; }
     public List<BalancoMassaDto?>? BalancoMassa { get; set; }
+    public List<RelacaoTagsDto?>? RelacoesTags { get; set; }
+}
+
+internal sealed class RelacaoTagsDto : RegrasTagEntradaDto
+{
+    public string? Nome { get; set; }
+    public string? Entradas { get; set; }
+    public double? Intercepto { get; set; }
+    public double? Sigma1Minuto { get; set; }
+    public double? ToleranciaDesvio { get; set; }
+    public double? Multiplicador { get; set; }
+    public string? CondicaoEstado { get; set; }
+    public int? JanelaMinutos { get; set; }
+    public int? PersistenciaMinutos { get; set; }
+    public DateTime? PeriodoInicio { get; set; }
+    public DateTime? PeriodoFim { get; set; }
+    public int? Pontos { get; set; }
+    public double? R2 { get; set; }
+    public string? Equipamento { get; set; }
 }
 
 internal sealed class BalancoMassaDto : RegrasTagEntradaDto
