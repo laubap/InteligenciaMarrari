@@ -2984,6 +2984,28 @@ Nenhum detector de regra existe ainda (A2–A4). A parte 2 só leva o cadastro a
 - **Nada lê a tabela na detecção;** nenhum cadastro do PK2 gravado; banco real intocado.
 - **Rollback:** apagar `TagBalancoMassaIa.cs`, `FluxosBalancoMapa.cs`, a migration T44 (+ `Designer`) e os 2 arquivos de teste novos; reverter `AppDbContext.cs`, `AppDbContextModelSnapshot.cs`, `RegrasTagValidacao.cs`, `RegrasTagArquivo.cs`, `CadastroRegrasTag.cs`, `Cp300Replay.cs`, `README.md`, `CadastroRegrasTagTests.cs` e `SomenteEvidenciaLeituraTests.cs`.
 
+### 45. (Detecção, genérico por cadastro) Relação entre tags (falhas 21, 02 e 06) — ❌ **conferência offline feita em 2026-11-25; NÃO aprovada; não implementar agora (decisão da responsável); 21 a validar com outra rodada do preset 3 depois da demo**
+
+- **Pedido:** detector genérico de relação entre tags por cadastro: uma tag é prevista a partir de outras por um modelo linear aprendido no período normal 12/11 15:00 → 13/11 15:00. Quando real − previsto fica fora da tolerância por um tempo seguido, é anomalia. Mesmos requisitos das tarefas 43 e 44: coeficientes e tolerância do período normal com multiplicador genérico fixado antes (6 σ); condição de aplicação por estado do equipamento; evidência independente com decisão por "OU"; chave desligada; mensagem só com o cadastro; gabarito só no placar. Só conferência offline (Python stdlib `-I`, sem a IAApi, sem replay, sem banco; simulador, uma semente, uma injeção por falha).
+- **Arquivos:** scripts, saídas e `resumo.md` em `dados/27_2/relacao/conferencia/`. A regra foi gravada em `regras_fixadas.json` (SHA-256 `e32df0a7…c721`) **antes de olhar as falhas**, com a previsão física de cada falha. A exploração feita depois de ver as falhas está separada em `explorar_saida.txt`, `detalhar_saida.txt`, `succao_saida.txt` e `p21_saida.txt`.
+- **O que já existia (código):** o multivariado (`CP300-B01-Piloto`, TAG27/29/31) é uma distância conjunta de Mahalanobis sobre valores brutos, com limiar fixo 75 (`MultivariateDetector.cs:10`). Não tem tag prevista, persistência nem condição de estado. Fica só observando: a fusão vale só para o PK7 e a promoção está desligada (`appsettings.json:77-99`). Foi treinado com 119 amostras e não roda no replay. **Não serve como base do detector.** Se a tarefa for retomada, a infraestrutura a estender é a da T44 (busca das séries de outras tags com o `HistoricoCausal`, `tag=fator;…`, janela, persistência, não aplicável).
+- **Regra fixada:** previsto = b0 + Σ bi·entrada_i, por mínimos quadrados no treino; desvio = média de (real − previsto) em W = 10 min, com a janela inteira na condição; tolerância = 6 σ robusto do desvio no treino; bilateral; N = 3. 10 linhas, uma por estado das bombas (TAG42/TAG43 = (2,0), (0,2), (2,2)):
+  - **A:** TAG25 ← TAG33, TAG24;
+  - **B:** frequência ← TAG25, TAG24;
+  - **C:** TAG25 ← frequência, TAG24.
+- **Resultado com a regra fixada:**
+  - **0 confirmações** em operação normal e depois de partidas e paradas, no treino, em 09–13/11 fora dele e no preset 2.
+  - **Maior folga normal: 0,998 da tolerância na A/B01so em 10/11 23:53.** A causa não foi identificada: não é extrapolação de faixa, e acrescentar a TAG23 como entrada não ajuda.
+  - Depois de falhas reais (03, 04, 20, 24) ficam até 11 confirmações por linha.
+- **Por falha:**
+  - **21 (drift TAG25, preset 3): no limite.**
+    - Confirma às **+22**, 5 min seguidos, pico 1,22–1,39 × tolerância. Fica aplicável só em 7 de 40 min, porque a B-02 auxiliar liga e desliga a cada 5–15 min.
+    - Exploração feita depois de ver as falhas (linhas da mesma tag juntas, resíduo normalizado, estados misturados na janela): +22, 18 min, pico 2,0 contra 0,8 no normal. **Sem validação cega.**
+    - **P21 provável [inferência, placar não rodado]:** a falha 20 deixa confirmações na TAG25 às 15:52–15:53. Isso cai nos 20 min antes da 21 (16:12), então a TAG25 seria excluída e a 21 não contaria no placar.
+  - **02 (obstrução do recalque, preset 1): insuficiente.** Aplicável em 9 de 12 min; pico 1,08 num único minuto, sem confirmação. Na exploração, a 02 só aparece com W = 3, e essa configuração dá falso depois de troca de estado (até 7,5 × tolerância). O sinal forte vem na partida da auxiliar (13:37), justamente onde os falsos de transição aparecem.
+  - **06 (vazamento no recalque, preset 2): insuficiente, pela física.** Pico ≤ 0,40 na regra fixada e ≤ 0,47 em todas as variantes. O vazamento fica depois do FT-01, então a água perdida é medida como demanda (TAG25 ↑). A bomba vê mais vazão, e frequência, corrente e potência sobem como a curva da bomba manda. Nenhuma relação entre as tags medidas quebra (simulador, MAQ 26: o vazamento entra como consumo da rede).
+- **Decisão da responsável (25/11): não implementar agora.** 02 e 06 ficam registradas como limitação. A 21 fica a validar com **outra rodada do preset 3 depois da demo**, medindo a folga normal (0,998 na regra fixada) e o efeito da P21 (cauda da falha 20). Nada implementado; nenhum código, banco ou replay tocado.
+
 ---
 
 *Tarefas RC-0 a RC-12 acrescentadas em 2026-11-12: implementação do item 12 (Opção A, regime combinado com 3 componentes). O detalhe de cada uma (objetivo, arquivos, aceite) está em `PLANO_REGIME_COMBINADO.md` §6. Cada tarefa cabe numa sessão e exige aprovação própria.*
