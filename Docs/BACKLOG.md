@@ -2984,7 +2984,7 @@ Nenhum detector de regra existe ainda (A2–A4). A parte 2 só leva o cadastro a
 - **Nada lê a tabela na detecção;** nenhum cadastro do PK2 gravado; banco real intocado.
 - **Rollback:** apagar `TagBalancoMassaIa.cs`, `FluxosBalancoMapa.cs`, a migration T44 (+ `Designer`) e os 2 arquivos de teste novos; reverter `AppDbContext.cs`, `AppDbContextModelSnapshot.cs`, `RegrasTagValidacao.cs`, `RegrasTagArquivo.cs`, `CadastroRegrasTag.cs`, `Cp300Replay.cs`, `README.md`, `CadastroRegrasTagTests.cs` e `SomenteEvidenciaLeituraTests.cs`.
 
-### 45. (Produto + detecção, genérico por cadastro) Relação entre tags, configurável pelo cliente — ⏳ **PLANO aprovado em 2026-11-25 (decisões abaixo; ordem 45.1 → 45.2 → 45.5 → 45.3 → 45.4 → 45.6 → 45.7); cada etapa com aprovação própria.** Histórico: conferência offline de 25/11 não aprovada (abaixo); 21 continua a validar com outra rodada do preset 3 depois da demo
+### 45. (Produto + detecção, genérico por cadastro) Relação entre tags, configurável pelo cliente — ⏳ **PLANO aprovado em 2026-11-25 (ordem 45.1 → 45.2 → 45.5 → 45.3 → 45.4 → 45.6 → 45.7); feitas 45.1, 45.2 (+ 45.2b) e 45.5 em 25/11: aceite atendido, falha 21 detectada às +22 no replay.** Faltam 45.3, 45.4, 45.6 e 45.7, cada uma com aprovação própria. A validação com outra rodada do preset 3 continua pendente (depois da demo)
 
 #### 45.P Plano de produto (2026-11-25, só plano)
 
@@ -3063,10 +3063,10 @@ Nenhum detector de regra existe ainda (A2–A4). A parte 2 só leva o cadastro a
   | Etapa | O que | Sessões |
   |---|---|---|
   | 45.1 | Migration T45 (2 tabelas), modelos, validação, parsers, seção `relacoesTags` no leitor (replay) e recusa no `cadastrar-regras` | 1 — ✅ **25/11, commit "T45.1"** (ver "45.1" abaixo) |
-  | 45.2 | Detector, serviço de séries generalizado da T44, leitura no `PredictionContextLoader`, `--detector-relacao`; regressão do balanço | 1–1,5 |
+  | 45.2 | Detector, serviço de séries generalizado da T44, leitura no `PredictionContextLoader`, `--detector-relacao`; regressão do balanço | 1–1,5 — ✅ **25/11, commits `77f760a` (T45.2) e `d6b8e6e` (T45.2b)** (ver "45.2" e "45.2b" abaixo) |
   | 45.3 | Calibração pura + `simular` + `estados` + store genérico | 1–1,5 |
   | 45.4 | `aplicar`, versões, `GET`, `restaurar-anterior`, `ativar`/`desativar` | 1 |
-  | 45.5 | Medição no replay com o exemplo (6 janelas + preset 2, placar) | 0,5 |
+  | 45.5 | Medição no replay com o exemplo (6 janelas + preset 2, placar) | 0,5 — ✅ **25/11:** `r20` não passou (358 → 364, 58 → 65, cauda); com a 45.2b, `r20b` **passou** (358 → 358, 58 → 58; 21 às +22) (ver "45.5" abaixo) |
   | 45.6 | Tela no IAFront (modo de dados falsos → API local só com prévia → gravar com a variável) | 1,5–2 |
   | 45.7 | Backup e T45 no `ia_config.db` (padrão D3c); ensaio acompanhado pela tela | 0,5–1 |
 
@@ -3146,6 +3146,80 @@ Nenhum detector de regra existe ainda (A2–A4). A parte 2 só leva o cadastro a
   - busca de `"TAGnn"` em `Services`, `src`, `Controllers`, `Models`, `Configuration` e `Data` = **0**.
 - **Nada lê as tabelas na detecção;** nenhuma chave nova; banco real intocado; `regras_PK2.json` sem mudança (o exemplo entra na 45.2).
 - **Rollback:** reverter o commit "T45.1" (migration só aditiva, não aplicada em banco real).
+
+#### 45.2 Detector: o que foi feito (2026-11-25; commit `77f760a`, sem push)
+
+- **Detector** (`src/IAApi.Engine/Detection/RelacaoTagsDetector.cs`): evidência independente e `IDetectorDeRegraCadastrada` (aplicável só na tag prevista com linha cadastrada).
+  - Lê `DetectorInput.Regras.Relacoes`, uma regra por linha ativa, em ordem de `Id`.
+  - **Por relação:**
+    - resíduo = real − (intercepto + Σ coeficiente × entrada);
+    - desvio = média do resíduo nos `JanelaMinutos` minutos que terminam em E, avaliável só com todas as tags presentes e a condição de estado (|valor − cadastro| ≤ `ToleranciaCondicao`, padrão 0,001) em todos os minutos;
+    - confirma com |desvio| > tolerância em `PersistenciaMinutos` janelas seguidas, dos dois lados.
+  - **Várias relações na tag:** "OU" entre elas; aplicável se alguma for avaliável na janela do minuto da leitura.
+  - **Não aplicável:** sem a linha ⇒ `NoRegisteredRule`; chave desligada ou cliente fora ⇒ `ClientNotEnabledForDetector`; histórico curto ⇒ `InsufficientHistory`; minuto faltando ⇒ `NoContiguousHistory`; fora da condição ou séries não lidas ⇒ `DetectorReturnedNotApplicable`.
+  - **Causalidade:** só pontos até a hora da leitura.
+  - **Mensagem** (na `Explicacao`) só com o cadastro e as leituras: nome da relação, equipamento, tags de entrada e a frase "possível erro de medição de uma das tags ou mudança no processo".
+  - Nada fixo no código.
+- **Chave** `AnomalyDetection:RelacaoTags` (`RelacaoTagsOptions`): `Habilitado = false`, `ClientesHabilitados = []`, `JanelaMinutosPadrao` 10, `PersistenciaMinutosPadrao` 3, `ToleranciaCondicao` 0,001, com validador. DI: `AddEvidenciaIndependente<RelacaoTagsOptions>`, depois do balanço. `appsettings` sem mudança (a ligação no PK2 em Development é a 45.7).
+- **Leitura** (`PredictionContextLoader.CarregarRegras`): só com a chave ligada para o cliente.
+  - Linha inválida no banco ou com entrada ou tag da condição proibida ⇒ só aquela relação fica de fora (com log).
+  - Sem relação, `Relacoes` = o vazio padrão (resultado igual ao de antes).
+- **Séries:** o `BalancoMassaVazoesService` virou `SeriesRegrasService` (`git mv`; caminho e mensagens do balanço iguais).
+  - Busca também as entradas e as tags da condição, cada tag uma vez, de `agora − max(janela + persistência)` até `agora`.
+  - Falha ⇒ todas as relações da tag sem séries (não aplicáveis).
+  - O `PredictionService` chama o serviço quando há balanço ou relação (rótulo de desempenho `Prediction.SeriesRegras`).
+- **Replay:** `--detector-relacao`; as relações do `--regras` vão **só para o banco em memória** (prevista no replay; entradas e condição vêm do CSV).
+  - A linha `Regras (--regras)` ganha `, relacao entre tags N (...)` só com N > 0.
+  - Prevista fora do replay ⇒ linha no log.
+  - README §2.7.
+- **Exemplo do PK2** (fora do código): seção `relacoesTags` no `dados/27_2/estado/regras_PK2.json` (SHA-256 `25230838…845D`; cópia anterior `dados/27_2/relacao/regras_PK2_antes_45.json`).
+  - São as 3 linhas da família A do `regras_fixadas.json` (TAG25 ← TAG33, TAG24, uma por estado das bombas), com a origem na `observacao`.
+  - Só para o replay; o `cadastrar-regras` recusa.
+- **Testes novos: 66** (offline):
+  - `RelacaoTagsDetectorTests` (contas, persistência, condição, várias relações, falta de dados, causalidade, chave, ensemble com "OU" e sem 1 → 0, DI);
+  - `RelacaoTagsLeituraTests` (loader e serviço de séries; balanço e relação na mesma tag);
+  - `Cp300OfflineReplayRelacaoTests` (decisão = antes OU a regra calculada no teste; sem a chave, saída byte a byte; prevista fora do replay).
+  - Ajustados: `BalancoMassaLeituraTests` (nome do serviço) e o teste da 45.1 do replay (a relação agora é gravada; log com a relação).
+  - Mutações temporárias, com o arquivo restaurado: só um lado ⇒ 3 falham; condição ignorada ⇒ 6 falham.
+- **Execução (Release):**
+  - **suíte 2066/2066**;
+  - `Compare-Replay` **0 em 12** (`dados/rc2_rodadas/20261125_140731`) e com `-HistoricoCausal` **0 em 12** (`20261125_141124`);
+  - busca de `"TAGnn"` = 0; banco real intocado.
+
+#### 45.5 Medição no replay (2026-11-25; `dados/27_2/relacao/resumo.md`)
+
+- **Método:** o da T44 (`b20`): mesmas 6 janelas e argumentos (`rodar_45.py`).
+  - `b20n` = `b20` com o código e o arquivo de regras novos, sem `--detector-relacao`: **idêntica byte a byte à `b20`** nas 6 janelas.
+  - `r20` = `b20n` + `--detector-relacao`.
+  - Conferência em Python com o cadastro: `conferencia/relacao_conf.py`.
+- **`r20`:**
+  - 0 minutos 1 → 0;
+  - confirmações = conferência (23 e 45, mesmos minutos);
+  - mas falsos fora **358 → 364** e **58 → 65**, e a decisão 9 recusou a TAG25;
+  - os 13 a mais são a **cauda** depois das falhas 03, 04, 20 e 24 (a média de 10 min ainda carrega a falha);
+  - a 21 seguiu não detectada: TAG25 excluída pela P21 pelos alarmes de 15:52–15:53, cauda da 20.
+- **Decisão da responsável (25/11):** aplicar a regra aprovada no contador de vida (A2), como princípio de desenho comum, sem mudar janela, tolerância nem os 6 σ ⇒ 45.2b.
+
+#### 45.2b Relação desliga quando volta ao normal (2026-11-25; commit `d6b8e6e`, sem push)
+
+- **Regra:** a relação só confirma se as janelas **e** o resíduo do minuto da leitura estiverem fora da tolerância, **no mesmo sentido**. Quando a relação volta ao normal, o alarme desliga no mesmo minuto.
+- **Ordem seguida:**
+  1. Regra fixada no script da conferência antes do código (`relacao_conf.py --ultimo-minuto`; sem a opção, saída idêntica à v1).
+  2. Medida na conferência: fora das falhas **13 → 0**. Por falha: 03 13 min (+27), 04 3 min (+37), 20 10 min (+20) e 24 24 min (+6), todas iguais; **21 com 4 min em vez de 5**, ainda a partir de +22 (perde só 16:38).
+  3. Implementada no detector.
+- **Código:** `RelacaoTagsDetector` (condição no fim da avaliação de cada relação; métrica `ultimoMinutoForaDaTolerancia`; a mensagem sem confirmação diz se o último minuto ficou dentro ou fora).
+- **Testes:** +7, entre eles **`RelacaoVoltaAoNormal_AlarmeDesligaNoMesmoMinuto`**; os casos de mesmo sentido, sentido oposto e igual à tolerância; bilateral. A regra do teste do replay ganhou a condição (confirmações 14 → 9 no CSV sintético).
+  - Mutação temporária (sem a condição) ⇒ 6 falham; arquivo restaurado e conferido.
+- **Execução (Release):** **suíte 2073/2073**; `Compare-Replay` **0 em 12** (`dados/rc2_rodadas/20261125_145042`) e com `-HistoricoCausal` **0 em 12** (`20261125_145502`).
+- **Medição `r20b`** (`rodar_45b.py`, base `b20`):
+  - 0 minutos 1 → 0;
+  - confirmações = conferência (**16 = 16** e **38 = 38**, mesmos minutos; 0 nas outras janelas);
+  - falsos fora **358 → 358** e **58 → 58**; decisão 9 com **20 de 20 tags aceitas**;
+  - **falha 21 detectada às +22** (16:34, TAG25; P21 aplicada, nenhuma tag excluída); eventos 09–13/11 **7 → 8 de 11**;
+  - 03, 04, 20 e 24: a relação confirma **depois** da detecção atual (03 +27 contra +9; 04 +37 contra +25; 20 +20 contra +10; 24 +6 contra +0); placar igual nessas falhas;
+  - 06 e 02: 0 confirmações.
+- **Limitações:** simulador, uma semente; replay, não IA real; folga normal de 0,998 da tolerância (10/11 23:53, conferência); aplicabilidade baixa com a auxiliar alternando (21: 7 de 40 min); a 21 tem 4 min seguidos (mínimo 3). A validação com outra rodada do preset 3 continua pendente (depois da demo).
+- **Rollback:** chave desligada (padrão); no código, reverter `d6b8e6e` e `77f760a`; no replay, tirar a seção `relacoesTags` do `regras_PK2.json` (cópia anterior guardada).
 
 #### 45.C Conferência offline (2026-11-25; não aprovada como detector naquele momento)
 
