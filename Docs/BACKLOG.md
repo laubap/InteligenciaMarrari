@@ -1697,7 +1697,7 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
 - **Fora do escopo:** Bridge sem pontos novos (gap) ⇒ o calculador devolve `critical-gap`, não aplicável. Isso é da tarefa **18** ("sem dados"). Bridge repetindo o último valor ⇒ é detectado como congelado (desejado).
 - **Testes (unitários, offline):** congelado num valor normal com variação antes ⇒ confirma no 10º min, não no 9º; `Unknown` aceito e `Discrete`/`Setpoint`/`Counter` bloqueados; zero longo já visto no histórico ⇒ não alarma; zero sem repouso no histórico ⇒ alarma; taxa anterior > 0,60 ⇒ não alarma; gap crítico ⇒ não aplicável; cliente fora da lista ⇒ não aplicável. Ensemble: papel independente fora da soma (nota idêntica com e sem o detector), "OU" com a chave ligada e nunca removendo alarme; DI com a chave desligada sem registro. Mutação: sem a guarda de repouso, o teste da bomba parada falha.
 
-#### 33.R Ruído excessivo
+#### 33.R Ruído excessivo — ❌ **R0 não passou (25/11): separação insuficiente com amostra de 1 min; parado por decisão da responsável** (ver 33.R0)
 
 - **Lógica.** Detector `RuidoExcessivoDetector : IAnomalyDetector`, **sem estado**, baseado na escala robusta das **diferenças de 1 min**. Diferenças não mudam com a variação lenta de demanda nem com o nível da tag, e pegam ruído de média zero, que o EWMA não vê (P07, falha 22).
   - `recente` = 1,4826·MAD das diferenças nos últimos `JanelaMinutos`;
@@ -1734,13 +1734,22 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
 | 1 | ✅ **Feito em 16/11, sem commit (33.P1).** Infra: `IndependentEvidence`, exclusão da soma e "OU" atrás das chaves, opções e validadores, família `DataQuality` no V2. Testes com um detector falso | `DetectorEvidenceRole`, `EnsembleDetectionService.cs`, opções novas, `LegacyDetectorResultV2Adapter.cs`, `EnsembleV2Simulator.cs` | não (sem detector registrado) |
 | 2 | ✅ **Feito em 16/11, sem commit (33.P2).** `ValorCongeladoDetector` + registro condicional na DI + `--detector-congelado` no replay. Testes unitários | detector novo, `LegacyAnomalyDetectionServiceCollectionExtensions.cs`, `Cp300Replay.cs` | só com a chave |
 | 3 | Medição 33.M do congelamento (9 execuções ligadas) e registro na RES3 e em `PROBLEMAS_ENCONTRADOS.md` (P12). **[24/11] Feita como tarefa 43 A1.1, só com a `combr` (7 janelas, mais o preset 4); resultado em `dados/27_2/congelado/resumo.md`; registrado na RES3 §4.7 e no P12 (24/11)** | — | não |
-| R0 | Varredura offline do ruído (Python, sem código da IAApi): janela × razão × M-de-P, com TAG45 na chave da TAG26. **Só segue se** alguma combinação detectar a falha 22 dentro do orçamento | script fora do repositório | não |
+| R0 | Varredura offline do ruído (Python, sem código da IAApi): janela × razão × M-de-P, com TAG45 na chave da TAG26. **Só segue se** alguma combinação detectar a falha 22 dentro do orçamento. ❌ **25/11: não passou** (33.R0); passos 4–6 não serão feitos | `dados/27_2/variabilidade/conferencia/` | não |
 | 4 | `RuidoExcessivoDetector` + `--detector-ruido`. Testes | detector novo, DI, replay | só com a chave |
 | 5 | Medição 33.M do ruído e registro (P07, P12) | — | não |
 | 6 | Ativação no ambiente de teste do PK2 (`ClientesHabilitados = ["PK2"]`), numa sessão acompanhada, **depois das tarefas 25 e 6** | `appsettings` do ambiente de teste | **sim** |
 
 - **Risco:** alto no passo 6 (muda a decisão e o volume de alarmes); baixo nos passos 1–5, com as chaves desligadas e a regressão byte a byte.
 - **Esforço:** M (33.C) + M (33.R).
+
+#### 33.R0 Conferência offline da variabilidade (falhas 22 e 12): R0 não passou (2026-11-25)
+
+- **Pedido:** detector genérico de variabilidade anormal por cadastro (padrão T43/T44: limiar do período normal 12/11 15:00 → 13/11 15:00 com multiplicador genérico fixado antes, evidência independente, "OU", chave desligada) para a falha 22 (ruído na TAG27) e a 12 (oscilação da malha). Só conferência offline (Python stdlib, sem a IAApi, sem replay, sem banco; simulador, uma semente). Scripts, saídas e `resumo.md` em `dados/27_2/variabilidade/conferencia/`; regra gravada em `regra_fixada.md` antes de olhar as falhas.
+- **Regra fixada só com o treino:** desvio-padrão das diferenças de 1 min (`dif_dp`), W = 10, 3 janelas seguidas, limiar = mediana + **6 σ robusto** (multiplicador da T44). Descartar a janela inteira na troca de estado deu **0 de 30 min aplicáveis nas duas falhas** (a B-02 parte e para dentro delas). Variante B (também fixada antes de aplicar): descarta só o passo da troca e o seguinte (o transitório dura 1 passo no treino), centra por trecho, ≥ 6 de 10 válidas; guarda por tag decidida só pelo treino (TAG23/25/33 sem guarda).
+- **Resultado (`passo8_auto.out`):** falha 22 na TAG27 com 1ª confirmação às +12 e 3 seguidas às +24, razão medida/limiar mediana **0,94** (o máximo do treino, 4,3× a mediana normal, passa do valor típico da falha, ~3×: distribuições sobrepostas); falha 12 só na TAG25/TAG33 às +14/+15, razão mediana **0,70**; tags de bomba 0. Falsos fora de falha ativa: preset 2 **+50**, 09–13/11 **+86** (cauda de outras falhas 80, reinício do preset 48, operação normal 25), contra o orçamento 358 → 358 e 58 → 58. W = 20, amplitude, ciclagem de partidas e tags sem guarda (exploratórios, pensados depois de ver as falhas) não resolvem.
+- **Causa provável (inferência, código do simulador + dados):** com amostra de 1 min, o ruído do transmissor da TAG27 é ~13 % da variância normal das diferenças; ×8,2 no sensor (800 ‰) vira ~×3 na medida. Na 12, a oscilação do consumo liga e desliga a B-02 a cada 3–6 min, e tratar as trocas de estado corta a própria oscilação.
+- **Um detector ou dois:** um só serviria às duas (a mesma medida reage às duas; a autocorrelação das diferenças não distingue ruído de oscilação), mas a separação é insuficiente.
+- **Decisão da responsável (25/11): parar, como a 33.R previa.** Nada implementado; `RuidoExcessivoOptions` continua sem uso. Próximos passos registrados em `Docs/COBERTURA_FALHAS_CP300.md`: falha 22 = coletar a tag mais rápido que 1 min (mudança de PSi4/Bridge, fora deste repositório); falha 12 = hipótese de concordância entre tags (TAG25 + TAG33), não medida. Qualquer retomada exige validação cega com outra semente dos presets 2 e 3.
 
 #### 33.P1 Passo 1: o que foi feito (2026-11-16, sem commit)
 
