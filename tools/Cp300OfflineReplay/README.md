@@ -227,6 +227,8 @@ dotnet run --project tools/Cp300OfflineReplay -- cadastrar-regras --db <copia>\i
 # Tags proibidas: --appsettings <arquivo> (repetível, em camadas); sem a opção, appsettings.json + appsettings.Development.json
 ```
 
+**Cadastro do PK2 (versionado):** `config/regras/regras_PK2.json`, com a origem de cada seção e o que está "a confirmar no CLP" em `config/regras/README.md`. É o arquivo do `--regras` nas medições das tarefas 43 a 45 (cópia byte a byte de `dados/27_2/estado/regras_PK2.json`, que fica onde estava porque os registros das medições antigas apontam para ela). Ele tem a seção `relacoesTags`, então o `cadastrar-regras` o recusa inteiro (abaixo); para cadastrar num banco, use uma cópia sem essa seção.
+
 Formato do arquivo (comentários e vírgula final aceitos; campo desconhecido é recusado; `ativo` e `observacao` opcionais em qualquer entrada):
 
 ```json

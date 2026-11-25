@@ -1,0 +1,105 @@
+// BACKLOG 43 (A2, A3, A4): cadastro das regras por tag do PK2 para o replay (--regras) e,
+// depois de aprovado, para o cadastrar-regras. Contador de vida da TAG40 (A2), estado do
+// equipamento (A3) e faixa valida das TAG22-TAG33 (A4); TAG34-TAG37 = A5.
+// Fonte dos estados: dicionario do CLP (Docs/Simulador/Tags_CP300_SIM_ANOMALIAS.csv):
+//   W41/W42 (bombas): 0 Parada, 1 Partindo, 2 Operando, 3 Parando, 4 Falha, 5 Manutencao;
+//   W44 (XV-01):      0 Fechada, 1 Abrindo, 2 Aberta, 3 Fechando, 4 Falha.
+// Cadastrado so o 4 (Falha) em todas; 5 (Manutencao) nao e anomalia de processo.
+{
+  "cliente": "PK2",
+  // Contador de vida (A2): heartbeat da publicacao. Dicionario do CLP
+  // (Docs/Simulador/Tags_CP300_SIM_ANOMALIAS.csv, TAG40 = HBT, W39): "0...59999, +1 por
+  // publicacao de 1 s" => +60 por minuto, volta a 0 depois de 59999 (conta modulo 60000).
+  // Tolerancia e janela: padroes da chave (10 %, 3 min).
+  "contadorVida": [
+    { "tag": "TAG40", "avancoEsperadoPorMinuto": 60, "valorMaximo": 59999,
+      "observacao": "Dicionario do CLP, W39 (HBT): 0...59999, +1 por publicacao de 1 s." }
+  ],
+  "estadoEquipamento": [
+    { "tag": "TAG42", "equipamento": "Bomba B-01", "estadosAnomalos": "4=Falha",
+      "observacao": "Dicionario do CLP, W41 (estado da B-01)." },
+    { "tag": "TAG43", "equipamento": "Bomba B-02", "estadosAnomalos": "4=Falha",
+      "observacao": "Dicionario do CLP, W42 (estado da B-02)." },
+    { "tag": "TAG45", "equipamento": "Válvula de entrada XV-01", "estadosAnomalos": "4=Falha",
+      "observacao": "Dicionario do CLP, W44 (estado da XV-01)." }
+  ],
+  // Faixa valida (A4; decisao 6): escalas de FABRICA comentadas no programa do CLP
+  // (Docs/Simulador/SIM_ANOMALIAS_CP300.c, "ENTRADAS ANALOGICAS" e F5 RLO/RHI), convertidas
+  // para a unidade da tag do PSi4 (Tags_CP300_SIM_ANOMALIAS.csv; TAG24 = MPD/10, bar x100).
+  // As reais ficam nos registradores RLO/RHI: "a confirmar no CLP".
+  // Minimo indicando falha so onde o processo nunca le zero (regra do proprio CLP,
+  // MAQUINA_3 estado 11: EA21-EA23 com 0 ou 4095; os demais so 4095). Maximo indica falha
+  // em todas. Tolerancia e retencao: padroes (0 e a chave, 0 min pela decisao 4).
+  "faixaValida": [
+    { "tag": "TAG22", "minimo": 0, "maximo": 1000, "minimoIndicaFalha": true, "maximoIndicaFalha": true,
+      "observacao": "valor de fábrica, a confirmar no CLP" },
+    { "tag": "TAG23", "minimo": 0, "maximo": 2500, "minimoIndicaFalha": true, "maximoIndicaFalha": true,
+      "observacao": "valor de fábrica, a confirmar no CLP" },
+    { "tag": "TAG24", "minimo": 0, "maximo": 1000, "minimoIndicaFalha": true, "maximoIndicaFalha": true,
+      "observacao": "valor de fábrica, a confirmar no CLP" },
+    { "tag": "TAG25", "minimo": 0, "maximo": 1500, "minimoIndicaFalha": false, "maximoIndicaFalha": true,
+      "observacao": "valor de fábrica, a confirmar no CLP" },
+    { "tag": "TAG26", "minimo": 0, "maximo": 1500, "minimoIndicaFalha": false, "maximoIndicaFalha": true,
+      "observacao": "valor de fábrica, a confirmar no CLP" },
+    { "tag": "TAG27", "minimo": 0, "maximo": 500, "minimoIndicaFalha": false, "maximoIndicaFalha": true,
+      "observacao": "valor de fábrica, a confirmar no CLP" },
+    { "tag": "TAG28", "minimo": 0, "maximo": 500, "minimoIndicaFalha": false, "maximoIndicaFalha": true,
+      "observacao": "valor de fábrica, a confirmar no CLP" },
+    { "tag": "TAG29", "minimo": 0, "maximo": 2000, "minimoIndicaFalha": false, "maximoIndicaFalha": true,
+      "observacao": "valor de fábrica, a confirmar no CLP" },
+    { "tag": "TAG30", "minimo": 0, "maximo": 2000, "minimoIndicaFalha": false, "maximoIndicaFalha": true,
+      "observacao": "valor de fábrica, a confirmar no CLP" },
+    { "tag": "TAG31", "minimo": 0, "maximo": 600, "minimoIndicaFalha": false, "maximoIndicaFalha": true,
+      "observacao": "valor de fábrica, a confirmar no CLP" },
+    { "tag": "TAG32", "minimo": 0, "maximo": 600, "minimoIndicaFalha": false, "maximoIndicaFalha": true,
+      "observacao": "valor de fábrica, a confirmar no CLP" },
+    { "tag": "TAG33", "minimo": 0, "maximo": 500, "minimoIndicaFalha": false, "maximoIndicaFalha": true,
+      "observacao": "valor de fábrica, a confirmar no CLP" },
+    // A5 (24/11): PT100 TT-01/TT-02 (EA13/EA14, 0...200.0 'C) e TT-03/TT-04 (EA15/EA16,
+    // 0...150.0 'C), em 'C x10. MAQUINA_3 estado 11: EA13-EA16 com 0 ou 4095 = falha.
+    { "tag": "TAG34", "minimo": 0, "maximo": 2000, "minimoIndicaFalha": true, "maximoIndicaFalha": true,
+      "observacao": "valor de fábrica, a confirmar no CLP" },
+    { "tag": "TAG35", "minimo": 0, "maximo": 2000, "minimoIndicaFalha": true, "maximoIndicaFalha": true,
+      "observacao": "valor de fábrica, a confirmar no CLP" },
+    { "tag": "TAG36", "minimo": 0, "maximo": 1500, "minimoIndicaFalha": true, "maximoIndicaFalha": true,
+      "observacao": "valor de fábrica, a confirmar no CLP" },
+    { "tag": "TAG37", "minimo": 0, "maximo": 1500, "minimoIndicaFalha": true, "maximoIndicaFalha": true,
+      "observacao": "valor de fábrica, a confirmar no CLP" }
+  ],
+  // A5 (25/11, medicao s20): TAG34-TAG37 "so regras" (decisao da responsavel, 24/11): avaliadas
+  // so pela evidencia independente (valor congelado + faixa valida); os 6 da media bloqueados.
+  // Copia anterior: ../tag34_37/regras_PK2_antes_s20.json.
+  "somenteEvidenciaIndependente": [
+    { "tag": "TAG34" },
+    { "tag": "TAG35" },
+    { "tag": "TAG36" },
+    { "tag": "TAG37" }
+  ],
+  // BACKLOG 44 (25/11): balanco de massa do reservatorio (nivel TAG22; entrada FT-02 TAG26,
+  // saida FT-01 TAG25). Valores aprovados pela responsavel em 25/11; nada ajustado ao placar.
+  // Copia anterior: ../balanco/regras_PK2_antes_44.json.
+  "balancoMassa": [
+    { "tag": "TAG22", "fluxos": "TAG26=+1;TAG25=-1", "coeficiente": 0.03333, "vies": 0,
+      "toleranciaDeficit": 2.95, "saltoMaximoPorMinuto": 30.7, "nivelMaximoAplicavel": null,
+      "observacao": "Coeficiente pela fisica (programa do CLP: reservatorio de 50 m3 na escala 0-1000 do nivel; vazoes em 0,1 m3/h: 0,1/60/0,05 = 1/30), conferido no periodo normal 12/11 15:00-13/11 15:00 (0,03327; -0,2 %). Tolerancia = 6 sigma robusto do residuo de 10 min nesse periodo (0,492); salto = 8 sigma do residuo de 1 min (3,83). Vies 0. nivelMaximoAplicavel a confirmar (o dicionario do CLP nao tem o valor do LSH). A confirmar na planta." }
+  ],
+  // BACKLOG 45 (25/11): relacao entre tags, vazao do FT-01 (TAG25) prevista pela potencia (TAG33) e
+  // pela pressao de recalque (TAG24), uma linha por estado das bombas (TAG42/TAG43; 2 = Operando,
+  // 0 = Parada). So para o replay (--regras + --detector-relacao): o cadastrar-regras recusa a secao.
+  // Valores do regras_fixadas.json (conferencia de 25/11), nada ajustado ao placar.
+  // Copia anterior: ../relacao/regras_PK2_antes_45.json.
+  "relacoesTags": [
+    { "tag": "TAG25", "nome": "Vazão pela potência e pressão (só B-01)", "entradas": "TAG33=4.209214;TAG24=0.984929", "intercepto": -309.037305,
+      "sigma1Minuto": 15.5757, "toleranciaDesvio": 61.5156, "multiplicador": 6, "condicaoEstado": "TAG42=2;TAG43=0",
+      "periodoInicio": "2026-11-12T15:00:00", "periodoFim": "2026-11-13T15:00:00", "pontos": 383, "r2": 0.9937,
+      "observacao": "Exemplo para o replay (na demo, criada pela tela). Calibrada em operacao normal 12/11 15:00-13/11 15:00 (regras_fixadas.json da conferencia de 25/11, A/B01so, SHA-256 e32df0a7...c721): minimos quadrados nos 383 min da condicao; tolerancia = 6 sigma robusto do desvio de 10 min (10.2526); fixada antes de olhar as falhas." },
+    { "tag": "TAG25", "nome": "Vazão pela potência e pressão (só B-02)", "entradas": "TAG33=4.804315;TAG24=0.21185", "intercepto": -28.141883,
+      "sigma1Minuto": 15.1876, "toleranciaDesvio": 79.5366, "multiplicador": 6, "condicaoEstado": "TAG42=0;TAG43=2",
+      "periodoInicio": "2026-11-12T15:00:00", "periodoFim": "2026-11-13T15:00:00", "pontos": 454, "r2": 0.9864,
+      "observacao": "Exemplo para o replay (na demo, criada pela tela). Calibrada em operacao normal 12/11 15:00-13/11 15:00 (regras_fixadas.json da conferencia de 25/11, A/B02so, SHA-256 e32df0a7...c721): minimos quadrados nos 454 min da condicao; tolerancia = 6 sigma robusto do desvio de 10 min (13.2561); fixada antes de olhar as falhas." },
+    { "tag": "TAG25", "nome": "Vazão pela potência e pressão (B-01 e B-02)", "entradas": "TAG33=5.937005;TAG24=0.164196", "intercepto": -105.948833,
+      "sigma1Minuto": 13.6404, "toleranciaDesvio": 65.3601, "multiplicador": 6, "condicaoEstado": "TAG42=2;TAG43=2",
+      "periodoInicio": "2026-11-12T15:00:00", "periodoFim": "2026-11-13T15:00:00", "pontos": 595, "r2": 0.9562,
+      "observacao": "Exemplo para o replay (na demo, criada pela tela). Calibrada em operacao normal 12/11 15:00-13/11 15:00 (regras_fixadas.json da conferencia de 25/11, A/ambas, SHA-256 e32df0a7...c721): minimos quadrados nos 595 min da condicao; tolerancia = 6 sigma robusto do desvio de 10 min (10.8934); fixada antes de olhar as falhas." }
+  ]
+}
