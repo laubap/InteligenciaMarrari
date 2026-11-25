@@ -94,6 +94,63 @@ public class RelacaoTagsDetectorTests
     }
 
     // ------------------------------------------------------------------
+    // BACKLOG 45.2b: último minuto (mesmo princípio do contador de vida, A2)
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void RelacaoVoltaAoNormal_AlarmeDesligaNoMesmoMinuto()
+    {
+        // Desvio 5 por 12 min e, no minuto da leitura, a relação volta (0): as 3
+        // janelas ainda passam de 3 (4, 5 e 5), mas o último minuto não.
+        var antes = Desvios(30, ultimos: (13, 5));
+        antes[^1] = 5;
+        var depois = (double[])antes.Clone();
+        depois[^1] = 0;
+
+        var alarmando = Detector().Detectar(Entrada(antes[..^1]));
+        var voltou = Detector().Detectar(Entrada(depois));
+
+        Assert.True(alarmando.EhAnomalia);
+        Assert.True(voltou.Aplicavel);
+        Assert.False(voltou.EhAnomalia);
+        Assert.Equal(4, voltou.Metricas["desvioMedio"]);
+        Assert.Equal(3, voltou.Metricas["janelasSeguidasForaDaTolerancia"]);
+        Assert.Equal(0, voltou.Metricas["ultimoMinutoForaDaTolerancia"]);
+        Assert.Equal(0, voltou.Metricas["residuoAtual"]);
+        Assert.Contains("último minuto dentro da tolerância no sentido do desvio", voltou.Explicacao);
+    }
+
+    [Theory]
+    // Desvio 8 nos minutos anteriores e o do minuto da leitura variando: média da janela de 5 = (32 + último)/5.
+    [InlineData(8.0, true)]     // mesmo sentido, fora
+    [InlineData(3.25, true)]    // mesmo sentido, logo acima da tolerância
+    [InlineData(3.0, false)]    // igual à tolerância: dentro
+    [InlineData(0.0, false)]    // voltou ao normal
+    [InlineData(-4.0, false)]   // fora, mas no sentido oposto ao desvio médio (5,6)
+    public void UltimoMinuto_ForaDaToleranciaNoMesmoSentido(double ultimo, bool alarma)
+    {
+        var d = Desvios(30, ultimos: (12, 8));
+        d[^1] = ultimo;
+
+        var resultado = Detector().Detectar(Entrada(d));
+
+        Assert.True(resultado.Aplicavel);
+        Assert.Equal(3, resultado.Metricas["janelasSeguidasForaDaTolerancia"]);
+        Assert.Equal(alarma, resultado.EhAnomalia);
+        Assert.Equal(alarma ? 1 : 0, resultado.Metricas["ultimoMinutoForaDaTolerancia"]);
+    }
+
+    [Fact]
+    public void UltimoMinuto_TambemAbaixo_Bilateral()
+    {
+        var d = Desvios(30, ultimos: (12, -8));
+        Assert.True(Detector().Detectar(Entrada(d)).EhAnomalia);
+
+        d[^1] = 4; // média ainda −5,6, último minuto fora mas acima
+        Assert.False(Detector().Detectar(Entrada(d)).EhAnomalia);
+    }
+
+    // ------------------------------------------------------------------
     // Condição de estado
     // ------------------------------------------------------------------
 

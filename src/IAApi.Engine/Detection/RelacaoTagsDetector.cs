@@ -22,7 +22,12 @@ namespace IAApi.Services.AnomalyDetection;
 /// A janela só é avaliável com todas as tags presentes em todos os minutos e
 /// a condição de estado verdadeira em todos eles. A relação confirma quando
 /// <c>|desvio| &gt; ToleranciaDesvio</c> nas <c>PersistenciaMinutos</c> janelas
-/// seguidas que terminam no minuto da leitura (E = T, T−1, …), dos dois lados.
+/// seguidas que terminam no minuto da leitura (E = T, T−1, …), dos dois lados,
+/// <b>e</b> o resíduo do próprio minuto da leitura também passa da tolerância,
+/// no mesmo sentido do desvio (BACKLOG 45.2b, o mesmo princípio do contador
+/// de vida da A2): quando a relação volta ao normal, o alarme desliga no mesmo
+/// minuto, sem esperar a janela esvaziar. Janela, persistência e tolerância
+/// não mudam.
 /// Várias relações na mesma tag (uma por condição de estado): o detector
 /// confirma se qualquer uma confirmar; é aplicável se alguma for avaliável na
 /// janela que termina no minuto da leitura.
@@ -128,6 +133,7 @@ public sealed class RelacaoTagsDetector : IDetectorDeRegraCadastrada
             ["janelaMinutos"] = decisiva.Janela,
             ["persistenciaMinutos"] = decisiva.Persistencia,
             ["janelasSeguidasForaDaTolerancia"] = decisiva.Seguidas,
+            ["ultimoMinutoForaDaTolerancia"] = decisiva.UltimoMinutoFora ? 1 : 0,
             ["relacoesCadastradas"] = relacoes.Count,
             ["relacoesAplicaveis"] = aplicaveis.Count,
             ["relacoesConfirmadas"] = aplicaveis.Count(a => a.Confirmada),
@@ -153,7 +159,8 @@ public sealed class RelacaoTagsDetector : IDetectorDeRegraCadastrada
         {
             texto =
                 $"Relação {nome}: {input.TagName} em média {Numero(Math.Round(decisiva.Desvio, 2))} em relação ao previsto por " +
-                $"{entradas} nos últimos {decisiva.Janela} min ({cadastro}; {decisiva.Seguidas} janela(s) seguida(s) fora).";
+                $"{entradas} nos últimos {decisiva.Janela} min ({cadastro}; {decisiva.Seguidas} janela(s) seguida(s) fora; " +
+                $"último minuto {(decisiva.UltimoMinutoFora ? "fora" : "dentro")} da tolerância no sentido do desvio).";
         }
 
         return new DetectorResult
@@ -179,6 +186,7 @@ public sealed class RelacaoTagsDetector : IDetectorDeRegraCadastrada
         int Janela,
         int Persistencia,
         int Seguidas,
+        bool UltimoMinutoFora,
         string Explicacao,
         string? Motivo);
 
@@ -193,7 +201,7 @@ public sealed class RelacaoTagsDetector : IDetectorDeRegraCadastrada
         var persistencia = regra.PersistenciaMinutos ?? _options.PersistenciaMinutosPadrao;
 
         AvaliacaoRelacao NaoAvaliavel(string explicacao, string motivo) =>
-            new(regra, false, false, 0, 0, janela, persistencia, 0, explicacao, motivo);
+            new(regra, false, false, 0, 0, janela, persistencia, 0, false, explicacao, motivo);
 
         if (regra.Series is null)
         {
@@ -250,9 +258,17 @@ public sealed class RelacaoTagsDetector : IDetectorDeRegraCadastrada
             seguidas++;
         }
 
+        // BACKLOG 45.2b: o resíduo do minuto da leitura também fora da
+        // tolerância, no mesmo sentido do desvio médio (a relação que voltou ao
+        // normal desliga o alarme no mesmo minuto).
+        var previstoAtual = Previsto(regra, series, t);
+        var residuoAtual = prevista[t] - previstoAtual;
+        var ultimoMinutoFora = Math.Abs(residuoAtual) > regra.ToleranciaDesvio &&
+                               residuoAtual > 0 == atual.Desvio > 0;
+
         return new AvaliacaoRelacao(
-            regra, true, seguidas >= persistencia, atual.Desvio, Previsto(regra, series, t), janela, persistencia,
-            seguidas, "", null);
+            regra, true, seguidas >= persistencia && ultimoMinutoFora, atual.Desvio, previstoAtual, janela, persistencia,
+            seguidas, ultimoMinutoFora, "", null);
     }
 
     private enum SituacaoJanela

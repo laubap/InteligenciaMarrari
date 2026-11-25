@@ -69,8 +69,11 @@ public sealed partial class Cp300OfflineReplayTests
         }
 
         // Janelas validas so a partir de T+39 (fora da condicao ate T+29); o desvio
-        // de T+30..T+49 confirma de T+41 a T+54.
-        Assert.Equal(14, confirmados);
+        // de T+30..T+49 confirma de T+41 a T+49. BACKLOG 45.2b: de T+50 em diante a
+        // relacao voltou (residuo 0 no minuto) e o alarme desliga no mesmo minuto,
+        // embora a media de 10 min ainda passe da tolerancia ate T+54.
+        Assert.Equal(9, confirmados);
+        Assert.False(RegraRelacaoNoMinuto(serie, 170));
 
         var linhas = ReadOutput(comPath).Where(r => r["detector"] == RelacaoTagsDetector.NomeDetector).ToList();
         Assert.Equal(60, linhas.Count);
@@ -117,12 +120,15 @@ public sealed partial class Cp300OfflineReplayTests
     /// <summary>
     /// Regra da relacao recalculada no teste: desvio medio das janelas de 10
     /// minutos que terminam em i, i-1 e i-2, todas com as tags presentes e na
-    /// condicao, e |desvio| acima da tolerancia.
+    /// condicao, e |desvio| acima da tolerancia; e (45.2b) o residuo do minuto i
+    /// tambem acima da tolerancia, no mesmo sentido do desvio da janela de i.
     /// </summary>
     private static bool RegraRelacaoNoMinuto(
         (Dictionary<int, double> Prevista, Dictionary<int, double> Potencia, Dictionary<int, double> Pressao,
             Dictionary<int, double> Estado) serie, int i)
     {
+        double Residuo(int m) => serie.Prevista[m] - (10 + 4 * serie.Potencia[m] + 0.5 * serie.Pressao[m]);
+        var desvioAtual = double.NaN;
         for (var k = 0; k < PersistenciaRelacao; k++)
         {
             var fim = i - k;
@@ -132,14 +138,17 @@ public sealed partial class Cp300OfflineReplayTests
                 if (!serie.Prevista.ContainsKey(m) || !serie.Potencia.ContainsKey(m) || !serie.Pressao.ContainsKey(m) ||
                     !serie.Estado.TryGetValue(m, out var estado) || Math.Abs(estado - 2) > 0.001)
                     return false;
-                soma += serie.Prevista[m] - (10 + 4 * serie.Potencia[m] + 0.5 * serie.Pressao[m]);
+                soma += Residuo(m);
             }
 
             if (!(Math.Abs(soma / JanelaRelacao) > ToleranciaRelacao))
                 return false;
+            if (k == 0)
+                desvioAtual = soma / JanelaRelacao;
         }
 
-        return true;
+        var ultimo = Residuo(i);
+        return Math.Abs(ultimo) > ToleranciaRelacao && ultimo > 0 == desvioAtual > 0;
     }
 
     private static (Dictionary<int, double> Prevista, Dictionary<int, double> Potencia, Dictionary<int, double> Pressao,
