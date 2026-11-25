@@ -762,7 +762,7 @@ public sealed class RelacaoTagsCalibracaoTests
     public async Task Controller_Simular_400ComErro_400ComBloqueios_E200()
     {
         await using var amb = await RelacaoTagsAmbiente.CriarAsync();
-        var controller = new RelacoesTagsController(amb.Servico);
+        var controller = new RelacoesTagsController(amb.Servico, amb.Gravacao);
 
         Assert.IsType<BadRequestObjectResult>(controller.Simular(null));
         var semNome = Pedido(Inicio, Fim);
@@ -793,7 +793,7 @@ public sealed class RelacaoTagsCalibracaoTests
         await using var amb = await RelacaoTagsAmbiente.CriarAsync();
         amb.Historico.Definir(Estado1, Inicio, Enumerable.Range(0, 60).Select(_ => (double?)2).ToList());
         amb.Historico.Definir(Estado2, Inicio, Enumerable.Range(0, 60).Select(_ => (double?)0).ToList());
-        var controller = new RelacoesTagsController(amb.Servico);
+        var controller = new RelacoesTagsController(amb.Servico, amb.Gravacao);
 
         var ok = Assert.IsType<OkObjectResult>(controller.Estados(
             RelacaoTagsAmbiente.Cliente, [$"{Estado1},{Estado2}", Estado1], Inicio, Inicio.AddMinutes(60)));

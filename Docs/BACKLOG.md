@@ -2984,7 +2984,7 @@ Nenhum detector de regra existe ainda (A2–A4). A parte 2 só leva o cadastro a
 - **Nada lê a tabela na detecção;** nenhum cadastro do PK2 gravado; banco real intocado.
 - **Rollback:** apagar `TagBalancoMassaIa.cs`, `FluxosBalancoMapa.cs`, a migration T44 (+ `Designer`) e os 2 arquivos de teste novos; reverter `AppDbContext.cs`, `AppDbContextModelSnapshot.cs`, `RegrasTagValidacao.cs`, `RegrasTagArquivo.cs`, `CadastroRegrasTag.cs`, `Cp300Replay.cs`, `README.md`, `CadastroRegrasTagTests.cs` e `SomenteEvidenciaLeituraTests.cs`.
 
-### 45. (Produto + detecção, genérico por cadastro) Relação entre tags, configurável pelo cliente — ⏳ **PLANO aprovado em 2026-11-25 (ordem 45.1 → 45.2 → 45.5 → 45.3 → 45.4 → 45.6 → 45.7); feitas 45.1, 45.2 (+ 45.2b) e 45.5 em 25/11: aceite atendido, falha 21 detectada às +22 no replay; 45.3 (calibração e prévia pela API, sem gravar) feita em 25/11.** Faltam 45.4, 45.6 e 45.7, cada uma com aprovação própria. A validação com outra rodada do preset 3 continua pendente (depois da demo)
+### 45. (Produto + detecção, genérico por cadastro) Relação entre tags, configurável pelo cliente — ⏳ **PLANO aprovado em 2026-11-25 (ordem 45.1 → 45.2 → 45.5 → 45.3 → 45.4 → 45.6 → 45.7); feitas 45.1, 45.2 (+ 45.2b) e 45.5 em 25/11: aceite atendido, falha 21 detectada às +22 no replay; 45.3 (calibração e prévia pela API, sem gravar) e 45.4 (aplicar, versões e voltar) feitas em 25/11.** Faltam 45.6 e 45.7, cada uma com aprovação própria. A validação com outra rodada do preset 3 continua pendente (depois da demo)
 
 #### 45.P Plano de produto (2026-11-25, só plano)
 
@@ -3065,7 +3065,7 @@ Nenhum detector de regra existe ainda (A2–A4). A parte 2 só leva o cadastro a
   | 45.1 | Migration T45 (2 tabelas), modelos, validação, parsers, seção `relacoesTags` no leitor (replay) e recusa no `cadastrar-regras` | 1 — ✅ **25/11, commit "T45.1"** (ver "45.1" abaixo) |
   | 45.2 | Detector, serviço de séries generalizado da T44, leitura no `PredictionContextLoader`, `--detector-relacao`; regressão do balanço | 1–1,5 — ✅ **25/11, commits `77f760a` (T45.2) e `d6b8e6e` (T45.2b)** (ver "45.2" e "45.2b" abaixo) |
   | 45.3 | Calibração pura + `simular` + `estados` + store genérico | 1–1,5 — ✅ **25/11, commit "T45.3"** (ver "45.3" abaixo) |
-  | 45.4 | `aplicar`, versões, `GET`, `restaurar-anterior`, `ativar`/`desativar` | 1 |
+  | 45.4 | `aplicar`, versões, `GET`, `restaurar-anterior`, `ativar`/`desativar` | 1 — ✅ **25/11, commit "T45.4"** (ver "45.4" abaixo) |
   | 45.5 | Medição no replay com o exemplo (6 janelas + preset 2, placar) | 0,5 — ✅ **25/11:** `r20` não passou (358 → 364, 58 → 65, cauda); com a 45.2b, `r20b` **passou** (358 → 358, 58 → 58; 21 às +22) (ver "45.5" abaixo) |
   | 45.6 | Tela no IAFront (modo de dados falsos → API local só com prévia → gravar com a variável) | 1,5–2 |
   | 45.7 | Backup e T45 no `ia_config.db` (padrão D3c); ensaio acompanhado pela tela | 0,5–1 |
@@ -3251,6 +3251,30 @@ Nenhum detector de regra existe ainda (A2–A4). A parte 2 só leva o cadastro a
 - Nada lê o store nem a seção na detecção; nenhuma chave nova da detecção; banco real intocado; busca de `TAGnn` nos arquivos novos = 0.
 - **Limitações:** a rota `estados` não limita o número de tags (cada uma é uma busca de até 7 dias); a `simular` busca as tags de estado do cliente quando não há condição (buscas a mais); simulador, não planta.
 - **Rollback:** reverter o commit "T45.3" (nada no banco; sem chave nova; o store do perfil volta à classe única).
+
+#### 45.4 Aplicar, versões e voltar: o que foi feito (2026-11-25; commit "T45.4", sem push)
+
+- **Rotas novas** (`api/relacoes-tags`; as da 45.3 e as antigas não mudam; teste de rotas: cada caminho cai numa única ação):
+  - `GET {clienteId}`: lista (id, nome, prevista, ativa, entradas, condição, tolerância, R², período, data da calibração = `DataAtualizacao` ou `DataCriacao`);
+  - `GET {clienteId}/{id}`: todas as colunas, `carimbo` e resumo da `versaoAnterior`; `404 relacao_inexistente`;
+  - `POST aplicar` `{ clienteId, simulacaoId }`: `200`; `400` (id mal formado ou de outro cliente, sem consumir o id); `409 simulacao_desconhecida_ou_vencida` (desconhecido, vencido, já usado, perdido num reinício) ou `relacao_mudou` (carimbo diferente do da prévia, relação apagada, ou nome usado por outra relação da tag desde a prévia; o id é consumido);
+  - `POST {clienteId}/{id}/restaurar-anterior` `{ carimboAtual }`: alterna entre os dois últimos estados (decisão 4 do D3); `400` sem carimbo, `404 relacao_inexistente`/`sem_versao_anterior`, `409 relacao_mudou` (inclusive nome da versão em uso por outra relação);
+  - `PATCH {clienteId}/{id}/ativar` e `desativar` `{ carimboAtual }`: `200` (com `alterado = false` e sem versão se a relação já estava no estado pedido), `400`, `404`, `409`.
+  - Toda gravação responde com o mesmo formato do `GET` da relação (`relacao`, `carimbo`, `versaoAnterior`), mais `mensagem`, `acao` e `alterado`.
+- **Serviço** `RelacaoTagsGravacaoService` (`Scoped`), no padrão do D3a/D3b do perfil:
+  - lock único do `SimulacaoRelacaoStore` em todas as gravações e consultas;
+  - **aplicar grava exatamente o candidato guardado**, sem nova busca nem recálculo, e **deixa a relação ativa** (decisão 1). Relação nova: linha criada, sem versão (desativar é o rollback). Recalibração: a linha atual vai para `TagsRelacoesVersoesIa` (origem `calibracao`) **antes** de ser alterada, na mesma transação; ficam o `Id`, a tag, o equipamento, a observação e a data de criação;
+  - voltar: a versão de maior `Id` da relação volta para `TagsRelacoesIa` (todas as colunas, menos o `Id`) e a linha em uso vira versão `restauracao`;
+  - ativar/desativar: versão `ativacao`/`desativacao`;
+  - falha ao salvar ⇒ nada gravado (a transação é desfeita e as alterações saem do contexto); sem as tabelas da T45 ⇒ exceção (500) com o log da migration `T45_RelacaoTags`.
+- **Limite da rota `estados`** (pedido de 25/11): `RelacaoTags:Calibracao:Limites:TagsEstadosMaximas` (também por cliente); nulo = `EntradasMaximas` + 4 (padrão 8). Acima do limite: `400` com o bloqueio `tags_demais`, sem buscar no Bridge.
+- **Testes novos: 34** (`RelacaoTagsGravacaoTests`; offline; SQLite em memória e histórico falso; nomes fictícios), no padrão do D2b-1/D3a/D3b: aplicar (coluna a coluna igual ao candidato; relação nova sem versão; recalibração com versão e ativa), uso único, 15 min (vale no limite, vence 1 tick depois), id desconhecido e reinício, outro cliente sem consumir, relação mudada/apagada/nome tomado (409), sem a tabela de versões (nada gravado, log da T45), voltar (igual à versão; duas vezes volta ao início; depois de desativar reativa; recusas sem mudança), ativar/desativar com versão e sem versão quando já está no estado, lista e consulta, limite da rota `estados` (padrão 8; configurável; acompanha as entradas), controller (códigos de resposta) e rotas.
+  - **Ponta a ponta em SQLite temporário** (arquivo em `%TEMP%`, `Migrate()` com a cadeia real de migrations, apagado no fim): antes, o detector não tem regra; `simular` → `aplicar` (requisições e contextos separados, mesmo store) → o `PredictionContextLoader` lê a relação com os valores do candidato → o `RelacaoTagsDetector` (chave ligada só no teste) fica aplicável e sem anomalia no normal e confirma com a relação quebrada (+5 na prevista); depois de `desativar`, volta a não ter regra.
+  - Mutações temporárias, com o arquivo restaurado e conferido com `cmp`: aplicar sem guardar a versão ⇒ 6 falham; voltar sem guardar a linha em uso ⇒ 3 falham; aplicar sem ativar ⇒ 1 falha.
+- **Execução (Release):** suíte completa **2161/2161** (2127 + 34); `Compare-Replay.ps1 -Configuracao Release -SemBuild` **0 diferenças em 12** (`dados/rc2_rodadas/20261125_160412`) e com `-HistoricoCausal` **0 em 12** (`20261125_160914`).
+- Banco real intocado; nenhuma chave da detecção mudou (a ligação do PK2 em Development é a 45.7); busca de `TAGnn` nos arquivos novos = 0.
+- **Limitações:** o restaurar não confere se o equipamento da versão ainda existe (FK; apagar equipamento com relação é raro); `simular` sem condição ainda busca as tags de estado do cliente.
+- **Rollback:** em execução, `desativar` (ou a chave desligada); no código, reverter o commit "T45.4".
 
 #### 45.C Conferência offline (2026-11-25; não aprovada como detector naquele momento)
 

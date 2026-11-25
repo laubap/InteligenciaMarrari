@@ -58,6 +58,7 @@ public sealed class RelacaoTagsCalibracaoService
     public const string BloqueioSemJanelaAvaliavel = "sem_janela_avaliavel";
     public const string BloqueioVariacaoNula = "variacao_nula";
     public const string BloqueioSemTags = "sem_tags";
+    public const string BloqueioTagsDemais = "tags_demais";
 
     public const string AvisoR2Baixo = "r2_baixo";
     public const string AvisoPoucoAplicavel = "pouco_aplicavel";
@@ -317,6 +318,18 @@ public sealed class RelacaoTagsCalibracaoService
         resultado.Bloqueios.AddRange(BloqueiosDoPeriodo(inicio, fim, agoraLocal, limites.DuracaoMaximaDias));
         if (lista.Count == 0)
             resultado.Bloqueios.Add(Novo(BloqueioSemTags, "Informe ao menos uma tag de estado.", null, null));
+
+        // 45.4: cada tag é uma busca no Bridge; limite por pedido.
+        var maximo = limites.MaximoTagsEstados();
+        if (lista.Count > maximo)
+        {
+            resultado.Bloqueios.Add(Novo(
+                BloqueioTagsDemais,
+                $"O pedido tem {lista.Count} tags; o máximo é {maximo}.",
+                lista.Count,
+                maximo));
+        }
+
         foreach (var tag in lista.Where(t => _chaves.TagProibida(clienteId, t)))
         {
             resultado.Bloqueios.Add(Novo(

@@ -1,8 +1,9 @@
 using Microsoft.AspNetCore.Mvc;
 
-// BACKLOG 45.3: calibração e prévia da relação entre tags (plano 45.P).
-// Só leitura e cálculo: nenhuma rota daqui grava (aplicar, versões, voltar,
-// ativar e desativar são a 45.4). As rotas existentes não mudam; a rota
+// BACKLOG 45 (plano 45.P): relação entre tags.
+// 45.3: estados e prévia (só leitura e cálculo).
+// 45.4: lista, consulta, aplicar, voltar, ativar e desativar (gravam, com
+// versão na mesma transação). As rotas existentes não mudam; a rota
 // api/tags/{tagName}/relacoes (TagRelacoesController) é outra coisa
 // (processos e equipamentos da tag).
 [ApiController]
@@ -10,11 +11,125 @@ using Microsoft.AspNetCore.Mvc;
 public class RelacoesTagsController : ControllerBase
 {
     private readonly RelacaoTagsCalibracaoService _calibracao;
+    private readonly RelacaoTagsGravacaoService _gravacao;
 
-    public RelacoesTagsController(RelacaoTagsCalibracaoService calibracao)
+    public RelacoesTagsController(
+        RelacaoTagsCalibracaoService calibracao,
+        RelacaoTagsGravacaoService gravacao)
     {
         _calibracao = calibracao;
+        _gravacao = gravacao;
     }
+
+    [HttpGet("{clienteId}")]
+    // Endpoint: GET /api/relacoes-tags/{clienteId}
+    // Relações do cliente (resumo, ativa, data da calibração). 200.
+    public IActionResult Listar(string clienteId)
+    {
+        if (string.IsNullOrWhiteSpace(clienteId))
+            return BadRequest(new { erro = "clienteId é obrigatório." });
+
+        return Ok(_gravacao.Listar(clienteId));
+    }
+
+    [HttpGet("{clienteId}/{id:int}")]
+    // Endpoint: GET /api/relacoes-tags/{clienteId}/{id}
+    // Relação com todas as colunas, carimbo e resumo da versão anterior.
+    // 200; 404 relacao_inexistente.
+    public IActionResult Obter(string clienteId, int id)
+    {
+        if (string.IsNullOrWhiteSpace(clienteId))
+            return BadRequest(new { erro = "clienteId é obrigatório." });
+
+        var consulta = _gravacao.Consultar(clienteId, id);
+        return consulta is null
+            ? NotFound(new { erro = "Relação não encontrada para o cliente.", motivo = "relacao_inexistente" })
+            : Ok(consulta);
+    }
+
+    [HttpPost("aplicar")]
+    // Endpoint: POST /api/relacoes-tags/aplicar { clienteId, simulacaoId }
+    // Grava exatamente o candidato da prévia, sem nova busca, e deixa a
+    // relação ativa. 200; 400 (pedido mal formado ou id de outro cliente);
+    // 409 simulacao_desconhecida_ou_vencida / relacao_mudou.
+    public IActionResult Aplicar([FromBody] AplicarRelacaoRequest? request)
+    {
+        if (request is null || string.IsNullOrWhiteSpace(request.ClienteId))
+            return BadRequest(new { erro = "clienteId é obrigatório." });
+
+        if (!Guid.TryParse(request.SimulacaoId, out var simulacaoId))
+            return BadRequest(new { erro = "simulacaoId inválido." });
+
+        return Responder(_gravacao.Aplicar(request.ClienteId, simulacaoId), "aplicado");
+    }
+
+    [HttpPost("{clienteId}/{id:int}/restaurar-anterior")]
+    // Endpoint: POST /api/relacoes-tags/{clienteId}/{id}/restaurar-anterior { carimboAtual }
+    // Alterna entre os dois últimos estados (decisão 4 do D3). 200; 400 sem
+    // carimbo; 404 relacao_inexistente / sem_versao_anterior; 409 relacao_mudou.
+    public IActionResult RestaurarAnterior(string clienteId, int id, [FromBody] CarimboRelacaoRequest? request)
+    {
+        var erro = ConferirPedido(clienteId, request);
+        return erro ?? Responder(_gravacao.RestaurarAnterior(clienteId, id, request!.CarimboAtual!), "restaurado");
+    }
+
+    [HttpPatch("{clienteId}/{id:int}/ativar")]
+    // Endpoint: PATCH /api/relacoes-tags/{clienteId}/{id}/ativar { carimboAtual }
+    // 200 (alterado = false se já estava ativa); 400; 404; 409.
+    public IActionResult Ativar(string clienteId, int id, [FromBody] CarimboRelacaoRequest? request)
+    {
+        var erro = ConferirPedido(clienteId, request);
+        return erro ?? Responder(_gravacao.Ativar(clienteId, id, request!.CarimboAtual!), "ativado");
+    }
+
+    [HttpPatch("{clienteId}/{id:int}/desativar")]
+    // Endpoint: PATCH /api/relacoes-tags/{clienteId}/{id}/desativar { carimboAtual }
+    // Rollback de uma relação nova. 200 (alterado = false se já estava
+    // inativa); 400; 404; 409.
+    public IActionResult Desativar(string clienteId, int id, [FromBody] CarimboRelacaoRequest? request)
+    {
+        var erro = ConferirPedido(clienteId, request);
+        return erro ?? Responder(_gravacao.Desativar(clienteId, id, request!.CarimboAtual!), "desativado");
+    }
+
+    private IActionResult? ConferirPedido(string clienteId, CarimboRelacaoRequest? request)
+    {
+        if (string.IsNullOrWhiteSpace(clienteId))
+            return BadRequest(new { erro = "clienteId é obrigatório." });
+
+        if (string.IsNullOrWhiteSpace(request?.CarimboAtual))
+        {
+            return BadRequest(new
+            {
+                erro = "carimboAtual é obrigatório: envie o carimbo da relação que a tela mostrou " +
+                       "(GET da relação ou última gravação)."
+            });
+        }
+
+        return null;
+    }
+
+    private IActionResult Responder(GravacaoRelacaoResultado resultado, string acao) =>
+        resultado.Status switch
+        {
+            GravacaoRelacaoStatus.Gravado => Ok(new
+            {
+                mensagem = resultado.Mensagem,
+                acao,
+                alterado = resultado.Alterado,
+                simulacaoId = resultado.SimulacaoId,
+                clienteId = resultado.Consulta!.ClienteId,
+                relacao = resultado.Consulta.Relacao,
+                carimbo = resultado.Consulta.Carimbo,
+                versaoAnterior = resultado.Consulta.VersaoAnterior
+            }),
+            GravacaoRelacaoStatus.SimulacaoDeOutroCliente => BadRequest(new { erro = resultado.Mensagem }),
+            GravacaoRelacaoStatus.SimulacaoDesconhecidaOuVencida =>
+                Conflict(new { erro = resultado.Mensagem, motivo = "simulacao_desconhecida_ou_vencida" }),
+            GravacaoRelacaoStatus.RelacaoMudou => Conflict(new { erro = resultado.Mensagem, motivo = "relacao_mudou" }),
+            GravacaoRelacaoStatus.RelacaoInexistente => NotFound(new { erro = resultado.Mensagem, motivo = "relacao_inexistente" }),
+            _ => NotFound(new { erro = resultado.Mensagem, motivo = "sem_versao_anterior" })
+        };
 
     [HttpGet("{clienteId}/estados")]
     // Endpoint: GET /api/relacoes-tags/{clienteId}/estados?tags=a,b&inicio=...&fim=...

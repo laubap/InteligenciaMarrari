@@ -104,6 +104,21 @@ public sealed class RelacaoTagsCalibracaoLimites
     /// <summary>Bloqueio: mais entradas que isto.</summary>
     public int EntradasMaximas { get; set; } = 4;
 
+    /// <summary>
+    /// Rota <c>estados</c> (45.4): máximo de tags por pedido (cada tag é uma
+    /// busca no Bridge de até <see cref="DuracaoMaximaDias"/> dias). Nulo =
+    /// <see cref="EntradasMaximas"/> + <see cref="TagsCondicaoPadrao"/>
+    /// (veja <see cref="MaximoTagsEstados"/>).
+    /// </summary>
+    public int? TagsEstadosMaximas { get; set; }
+
+    /// <summary>Parcela "de condição" do padrão de <see cref="TagsEstadosMaximas"/>.</summary>
+    public const int TagsCondicaoPadrao = 4;
+
+    /// <summary>Máximo de tags por pedido na rota <c>estados</c>, com o padrão resolvido.</summary>
+    public int MaximoTagsEstados() =>
+        TagsEstadosMaximas ?? EntradasMaximas + TagsCondicaoPadrao;
+
     /// <summary>Aviso <c>r2_baixo</c>: R² do ajuste abaixo disto.</summary>
     public double R2Minimo { get; set; } = 0.9;
 
@@ -143,6 +158,8 @@ public sealed class RelacaoTagsCalibracaoLimitesCliente
 
     public int? EntradasMaximas { get; set; }
 
+    public int? TagsEstadosMaximas { get; set; }
+
     public double? R2Minimo { get; set; }
 
     public double? AplicabilidadeMinimaPercentual { get; set; }
@@ -164,6 +181,7 @@ public sealed class RelacaoTagsCalibracaoLimitesCliente
         limites.Multiplicador = Multiplicador ?? limites.Multiplicador;
         limites.MinutosMinimos = MinutosMinimos ?? limites.MinutosMinimos;
         limites.EntradasMaximas = EntradasMaximas ?? limites.EntradasMaximas;
+        limites.TagsEstadosMaximas = TagsEstadosMaximas ?? limites.TagsEstadosMaximas;
         limites.R2Minimo = R2Minimo ?? limites.R2Minimo;
         limites.AplicabilidadeMinimaPercentual = AplicabilidadeMinimaPercentual ?? limites.AplicabilidadeMinimaPercentual;
         limites.FolgaMaxima = FolgaMaxima ?? limites.FolgaMaxima;

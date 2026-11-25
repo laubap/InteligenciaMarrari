@@ -55,6 +55,9 @@ public static class IAApiApplicationServiceCollectionExtensions
         // banco e o histórico; o store guarda as prévias por 15 min (aplicar
         // é a 45.4). Fora de AnomalyDetection: a detecção não lê esta seção.
         services.AddScoped<RelacaoTagsCalibracaoService>();
+        // BACKLOG 45.4: aplicar, voltar, ativar e desativar (versão na mesma
+        // transação; lock único do SimulacaoRelacaoStore).
+        services.AddScoped<RelacaoTagsGravacaoService>();
         services.AddSingleton<SimulacaoRelacaoStore>();
         services.Configure<IAApi.Configuration.RelacaoTags.RelacaoTagsCalibracaoOptions>(
             configuration.GetSection(

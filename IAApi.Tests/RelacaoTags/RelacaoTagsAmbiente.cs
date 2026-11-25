@@ -52,6 +52,12 @@ internal sealed class RelacaoTagsAmbiente : IAsyncDisposable
             Store,
             Options.Create(Opcoes));
 
+    /// <summary>45.4: gravações sobre o mesmo banco e o mesmo store.</summary>
+    public RelacaoTagsGravacaoService Gravacao =>
+        new(Contexto, Store, Logger);
+
+    public LoggerDeTesteRelacao Logger { get; } = new();
+
     public static async Task<RelacaoTagsAmbiente> CriarAsync(
         RelacaoTagsCalibracaoOptions? opcoes = null)
     {
@@ -72,6 +78,27 @@ internal sealed class RelacaoTagsAmbiente : IAsyncDisposable
     {
         await Contexto.DisposeAsync();
         await _conexao.DisposeAsync();
+    }
+}
+
+/// <summary>Logger que guarda as mensagens de erro (para conferir o log da migration).</summary>
+internal sealed class LoggerDeTesteRelacao : Microsoft.Extensions.Logging.ILogger<RelacaoTagsGravacaoService>
+{
+    public List<string> Erros { get; } = [];
+
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+    public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+    public void Log<TState>(
+        Microsoft.Extensions.Logging.LogLevel logLevel,
+        Microsoft.Extensions.Logging.EventId eventId,
+        TState state,
+        Exception? exception,
+        Func<TState, Exception?, string> formatter)
+    {
+        if (logLevel >= Microsoft.Extensions.Logging.LogLevel.Error)
+            Erros.Add(formatter(state, exception));
     }
 }
 
