@@ -2984,7 +2984,121 @@ Nenhum detector de regra existe ainda (A2–A4). A parte 2 só leva o cadastro a
 - **Nada lê a tabela na detecção;** nenhum cadastro do PK2 gravado; banco real intocado.
 - **Rollback:** apagar `TagBalancoMassaIa.cs`, `FluxosBalancoMapa.cs`, a migration T44 (+ `Designer`) e os 2 arquivos de teste novos; reverter `AppDbContext.cs`, `AppDbContextModelSnapshot.cs`, `RegrasTagValidacao.cs`, `RegrasTagArquivo.cs`, `CadastroRegrasTag.cs`, `Cp300Replay.cs`, `README.md`, `CadastroRegrasTagTests.cs` e `SomenteEvidenciaLeituraTests.cs`.
 
-### 45. (Detecção, genérico por cadastro) Relação entre tags (falhas 21, 02 e 06) — ❌ **conferência offline feita em 2026-11-25; NÃO aprovada; não implementar agora (decisão da responsável); 21 a validar com outra rodada do preset 3 depois da demo**
+### 45. (Produto + detecção, genérico por cadastro) Relação entre tags, configurável pelo cliente — ⏳ **PLANO aprovado em 2026-11-25 (decisões abaixo; ordem 45.1 → 45.2 → 45.5 → 45.3 → 45.4 → 45.6 → 45.7); cada etapa com aprovação própria.** Histórico: conferência offline de 25/11 não aprovada (abaixo); 21 continua a validar com outra rodada do preset 3 depois da demo
+
+#### 45.P Plano de produto (2026-11-25, só plano)
+
+- **Pedido:** detector genérico por cadastro (`TagsRelacoesIa`), com a busca de séries da T44 reaproveitada (o multivariado em observação **não** é usado). A calibração fica **dentro da API**: dadas a tag prevista, as entradas, uma condição de estado opcional e um período normal, a API devolve uma prévia sem gravar e só grava ao aplicar, com versão e voltar ao anterior, no padrão D2/D3 do perfil. Tela no IAFront no padrão da "Treino do perfil" (D4). O `regras_PK2.json` vira só exemplo para o replay; na demo, a relação é criada pela tela.
+- **Regra de detecção:** a regra fixada da conferência, sem a variante "família" (essa foi escolhida depois de ver as falhas).
+  - previsto = intercepto + Σ coef·entrada;
+  - desvio = média de (real − previsto) em `JanelaMinutos`;
+  - para avaliar, os W minutos precisam ter todas as tags e a condição em todos;
+  - confirma com |desvio| > `ToleranciaDesvio` em `PersistenciaMinutos` avaliações seguidas, dos dois lados.
+  - Evidência independente, `IDetectorDeRegraCadastrada`, "OU", chave `AnomalyDetection:RelacaoTags` (`Habilitado = false`, `ClientesHabilitados = []`, `JanelaMinutosPadrao` 10, `PersistenciaMinutosPadrao` 3).
+  - Várias linhas ativas na mesma tag prevista: cada uma é avaliada, e confirma se qualquer uma confirmar.
+  - Mensagem só com o cadastro (nome da relação, descrições do `TagContextoIa`): "relação fora do normal; possível erro de medição de uma das tags ou mudança no processo".
+- **Cadastro:** tabela `TagsRelacoesIa`. Colunas comuns às da T43/T44: `Id`, `ClienteId`, `TagName` (prevista), `Ativo`, `Observacao`, datas. Colunas próprias:
+  - identificação: `Nome` (único por `ClienteId` + `TagName` + `Nome`);
+  - modelo: `Entradas` (`tag=coef;…`, parser da T44), `Intercepto`, `Sigma1Minuto`, `ToleranciaDesvio`, `Multiplicador`;
+  - condição: `CondicaoEstado` (`tag=valor;…`, nula = sempre; parser novo, porque o da T44 recusa fator 0);
+  - janela: `JanelaMinutos` e `PersistenciaMinutos` (nulas = padrão);
+  - origem da calibração: `PeriodoInicio`, `PeriodoFim`, `Pontos`, `R2`, `SimulacaoId`;
+  - `EquipamentoIaId` opcional.
+  - Versões em `TagsRelacoesVersoesIa`: cópia de todas as colunas mais `RelacaoIaId` (sem FK), `Origem` (`calibracao`, `restauracao`, `ativacao`, `desativacao`) e `DataVersao`, como a `PerfisVersoesIa`. Uma migration só aditiva (`T45_RelacaoTags`).
+- **API (`api/relacoes-tags`; as rotas existentes não mudam):**
+
+  | Rota | Faz | Respostas |
+  |---|---|---|
+  | `GET {clienteId}` | lista as relações do cliente (resumo, ativa, data da calibração) | `200` |
+  | `GET {clienteId}/{id}` | relação com todas as colunas, `carimbo` e resumo da `versaoAnterior` | `200`, `404 relacao_inexistente` |
+  | `GET {clienteId}/estados?tags=…&inicio=…&fim=…` | combinações de valores das tags de estado no período, com minutos e % (só leitura) | `200`, `400` |
+  | `POST simular` | `{ clienteId, relacaoId?, nome, tagPrevista, entradas[], condicao[{tag, valor}], inicio, fim }` → prévia sem gravar | `200`, `400 { bloqueios }` |
+  | `POST aplicar` | `{ clienteId, simulacaoId }` grava o candidato guardado, sem nova busca | `200`, `409 simulacao_desconhecida_ou_vencida`/`relacao_mudou`, `400` |
+  | `POST {clienteId}/{id}/restaurar-anterior` | `{ carimboAtual }`; alterna entre os dois últimos estados (decisão 4 do D3) | `200`, `404 sem_versao_anterior`, `409` |
+  | `PATCH {clienteId}/{id}/ativar` / `desativar` | com `{ carimboAtual }` e versão; desativar é o rollback de uma relação nova | `200`, `409` |
+
+  - **Prévia (`200`):**
+    - `simulacaoId`, `validaAte` (15 min), `carimboAtual` (`"sem-relacao"` numa relação nova);
+    - `candidato`: intercepto, coeficientes por tag, `sigma1Minuto`, `sigmaJanela`, tolerância, multiplicador, janela, persistência, R², pontos;
+    - `atual` (com `relacaoId`) para comparar;
+    - `serie` por minuto: `dataHora`, `real`, `previsto`, `residuo`, `desvio`, `naCondicao`;
+    - `aplicabilidade` (% dos minutos do período com janela avaliável);
+    - `folgaPeriodo` (maior |desvio| ÷ tolerância no próprio período);
+    - `estadosObservados`, `avisos` e `informacoes` (`{ codigo, mensagem, valor, limite }`, formato do D2b-2).
+    - Com bloqueio, o `400` traz só os bloqueios, como no D2b-2.
+- **Calibração (pura, sem banco):**
+  - série por minuto (último valor do minuto, recorte `[inicio, fim)`, rotina do D2b-2 extraída para um utilitário comum, como já planejado);
+  - mínimos quadrados nos minutos com todas as tags e a condição verdadeira;
+  - σ robusto (1,4826·MAD) das médias de W minutos inteiramente na condição;
+  - tolerância = `Multiplicador` (padrão **6**) × σ.
+  - Deve reproduzir o `relacao.py fixar` sobre o CSV (aceite).
+  - **Bloqueios:** os do D2a (período, 7 dias, futuro); tag prevista entre as entradas; tag repetida; tag proibida (RC-7) na prevista, nas entradas ou na condição; mais de `EntradasMaximas` (proposta 4); menos de `MinutosMinimos` minutos válidos (**proposta 300, a aprovar**; o treino de 24 h deu 383–595 por estado); entradas redundantes (matriz singular); Bridge sem pontos (mensagem do D2b-1).
+  - **Avisos (limites a aprovar, por cliente):** `r2_baixo` (< 0,9); `pouco_aplicavel` (aplicabilidade < 20 %: o estado troca muito); `folga_baixa` (folga > 0,8); `buraco`/`valor_congelado` em qualquer tag (regras do D2b-2); `anomalias_no_periodo` (prevista e entradas); `estados_misturados` (sem condição, com alguma tag de estado do cliente mudando no período).
+  - **Configuração:** seção `RelacaoTags:Calibracao` (`Multiplicador`, `MinutosMinimos`, `EntradasMaximas`, `SimulacaoValidadeMinutos` e os limites dos avisos, com `LimitesPorCliente`), padrões na classe, `appsettings.json` sem mudança.
+- **Estados das bombas:**
+  - Uma relação vale para **uma** condição de estado. Para três estados (só B-01, só B-02, as duas), são três relações, calibradas e versionadas separadamente; a tela tem "duplicar para outro estado".
+  - A rota `estados` e a prévia mostram as combinações observadas no período e quantos minutos cada uma tem.
+  - Minutos de troca de estado ficam fora naturalmente: a janela precisa estar inteira na condição, na calibração e na execução.
+  - **Limitação herdada da conferência:** com a auxiliar ligando e desligando a cada 5–15 min, a relação fica pouco aplicável (21: 7 de 40 min). A prévia mostra isso no aviso `pouco_aplicavel`. A variante que mistura estados na janela fica fora até a validação cega.
+- **Escrita e concorrência:**
+  - um store de simulação com lock único para as gravações da relação: o `SimulacaoPerfilStore` é extraído para uma base genérica, com o perfil sem mudança de comportamento;
+  - toda gravação (aplicar, restaurar, ativar, desativar) copia a linha atual para `TagsRelacoesVersoesIa` na mesma transação;
+  - sem a T45 no banco: `500` com o log da migration e nada alterado;
+  - o `cadastrar-regras` **recusa** a seção `relacoesTags` (só o replay a lê), para haver um único caminho de escrita com versão.
+- **Execução:**
+  - o `PredictionContextLoader.CarregarRegras` lê as linhas ativas da tag prevista, só com a chave ligada para o cliente;
+  - o `BalancoMassaVazoesService` vira um serviço de séries das regras: balanço sem mudança, mais as entradas e as tags da condição de cada relação; cada tag é buscada uma vez por avaliação; o trecho é cortado em "agora" (`HistoricoCausal`);
+  - falha na busca ⇒ regra não aplicada, como na T44.
+- **Replay:** `--detector-relacao`; seção `relacoesTags` no `RegrasTagArquivo`. O `regras_PK2.json` ganha, como exemplo, as 3 linhas da família A da conferência (`TAG25 ← TAG33, TAG24`, uma por estado), com a `observacao` "exemplo para o replay; na demo, criada pela tela".
+- **Tela (IAFront, Configuração → "Relações entre tags", padrão D4):**
+  - lista das relações com ativa/inativa;
+  - passos guiados: ① tag prevista → ② entradas e condição (com as combinações observadas) → ③ período (o período validado como sugestão) → ④ prévia → ⑤ aplicar; e voltar ao anterior;
+  - prévia: gráfico real × previsto, gráfico do desvio com a faixa ± tolerância, coeficientes, aplicabilidade, folga e avisos;
+  - reaproveita `PassoGuiado`, `SeletorPeriodo`, `AvisosSimulacao`, `ConfirmarAlteracaoDialog`, `VoltarAnterior`, `PassoAplicar`, `Ajuda`, `formatar`, `estilo` e `TagTrendChart`. O `TagTrendChart` ganha uma 2ª linha opcional; o desvio usa as `faixas` que já existem;
+  - novos: `SeletorEntradas`, `SeletorCondicao`, `services/relacoesTags.ts` com modo de dados falsos (como `treinoPerfil.fake.ts`), rota e item do menu;
+  - aplicar, voltar, ativar e desativar só com `VITE_PERMITIR_GRAVAR_RELACAO=1`.
+- **Ordem decidida (25/11):** 45.1 → 45.2 → 45.5 → 45.3 → 45.4 → 45.6 → 45.7 (a medição no replay vem antes da calibração pela API).
+- **Etapas (sessões; cada uma com aprovação própria, sem commit sem aprovação):**
+
+  | Etapa | O que | Sessões |
+  |---|---|---|
+  | 45.1 | Migration T45 (2 tabelas), modelos, validação, parsers, seção `relacoesTags` no leitor (replay) e recusa no `cadastrar-regras` | 1 |
+  | 45.2 | Detector, serviço de séries generalizado da T44, leitura no `PredictionContextLoader`, `--detector-relacao`; regressão do balanço | 1–1,5 |
+  | 45.3 | Calibração pura + `simular` + `estados` + store genérico | 1–1,5 |
+  | 45.4 | `aplicar`, versões, `GET`, `restaurar-anterior`, `ativar`/`desativar` | 1 |
+  | 45.5 | Medição no replay com o exemplo (6 janelas + preset 2, placar) | 0,5 |
+  | 45.6 | Tela no IAFront (modo de dados falsos → API local só com prévia → gravar com a variável) | 1,5–2 |
+  | 45.7 | Backup e T45 no `ia_config.db` (padrão D3c); ensaio acompanhado pela tela | 0,5–1 |
+
+- **Aceites:**
+  - **45.1:** migration `Up`/`Down` e `EnsureCreated`; validação só com invariantes genéricos; busca de `"TAGnn"` = 0.
+  - **45.2:** chave desligada ⇒ nenhuma consulta e `Compare-Replay` 12 + 12 com 0 diferenças; testes da T44 sem mudança; no replay, confirmações iguais às do `relacao.py medir` (mesmos minutos); nenhum minuto 1 → 0; critério da decisão 3 da T43.
+  - **45.3:** com um histórico falso servindo o `cp300_09a13nov.csv`, coeficientes, σ e tolerância iguais aos do `regras_fixadas.json` (diferença relativa ≤ 1e-6); nunca grava; bloqueios sem buscar no Bridge.
+  - **45.4:** os testes do D2b-1/D3 adaptados à relação (id de uso único, 15 min, `409` por carimbo, versão na mesma transação, voltar duas vezes volta ao início, sem a T45 nada muda); os testes do perfil sem mudança com o store genérico.
+  - **45.5:** 21 como na conferência (+22; P21 provável); 0 falsos a mais em 09–13/11 e no preset 2.
+  - **45.6:** `npm run build` e `npm run lint`; roteiro manual no modo de dados falsos e contra a API local sem gravar.
+  - Comum: suíte completa.
+- **Decisões da responsável (25/11):**
+  1. **aplicar já ativa a relação** (a chave por cliente controla a detecção);
+  2. **aprovados** `MinutosMinimos` = 300, `EntradasMaximas` = 4 e os limites dos avisos (R² < 0,9; aplicabilidade < 20 %; folga > 0,8);
+  3. **o `cadastrar-regras` recusa relações**; o replay continua lendo a seção `relacoesTags` do JSON;
+  4. **chave `AnomalyDetection:RelacaoTags` ligada para o PK2 só em Development** (`appsettings.Development.json`, na 45.7).
+- **Riscos:**
+  - **Valor de detecção baixo:** na conferência, só a 21 chega ao limite (folga normal 0,998; P21 provável); 02 e 06 não separam. Na demo, o que se mostra é a configuração e a prévia, não uma falha detectada.
+  - **Custo no Bridge (corrigido em 25/11 pela responsável):** a relação da TAG25 com condição busca 4 tags por avaliação (TAG33, TAG24, TAG42, TAG43). Depois da tarefa 39, cada requisição leva ~10–30 ms e o ciclo do PK2 é ~7 s, então o acréscimo esperado é pequeno [inferência]. Medir o ciclo no ensaio da 45.7.
+  - **Calibração pelo cliente:** um período contaminado dá uma tolerância errada. Só avisos protegem; o voltar desfaz.
+  - **Aplicabilidade baixa** com estados que trocam muito.
+  - **Atribuição:** o alarme cai na tag prevista, mas a falha pode estar em qualquer tag da relação.
+  - **Migration no banco real:** com backup, no padrão D3c.
+  - **IAFront sem testes automáticos:** só build, lint e roteiro manual.
+  - **Prazo:** ~7–8 sessões não cabem antes de 30/11 junto com a T43/T44.
+- **Rollback:**
+  - em execução: chave desligada ou `desativar` pela tela;
+  - no banco: a migration é só aditiva;
+  - no código: reverter as etapas;
+  - no IAFront: reverter os commits da tela.
+
+#### 45.C Conferência offline (2026-11-25; não aprovada como detector naquele momento)
 
 - **Pedido:** detector genérico de relação entre tags por cadastro: uma tag é prevista a partir de outras por um modelo linear aprendido no período normal 12/11 15:00 → 13/11 15:00. Quando real − previsto fica fora da tolerância por um tempo seguido, é anomalia. Mesmos requisitos das tarefas 43 e 44: coeficientes e tolerância do período normal com multiplicador genérico fixado antes (6 σ); condição de aplicação por estado do equipamento; evidência independente com decisão por "OU"; chave desligada; mensagem só com o cadastro; gabarito só no placar. Só conferência offline (Python stdlib `-I`, sem a IAApi, sem replay, sem banco; simulador, uma semente, uma injeção por falha).
 - **Arquivos:** scripts, saídas e `resumo.md` em `dados/27_2/relacao/conferencia/`. A regra foi gravada em `regras_fixadas.json` (SHA-256 `e32df0a7…c721`) **antes de olhar as falhas**, com a previsão física de cada falha. A exploração feita depois de ver as falhas está separada em `explorar_saida.txt`, `detalhar_saida.txt`, `succao_saida.txt` e `p21_saida.txt`.
