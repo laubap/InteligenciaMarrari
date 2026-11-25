@@ -2926,6 +2926,55 @@ Nenhum detector de regra existe ainda (A2–A4). A parte 2 só leva o cadastro a
   - **Em execução:** `cadastrar-regras --desativar` ou as chaves de regra desligadas.
   - **No código:** reverter o commit "T43 A5". A migration é só aditiva.
 
+### 44. (Detecção, genérico por cadastro) Balanço de massa do reservatório (falha 07) — ⏳ **ABERTA; plano aprovado em 2026-11-25 (decisões abaixo); prazo 30/11; etapas 44.1 e 44.2 sem commit; `calibrar-balanco` depois de 30/11**
+- **Origem:** `Docs/COBERTURA_FALHAS_CP300.md`, falha 07 ("Balanço de massa: ΔTAG22 contra (TAG26 − TAG25)"). Mesmos requisitos da tarefa **43**: genérico, nada baseado no simulador, gabarito só no placar, nenhum `"TAGnn"` no código, chave desligada por padrão, evidência independente com decisão por "OU".
+- **Ideia:** a variação do nível tem de bater com entrada − saída. Quando o nível cai mais rápido do que o balanço explica, por um tempo seguido, é anomalia (unilateral: sobra de nível não alarma).
+- **Conferência offline (25/11; scripts em `dados/27_2/balanco/conferencia/`; sem a IAApi; simulador):**
+  - Coeficiente físico (documentação: 50 m³ ↔ escala 0–1000; vazão em 0,1 m³/h): k = 0,1/60/0,05 = **1/30 = 0,03333**. Pelo período normal 12/11 15:00 → 13/11 15:00 (mínimos quadrados, janelas de 10 min): **0,03327** (−0,2 %), viés −0,056 un/min.
+  - Resíduo médio de 10 min (un. de nível/min), pior caso normal: −1,13 (treino, sem transição), −2,02 (treino, com partida/parada de bomba ou válvula), −1,83 (09–11/11, fora do treino). **Falha 07:** mediana −3,6, p5 −4,3. **Falha 06:** mediana +0,14, mín −0,72 (igual ao normal).
+  - Detector simulado (W = 10, 3 min seguidos, tolerância 6 σ robusto = 2,95 un/min ≈ 8,9 m³/h, regra de salto 8 σ do resíduo de 1 min = 30,7 un): **07 às 21:23 (+9), 28 min; 0 falsos nas 6 janelas do placar; 0 min de cauda.** Com 5 σ: +8, 32 min, 2 min de cauda.
+  - **Reinício do simulador** no início dos presets (nível forçado a 600: +82 em 11/11 12:56 e 18/11 14:54; **−70 em 13/11 15:02**): sem a regra de salto, 8 falsos no preset 3.
+  - **Falha 06 não é coberta:** o vazamento fica depois do FT-01, então a água perdida é medida como saída e o balanço fecha.
+- **Decisões da responsável (25/11):**
+  1. Coeficiente **pela física**, conferido pelos dados.
+  2. Tolerância = **6 σ robusto** do resíduo do período normal, fixada agora como padrão genérico (antes do replay).
+  3. Fluxos numa **coluna de texto** (`tag=fator;…`, sinal + entrada, − saída), no estilo do `EstadosAnomalos`.
+  4. Entra agora, antes de 30/11. O **`calibrar-balanco` fica para depois de 30/11**; os valores do PK2 entram no `regras_PK2.json` com a origem na `Observacao`.
+  5. `nivelMaximoAplicavel`: o LSH do dicionário do CLP, se existir. **Não existe valor:** o dicionário só tem `ED13 LSH Chave de Nível Alto (1=Nível Alto)`; os 95 % aparecem só no modelo da planta do simulador (MAQ 26) e não são usados. Fica **nulo, "a confirmar"**.
+- **Desenho:**
+  - `BalancoMassaDetector` (Engine), evidência independente e `IDetectorDeRegraCadastrada`, ligado à tag de nível. Previsto por minuto = `Coeficiente × Σ(fator_i × vazão_i) + Vies` (vazões pela média trapezoidal dos dois minutos). Déficit = média de (real − previsto) nos últimos `JanelaMinutos`; confirma se o déficit ficar abaixo de `−ToleranciaDeficit` por `PersistenciaMinutos` avaliações seguidas.
+  - Não aplicável (códigos existentes): sem a linha; chave desligada ou cliente fora; minuto faltando em qualquer tag; histórico curto; passo de 1 min com |resíduo| > `SaltoMaximoPorMinuto` dentro da janela; nível fora de `NivelMinimoAplicavel`–`NivelMaximoAplicavel`.
+  - Vazões: o `PredictionService`, depois do `CarregarRegras`, busca cada tag de vazão com `IHistoricoService.BuscarHistoricoPorPeriodo`, só no trecho necessário e cortado em "agora" (respeita o `HistoricoCausal`). Falha na busca ⇒ regra não aplicada. As séries chegam ao detector dentro da regra; o Engine continua puro.
+  - Mensagem só com o cadastro e as leituras; diz "possível vazamento ou erro de medição de nível/vazão" (não afirma vazamento).
+  - Chave `AnomalyDetection:BalancoMassa` (`Habilitado = false`, `ClientesHabilitados = []`, `JanelaMinutosPadrao` 10, `PersistenciaMinutosPadrao` 3). Lista de tags proibidas vale para o nível e para cada vazão.
+- **Cadastro:** tabela `TagsBalancosMassaIa` (padrão das 4 tabelas da T43: `Id`, `ClienteId`, `TagName` = nível, `Ativo`, `Observacao`, datas, único por `ClienteId` + `TagName`) com `Fluxos`, `Coeficiente`, `Vies`, `ToleranciaDeficit`, `SaltoMaximoPorMinuto`, `JanelaMinutos`, `PersistenciaMinutos`, `NivelMinimoAplicavel`, `NivelMaximoAplicavel`, `EquipamentoIaId` (opcional, para a mensagem). Seção `balancoMassa` no `regras_<cliente>.json` e no `cadastrar-regras`.
+- **Cadastro do PK2 (`regras_PK2.json`):** TAG22; `TAG26=+1;TAG25=-1`; coeficiente 0,03333 (física; conferido em 0,03327); viés 0; tolerância 2,95; salto 30,7; janela e persistência padrão; nível máximo nulo, "a confirmar".
+- **Etapas (parar ao fim de cada uma; sem commit):**
+
+  | Etapa | O que | Situação |
+  |---|---|---|
+  | 44.1 | Migration, modelo, validação, leitor do JSON (`balancoMassa`) e `cadastrar-regras` | ✅ **25/11, commit `9f1d582`** (ver "44.1" abaixo) |
+  | 44.2 | Detector, busca das vazões no `PredictionService` (com o `HistoricoCausal`), `--detector-balanco` no replay e testes | ✅ **25/11, commit `90cda7d`**: suíte **1912/1912** (+50); `Compare-Replay` 0 em 12 (`20261125_120338`) e com `-HistoricoCausal` 0 em 12 (`20261125_120748`); mutação (sem a regra de salto) ⇒ 3 testes falham |
+  | 44.3 | Medição (6 janelas + preset 2) e placar | ✅ **25/11, aceite atendido** (`dados/27_2/balanco/resumo.md`): 07 às **+9** (TAG22, 21:23); falsos 358 → 358 e 58 → 58; 06 sem mudança; 28 confirmações = conferência; P21 ok; `s20n` = `s20` byte a byte |
+  | 44.4 (depois de 30/11) | `calibrar-balanco` | — |
+
+- **Aceites:** falha 07 detectada (esperado +9 na TAG22); falsos fora 09–13/11 358 → 358 e preset 2 58 → 58; 06 sem mudança; 0 minutos 1 → 0; confirmações = as 28 da conferência; `Compare-Replay.ps1` com 0 diferenças com a chave desligada (12 + 12); suíte completa; busca de `"TAGnn"` = 0.
+- **Riscos:** menor vazamento detectável ~9 m³/h com W = 10 (a mesma falha com o nível baixo pode não ser detectada); cauda de até W min; extravasor e erro de medidor também quebram o balanço; P21 pode excluir a TAG22 na 07 se a média alarmar nela nos 20 min antes; simulador, uma semente, uma injeção.
+- **Rollback:** chave em `false`; `cadastrar-regras --desativar`; no código, reverter as etapas (migration só aditiva).
+
+#### 44.1 Cadastro: o que foi feito (2026-11-25, sem commit)
+
+- **Migration `20261125143253_T44_BalancoMassa`** (gerada com `dotnet ef migrations add`, que não abre o banco; só aditiva): tabela `TagsBalancosMassaIa`, índice único (`ClienteId`, `TagName`), FK opcional `EquipamentoIaId` → `EquipamentosIa` com `Restrict`, CHECKs `Coeficiente > 0`, `ToleranciaDeficit > 0` e `Fluxos` não vazio. `Down` apaga só a tabela. Snapshot: 84 linhas acrescentadas, 0 removidas. **Não aplicada em nenhum banco real** (`ia_config.db*` com o mesmo tamanho, a mesma data e o mesmo SHA-256 antes e depois).
+- **Modelo** `Models/TagBalancoMassaIa.cs` e `AppDbContext` (DbSet + configuração). **Mapa** `FluxosBalancoMapa` (Engine, ao lado do `EstadosAnomalosMapa`): `tag=fator;…`, fator finito e ≠ 0, tag sem repetição, forma canônica com sinal.
+- **Validação** (`RegrasTagValidacao.Validar(TagBalancoMassaIa)`): só invariantes genéricos (fluxos válidos, o nível não é vazão de si mesmo, coeficiente e tolerância > 0, viés finito, salto > tolerância, janela e persistência 1–1440, nível máximo > mínimo, equipamento > 0).
+- **Arquivo** (`RegrasTagArquivo`): seção `balancoMassa`; obrigatórios `fluxos`, `coeficiente` e `toleranciaDeficit`; tag proibida recusada no nível e em cada vazão; o balanço conta como regra para `somenteEvidenciaIndependente`. `RegrasTagPlano.Tags` inclui só o nível (as vazões não precisam estar em `TagsIaConfig`).
+- **`cadastrar-regras`:** grava, lista (`balanco-massa`), desativa e remove; carga única conta o balanço; exige a migration T44. Vazões com a grafia do `cadastrar-regimes` (a de `TagsIaConfig`, senão o prefixo `<cliente>.` quando o nível o ganhou e a vazão não tem `.`, senão como veio) e conferidas de novo na lista de tags proibidas pelo nome gravado. README §2.7.
+- **Replay:** `--regras` ignora a seção `balancoMassa` até a 44.2 (`BalancosMassa = []` no filtro; saída e log iguais).
+- **Testes novos: 59** (offline; SQLite em memória ou temporário; nomes fictícios): `BalancoMassaMigrationTests` (8), `BalancoMassaValidacaoTests` (44) e `CadastroRegrasTagTests` (+7, `Balanco_*` e banco sem a T44). Ajustado: `SomenteEvidenciaLeituraTests.A5_EhAUltima_…` → `A5_VemLogoDepoisDaT43_…` (a A5 deixou de ser a última); `ContarRegras` do teste do cadastro passa a contar a tabela nova.
+- **Execução (Release):** relacionados **227/227**; **suíte completa 1862/1862** (1803 + 59); `Compare-Replay.ps1 -Configuracao Release -SemBuild` **0 diferenças em 12** (`dados/rc2_rodadas/20261125_113813`) e com `-HistoricoCausal` **0 em 12** (`20261125_114242`); busca de `"TAGnn"` nos arquivos novos e alterados = 0.
+- **Nada lê a tabela na detecção;** nenhum cadastro do PK2 gravado; banco real intocado.
+- **Rollback:** apagar `TagBalancoMassaIa.cs`, `FluxosBalancoMapa.cs`, a migration T44 (+ `Designer`) e os 2 arquivos de teste novos; reverter `AppDbContext.cs`, `AppDbContextModelSnapshot.cs`, `RegrasTagValidacao.cs`, `RegrasTagArquivo.cs`, `CadastroRegrasTag.cs`, `Cp300Replay.cs`, `README.md`, `CadastroRegrasTagTests.cs` e `SomenteEvidenciaLeituraTests.cs`.
+
 ---
 
 *Tarefas RC-0 a RC-12 acrescentadas em 2026-11-12: implementação do item 12 (Opção A, regime combinado com 3 componentes). O detalhe de cada uma (objetivo, arquivos, aceite) está em `PLANO_REGIME_COMBINADO.md` §6. Cada tarefa cabe numa sessão e exige aprovação própria.*
