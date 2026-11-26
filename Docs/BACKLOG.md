@@ -3627,6 +3627,91 @@ Pedido pela tela: mostrar "Bomba B-01 = Operando" em vez de "= 2". **Nome:** o c
   - **Custo:** o aquecimento busca 155–325 min de 2–4 tags por avaliação. Pequeno com o Bridge da tarefa 39 [inferência]; medir no ensaio.
   - **Atribuição:** o alarme cai na tag prevista (temperatura), mas a causa pode estar na entrada.
 - **Rollback:** τ e sentido nulos ⇒ relação de hoje; chave `AnomalyDetection:RelacaoTags`; migration só aditiva; reverter as etapas; `desativar` pela tela.
+
+#### 46.P-E Versão enxuta até 30/11 (pedido da responsável, 26/11; só plano, sem código; cada etapa com aprovação própria)
+
+- **Escopo:** τ opcional, expoente na entrada e descontinuidade com sentido configurável. **O τ vem do cadastro** (o da conferência: TAG34 44,8; TAG36 65,1; TAG35 30,5; TAG37 34,9 min). Sem calibração do τ, sem tela.
+- **Fora da versão enxuta (fica no 46.P completo, pós-demo):** τ automático na prévia; avisos novos (`tau_na_borda`, `tau_instavel`, `descontinuidades_no_periodo`, `aquecimento_longo`); campos na tela (45.6); calibração com vários períodos.
+- **Decisões (a)–(d) do 46.P, com os padrões recomendados, para não travar:**
+  - (a) expoente em [0,5; 3], com a mesma tag em expoentes diferentes permitida;
+  - (b) descontinuidade só com τ;
+  - (c) bloqueio só na opção (10 min);
+  - (d) motivo de não aplicável com o código existente.
+  - A responsável pode mudar qualquer uma antes da E1.
+- **Etapas e ordem:**
+
+  | Ordem | Etapa | O que | Sessões |
+  |---|---|---|---|
+  | 1 | E1 | Migration aditiva T46 (`TauMinutos`, `SentidoDescontinuidade`, `MultiplicadorDescontinuidade` em `TagsRelacoesIa` e `TagsRelacoesVersoesIa`), modelo, validação, expoente no `EntradasRelacaoMapa`, seção `relacoesTags` do replay com os 3 campos | 1 |
+  | 2 | E2 | `RelacaoTagsDetector` dinâmico (aquecimento de 5 τ, máximo de 1440 min; descontinuidade; mensagem; métricas), `SeriesRegrasService` com o aquecimento (e a prevista, se o histórico não cobrir), replay | 1,5 |
+  | 3 | E3 | Medição no replay: as 4 relações TAG34–37 (do `aprendido_P1P2.json`: coef = b/100 com `TAGnn^2`, intercepto a, τ, `queda`) no `config/regras/regras_PK2.json`; 6 janelas + presets 2 e 2b. **Portão antes de usar ao vivo** | 0,5 |
+  | 4 | E4 | API: `simular`/`aplicar` aceitam `tauMinutos` (fixo, do pedido), `sentidoDescontinuidade` e expoente. Com τ fixo, intercepto e coeficientes por mínimos quadrados lineares; `Sigma1Minuto` = σ do passo; versões copiam as colunas. É o único caminho de escrita (o `cadastrar-regras` recusa relações) | 0,5 |
+
+  **Tamanho: 3,5 sessões.** A validação cega de 27/11 (46.V) roda em paralelo, só em Python, e não depende do código.
+- **Aceites:**
+  - **E1:** `Up`/`Down` e `EnsureCreated`; `Entradas` sem `^` com a mesma forma canônica e as mesmas mensagens; testes da 45.1 e da T44 sem mudança; busca de `"TAGnn"` = 0.
+  - **E2:** τ nulo ⇒ `Compare-Replay` 0 em 12 + 12 e testes da 45 sem mudança. Com as 4 relações, o previsto do replay fica a ≤ 1 % da tolerância do `medir_queda.py` depois do aquecimento, e as confirmações são as mesmas minuto a minuto (diferenças listadas).
+  - **E3:** 08 +12 (TAG35) no preset 2; (b) = (c) = 0; 21 ainda +22; falsos da `r20b` sem subir fora da TAG34–37.
+  - **E4:** com o histórico falso servindo o CSV e τ fixo, intercepto e coeficientes iguais aos do mínimos quadrados com τ fixo da conferência no mesmo período (diferença relativa ≤ 1e-6); nunca grava sem `aplicar`.
+- ~~**Conflito de agenda:** antes da demo também faltam a 45.6 (tela, 1,5–2 sessões) e a 45.7 (…). 3,5 + 2–3 sessões não cabem até 30/11.~~ **Correção da responsável (26/11):** a 45.6 já está quase pronta (R0 a R5a feitas); falta só a R5b, junto com a 45.7. Para uma relação T46 existir no banco ao vivo, continuam sendo precisos a 45.7 **e** a migration T46 no `ia_config.db` (padrão D3c).
+- **Agenda decidida (26/11):**
+  - **E1** em 26/11;
+  - **E2** em 26/11 e na tarde de 27/11;
+  - **E3** na tarde de 27/11, com os dados da validação cega (46.V);
+  - **E4** na manhã de 30/11, **só se a 46.V passar**;
+  - **45.7** (com a R5b da 45.6) na tarde de 30/11.
+
+#### 46.V Validação cega com injeção manual (27/11; protocolo e script gravados em 26/11, antes do dado)
+
+- **Objetivo:** validar sem conhecer os resultados o modelo com corrente e a regra de queda, já fixados (`medir_queda.py`, hash de 26/11 em `queda.sha256`), com uma injeção manual da 09 e uma da 08.
+- **Script:** `dados/27_2/temperatura_carga/validar_cega.py` (SHA-256 em `validar.sha256`, gravado em 26/11 com `regra.py`, `aprendido_P1P2.json`, a regra de alarme e `medir_queda.py`).
+  - Funções copiadas da `medir_queda.py`. **Controle:** reproduz o `medir_queda_minutos.csv` do preset 2, com 0 diferenças em 1.812 minutos-tag (`validar_controle.out`).
+  - Lê os eventos dos 3 slots (TAG61/65/69, alvo TAG62/66/70), porque a injeção manual ocupa o primeiro slot livre (`SIM_ANOMALIAS_CP300.c`, MAQUINA_14).
+  - Ensaio do caminho do aceite no preset 2, com dado conhecido (não é validação): 08 SIM, TAG35 +12 (`validar_ensaio_preset2.out`).
+- **Aceite (fixado em 26/11):**
+  - 09 detectada na temperatura do mancal da bomba alvo (TAG36/TAG37), ≥ 3 min seguidos, P21;
+  - 08 detectada na temperatura do enrolamento da bomba alvo (TAG34/TAG35);
+  - falsos (b) = (c) = 0 das 09:00 ao fim do CSV; (a) como ressalva;
+  - evento **não avaliável** (repetir) se a bomba alvo operar menos da metade da falha ou se houver reinício de preset na falha ou nos 60 min antes;
+  - alarmes dentro da 05 e da 11 são relatados, não são falsos (a 05 conta na temperatura do enrolamento).
+- **Tabela de injeção** (`SIM_ANOMALIAS_CP300.c`: MAQUINA_14 e slots 28–30; parâmetros iguais aos dos presets: 08 = preset 2, `SCN[108..114]`; 09 = preset 6, `SCN[24..30]`, com a duração do placar):
+
+  | Registro (tag) | Campo | **09** às ~11:50 | **08** às ~13:30 |
+  |---|---|---|---|
+  | W03 (MFC) | código | **9** | **8** |
+  | W04 (MFT) | alvo (0 = principal no instante; 1 = B-01; 2 = B-02) | **0** | **0** |
+  | W05 (MFI) | intensidade (‰) | **1000** | **1000** |
+  | W06 (MFM) | modo (0 súbita, 1 linear, 2 acelerada, 3 intermitente) | **2** | **0** |
+  | W07 (MFR) | rampa (s) | **2400** | **0** |
+  | W08 (MFD) | duração total (s; 0 = até cancelar) | **4200** (70 min: 40 de rampa + 30 plena) | **2400** (40 min) |
+  | W09 (MFX) | comando (1 = injetar; o CLP zera) | **1**, por último | **1**, por último |
+  | — | fim previsto | ~13:00 | ~14:10 |
+
+  - **Antes de cada injeção:**
+    - a bomba principal está Operando (TAG42 ou TAG43 = 2); anotar qual é;
+    - a 05 e a 11 já terminaram (TAG73 = 0), ou pelo menos um slot está livre. Com os 3 ocupados, o slot C é sobrescrito;
+    - não carregar preset nem cenário no dia (reinício térmico; caso da 09 em 26/11).
+  - **Não usar** W09 = 2 (cancela todas) nem 3 (recupera todas).
+  - Escrever W03–W08 e, por último, W09 = 1. Conferir o código no slot (TAG61, TAG65 ou TAG69) e a TAG73 = 1.
+  - **Sobre as falhas:**
+    - a 09 é acelerada (severidade = 1000·(t/2400)²); com dano > 50 %, sobe a vibração [código];
+    - a 08 corta até 80 % da refrigeração; pode desarmar o motor a 150 °C (no preset 2 chegou a 141,7 °C sem desarmar);
+    - na 09 do preset 6, a B-01 operou 50 de 70 min.
+  - **Entre a 09 e a 08:** 30 min de folga. A 09 não aquece o enrolamento [código: só o `FSV[8]` entra no `ZAB`], então a P21 da 08 não é afetada. A cauda da 09 no mancal entra como (a).
+- **Depois:**
+  - exportar o CSV com 24 h antes da primeira injeção e até ≥ 30 min depois do fim da 08 (formato `ClienteId,TagName,DataHora,Valor`, com TAG27/28, TAG34–37, TAG42/43 e TAG61–73);
+  - `sha256sum -c validar.sha256` e então `python -I validar_cega.py <csv>` (`comandos.txt`).
+
+#### 46.F02 Falha 02 com a relação dinâmica (26/11; conferência em Python; não passou)
+
+- **Pedido:** "a conferência da 02 com a relação com τ, como combinado". O combinado não estava registrado; interpretado como as 10 relações da 45.C com o modelo de 1ª ordem. Regra fixada antes (`dados/27_2/relacao_tau/`, `regra.sha256`), medida uma vez.
+- **Resultado:**
+  - τ aprendido = **1 min (estático) em 8 de 10 relações**; 1,5 min nas linhas "ambas" (RMS cai à metade);
+  - a 02 fica igual à 45.C (pico de 1,08 × tolerância, 9 de 12 min aplicáveis, sem confirmação);
+  - **0 falsos a mais** em 09–13/11 e nos presets 2/2b;
+  - controle com τ = 1 bate com a 45.C. As 3 linhas "só B-02" diferem até 1,1 % na tolerância porque a 45.C incluiu o minuto final do treino.
+- **[Confirmado no dado]** Vazão e frequência respondem dentro do minuto; o τ não ajuda a 02. O limite continua sendo a falha curta e a aplicabilidade só com a B-01 sozinha.
+- **Decisão da responsável (26/11):** 02 com τ **não aprovada**. A 02 fica como **"depende de terceiros: curva da bomba do fabricante"**.
 - **Muda a detecção:** só depois de implementada e aprovada, com a chave ligada.
 
 ---
