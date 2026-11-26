@@ -1787,6 +1787,25 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
     - o PID e o liga-desliga da B-02 deformam a onda.
   - **Decisão da responsável (26/11): 12 encerrada para a demo** (limitação).
   - **Próximo passo, pós-demo:** mais rodadas da 12, inclusive a injeção só de coleta de 27/11 (46.V), ou falhas mais longas, e validação sem conhecer os resultados antes de qualquer ajuste (janela mais longa, estimador sem viés ou multiplicador menor seriam ajuste pós-teste).
+- **Falha 12: próximos passos pós-demo (registro da responsável, 26/11; só registro, sem código nem medição; cada passo com aprovação própria):**
+  - **(a) Mais rodadas, inclusive mais longas.**
+    - Outras rodadas da 12 no simulador, com outras sementes, inclusive a injeção só de coleta de 27/11 (46.V).
+    - Pelo menos uma rodada com a falha **mais longa que 30 min**, para a janela caber inteira dentro da falha com vários ciclos (hoje são ~5 ciclos de 6 min com 1 amostra/min).
+    - Servem de base para (b) e (c) e para a validação sem conhecer os resultados. Nenhuma regra é ajustada com esses dados antes de ser fixada.
+  - **(b) Índice de oscilação de malha de controle sobre o erro em relação ao set-point.**
+    - Medida sobre o erro e(t) = PV(t) − SP(t) da malha, e não sobre cada tag isolada. No set-point, o PID corrige rampas e degraus, e a oscilação sustentada fica no erro.
+    - Métodos clássicos de monitoramento de malhas, feitos para detectar oscilação com poucos ciclos. Candidatos a escolher na leitura, antes de olhar os dados da 12:
+      - integral do erro entre cruzamentos de zero (IAE por meio-ciclo), contando os meios-ciclos grandes numa janela (linha de Hägglund);
+      - regularidade dos cruzamentos de zero do erro ou da sua autocorrelação (linha de Thornhill e de Forsman–Stattin).
+      - [A confirmar na leitura das referências] quantos ciclos cada método exige e como cada um trata 1 amostra/min.
+    - **Genérico por cadastro da malha:** tag da PV, tag do set-point (ou valor fixo), e opcionalmente a tag da saída do controlador e a condição de estado. Mesmo padrão das tarefas 43–45: tabela própria, evidência independente com decisão por "OU", chave desligada por padrão, limiar do período normal com multiplicador genérico fixado antes, gabarito só no placar e nenhum `"TAGnn"` no código.
+    - **Exemplo do PK2 (só cadastro, a confirmar no dicionário do CLP):** a malha de pressão da tarefa 13 (erro de controle TAG24 − TAG46).
+  - **(c) Ciclagem regular de equipamento, combinada com a oscilação.**
+    - **[Confirmado no dado, 33.R0 e concordância]** Na 12, a oscilação liga e desliga a B-02 a cada 3–6 min (7 vezes em 30 min no preset 2). Hoje, a proteção de troca de estado descarta justamente essas diferenças.
+    - Medida: trocas de estado de um equipamento cadastrado (`TagsEstadosEquipamentoIa`) em **intervalos regulares** numa janela (contagem e regularidade dos intervalos), contra o normal.
+    - **Combinação:** alarme quando a ciclagem regular e o índice de (b) concordam no mesmo período (±1 ciclo). A combinação deve reduzir os falsos de cada um sozinho, e isso é hipótese a medir.
+    - Mesmo padrão genérico de (b): a ciclagem vem do cadastro do estado do equipamento, sem código de estado fixo.
+  - **Regras comuns:** regra e limites fixados e gravados (com SHA-256) antes de olhar a 12; medição uma vez; aceite com 0 falsos a mais nas janelas normais (09–13/11, presets 2 e 2b); validação sem conhecer os resultados em outra rodada antes de ligar a chave para qualquer cliente. Simulador, não planta real.
 
 #### 33.P1 Passo 1: o que foi feito (2026-11-16, sem commit)
 
