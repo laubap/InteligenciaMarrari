@@ -156,7 +156,7 @@ public sealed class RelacaoTagsCalibracaoCsvTests
     private static double Num(JsonElement elemento, string nome) =>
         elemento.GetProperty(nome).GetDouble();
 
-    private static (string Cliente, Dictionary<string, List<LeituraBruta>> Leituras) LerCsv(HashSet<string> tags)
+    internal static (string Cliente, Dictionary<string, List<LeituraBruta>> Leituras) LerCsv(HashSet<string> tags)
     {
         var leituras = tags.ToDictionary(t => t, _ => new List<LeituraBruta>(), StringComparer.Ordinal);
         string? cliente = null;
@@ -176,10 +176,10 @@ public sealed class RelacaoTagsCalibracaoCsvTests
         return (cliente!, leituras);
     }
 
-    private static string Caminho(string relativo) =>
+    internal static string Caminho(string relativo) =>
         Path.Combine(Raiz()!, relativo);
 
-    private static string? Raiz([CallerFilePath] string arquivoFonte = "")
+    internal static string? Raiz([CallerFilePath] string arquivoFonte = "")
     {
         static DirectoryInfo? Subir(string? inicio)
         {

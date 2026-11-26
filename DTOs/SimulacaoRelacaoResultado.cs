@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Serialization;
 using IAApi.Services.AnomalyDetection.RegrasTag;
 
 // BACKLOG 45.3: pedido e resposta da prévia da relação entre tags
@@ -17,8 +18,20 @@ public sealed class SimularRelacaoRequest
 
     public string TagPrevista { get; set; } = "";
 
-    /// <summary>Tags de entrada; os coeficientes saem da calibração.</summary>
+    /// <summary>
+    /// Tags de entrada; os coeficientes saem da calibração. BACKLOG 46
+    /// (T46.4): com expoente opcional, <c>tag^p</c> (p de 0,5 a 3).
+    /// </summary>
     public List<string>? Entradas { get; set; }
+
+    /// <summary>BACKLOG 46 (T46.4): τ fixo em minutos (1 a 2000); nulo = relação estática.</summary>
+    public double? TauMinutos { get; set; }
+
+    /// <summary><c>queda</c>, <c>subida</c> ou <c>ambos</c> (só com τ); nulo = sem regra de descontinuidade.</summary>
+    public string? SentidoDescontinuidade { get; set; }
+
+    /// <summary>Multiplicador do σ do passo (só com o sentido); nulo = o padrão da chave.</summary>
+    public double? MultiplicadorDescontinuidade { get; set; }
 
     /// <summary>Condição de estado opcional (vazia = qualquer estado).</summary>
     public List<ValorEstado>? Condicao { get; set; }
@@ -90,6 +103,10 @@ public sealed class SimulacaoRelacaoResultado
 
     public IReadOnlyList<PontoSerieRelacao> Serie { get; set; } = [];
 
+    /// <summary>BACKLOG 46 (T46.4): descontinuidades no período (só com τ; omitido na relação estática).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<DescontinuidadeRelacao>? Descontinuidades { get; set; }
+
     /// <summary>
     /// Combinações das tags de estado no período: as da condição; sem
     /// condição, as tags de estado do equipamento cadastradas para o cliente.
@@ -144,6 +161,23 @@ public sealed record CandidatoRelacao
 
     public DateTime PeriodoFim { get; init; }
 
+    // BACKLOG 46 (T46.4): relação dinâmica. Nulos na estática e omitidos no
+    // JSON (a resposta da estática fica igual à da 45.3).
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? TauMinutos { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SentidoDescontinuidade { get; init; }
+
+    /// <summary>O do pedido (nulo = o padrão da chave, como na linha gravada).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? MultiplicadorDescontinuidade { get; init; }
+
+    /// <summary>Multiplicador × σ do passo (só informação; não é gravado: o detector recalcula).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? LimiteDescontinuidade { get; init; }
+
     /// <summary>
     /// Linha solta (nunca adicionada a um contexto) com os valores do
     /// candidato: serve para validar agora e para gravar na 45.4.
@@ -169,18 +203,33 @@ public sealed record CandidatoRelacao
             PeriodoFim = PeriodoFim,
             Pontos = Pontos,
             R2 = R2,
-            SimulacaoId = simulacaoId
+            SimulacaoId = simulacaoId,
+            TauMinutos = TauMinutos,
+            SentidoDescontinuidade = SentidoDescontinuidade,
+            MultiplicadorDescontinuidade = MultiplicadorDescontinuidade
         };
 
     /// <summary>Texto canônico das entradas a partir dos coeficientes (o parser da 45.1 confere).</summary>
     public static string FormatarEntradas(IEnumerable<CoeficienteRelacao> coeficientes) =>
         EntradasRelacaoMapa.Parse(
                 string.Join(";", coeficientes.Select(c =>
-                    c.Tag + "=" + c.Coeficiente.ToString("R", CultureInfo.InvariantCulture))))
+                    c.Termo() + "=" + c.Coeficiente.ToString("R", CultureInfo.InvariantCulture))))
             .Formatar();
 }
 
-public sealed record CoeficienteRelacao(string Tag, double Coeficiente);
+/// <summary>
+/// Coeficiente de uma entrada. BACKLOG 46 (T46.4): <see cref="Expoente"/>
+/// nulo = 1 (omitido no JSON, como na 45.3).
+/// </summary>
+public sealed record CoeficienteRelacao(
+    string Tag,
+    double Coeficiente,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Expoente = null)
+{
+    /// <summary><c>tag</c> ou <c>tag^p</c>, como no texto gravado.</summary>
+    public string Termo() =>
+        new EntradaRelacao(Tag, Coeficiente, Expoente ?? 1).Termo();
+}
 
 /// <summary>Ponto da série por minuto da prévia (horário local do PC, início do minuto).</summary>
 public sealed class PontoSerieRelacao
@@ -198,6 +247,26 @@ public sealed class PontoSerieRelacao
     public double? Desvio { get; set; }
 
     public bool NaCondicao { get; set; }
+
+    /// <summary>
+    /// BACKLOG 46 (T46.4), só com τ: passo de 1 min
+    /// [y(m) − y(m−1)] − [Eq(m) − y(m−1)] / τ (omitido na estática).
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? Passo { get; set; }
+
+    /// <summary>Só com τ: verdadeiro no minuto de uma descontinuidade (o previsto recomeça no real); omitido nos outros.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Descontinuidade { get; set; }
+}
+
+/// <summary>BACKLOG 46 (T46.4): uma descontinuidade no período da prévia.</summary>
+public sealed class DescontinuidadeRelacao
+{
+    public DateTime DataHora { get; set; }
+
+    /// <summary>O passo de 1 min que passou do limite no sentido pedido.</summary>
+    public double Passo { get; set; }
 }
 
 /// <summary>Uma combinação de valores das tags de estado e quanto tempo ela durou no período.</summary>

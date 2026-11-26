@@ -3698,7 +3698,7 @@ Pedido pela tela (IAFront, `src/services/regrasTags.ts`, contrato combinado ante
   - **E1** em 26/11;
   - **E2** em 26/11 e na tarde de 27/11;
   - **E3** na tarde de 27/11, com os dados da validação cega (46.V);
-  - **E4** na manhã de 30/11, **só se a 46.V passar**;
+  - ~~**E4** na manhã de 30/11, **só se a 46.V passar**;~~ **E4 antecipada para 26/11 (pedido da responsável; ver "46.4"): só a capacidade na API; o uso ao vivo continua dependendo da 46.V**;
   - **45.7** (com a R5b da 45.6) na tarde de 30/11.
 
 #### 46.1 (E1) Cadastro: o que foi feito (2026-11-26; commit "T46.1", sem push)
@@ -3764,6 +3764,26 @@ Pedido pela tela (IAFront, `src/services/regrasTags.ts`, contrato combinado ante
 - **Mutações temporárias**, com o arquivo restaurado e conferido (`cmp`): sentido ignorado ⇒ 2 falham; descontinuidade sem recomeço do previsto ⇒ 1 falha.
 - **Ainda não feito (E3, 27/11 à tarde):** as 4 relações no `config/regras/regras_PK2.json` e a medição com o placar, junto com os dados da validação cega (46.V).
 - **Rollback:** reverter o commit "T46.2" volta ao estado da T46.1 (cadastro aceito; replay recusa relações dinâmicas; detector só estático). Relação sem τ não muda em nada em nenhum dos dois.
+
+#### 46.4 (E4) Relação dinâmica na API: o que foi feito (2026-11-26; commit "T46.4: relação dinâmica na API", sem push)
+
+Feita antes da validação cega, por pedido da responsável (26/11). Só dá a capacidade: **ligar ao vivo continua dependendo da validação cega de 27/11 (46.V)** e da 45.7 com a migration T46 no `ia_config.db`.
+
+- **Pedido do `POST simular`:** campos opcionais `tauMinutos` (fixo, do pedido; sem calibração do τ), `sentidoDescontinuidade` (`queda`/`subida`/`ambos`; espaços e caixa ignorados) e `multiplicadorDescontinuidade`; entradas com expoente opcional (`"tag^p"`).
+  - Validação pela regra da linha (T46.1), antes de qualquer busca: τ em [1, 2000], sentido só com τ, multiplicador > 0 e só com sentido, expoente em [0,5; 3] ⇒ `cadastro_invalido`.
+  - A mesma tag com o mesmo expoente ⇒ `tag_repetida`. A mesma tag com expoentes diferentes é aceita (decisão (a)). Sem `^`, mensagens e contas como antes.
+- **Calibração (`CalibracaoRelacaoTags`):**
+  - **Sem τ:** a conta da 45.3, com o termo `entrada^p` no lugar da entrada (expoente 1 = a própria série; o teste do CSV da 45.3 continua passando).
+  - **Com τ** (o `aprender.py` da conferência): malha aberta; o previsto começa no real no 1º minuto válido e recomeça depois de minuto não válido (tag faltando, fora da condição ou fora do domínio). Com τ fixo, intercepto e coeficientes por mínimos quadrados lineares sobre os filtros de 1ª ordem de 1 e de cada `entrada^p`.
+  - `Sigma1Minuto` = σ robusto do passo de 1 min `[y(m) − y(m−1)] − [Eq(m) − y(m−1)] / τ` (o do `medir_queda.py`); limite = multiplicador (do pedido ou da chave, 8) × σ.
+  - Série, desvios, tolerância (6 σ das médias de 10 min) e folga: o previsto simulado como no detector, com recomeço no real nas descontinuidades do sentido pedido. **Limitação:** os 10 min de bloqueio depois da descontinuidade não aparecem na série (só o recomeço).
+- **Resposta da prévia:** no `candidato`, `tauMinutos`, `sentidoDescontinuidade`, `multiplicadorDescontinuidade` e `limiteDescontinuidade`, e `expoente` em cada coeficiente; na `serie`, `passo` e `descontinuidade`; e a lista `descontinuidades` (`dataHora`, `passo`). **Todos omitidos quando nulos:** uma prévia sem os campos novos tem o mesmo JSON da 45.3 (teste com a lista exata das propriedades).
+- **Aplicar e versões:** o aplicar grava as 3 colunas (relação nova e recalibração); as versões e o voltar já as copiavam (T46.1). Teste: dinâmica → recalibrada como estática (a versão guarda τ, sentido e multiplicador) → voltar (a dinâmica volta inteira).
+- **Aceite da E4** (`RelacaoDinamicaCsvTests`, com o histórico falso servindo o `cp300_09a13nov.csv` e o τ do `aprendido_P2.json`, período P2): intercepto = a, coeficiente = b/100 (o script usa A = valor/10 e o cadastro, `tag^2`) e tolerância iguais aos do script nas 4 tags, com **diferença relativa máxima de 1,9e-13** (limite 1e-6). As tags vêm do próprio JSON; o teste é ignorado sem a pasta `dados/`.
+- **Testes novos: 20** (`RelacaoDinamicaApiTests` com dados sintéticos e o teste do CSV): estática sem mudança no JSON; expoente na estática contra mínimos quadrados de 1 variável; com τ contra o ajuste da conferência reimplementado no teste (≤ 1e-9) e o modelo gerador recuperado; σ do passo; descontinuidade em cada sentido (queda, subida, ambos) com o previsto recomeçando no real; multiplicador do pedido; dois expoentes da mesma tag; 8 pedidos inválidos sem buscar no Bridge; repetição; aplicar, versão e voltar. Auxiliares do teste do CSV da 45.3 (`LerCsv`, `Caminho`, `Raiz`) passaram a `internal`. Mutação temporária, com o arquivo restaurado e conferido com `cmp`: recalibração sem copiar o τ ⇒ 1 falha.
+- **Execução (Release):** **suíte completa 2311/2311** (2291 + 20); `Compare-Replay.ps1 -Configuracao Release` **0 diferenças em 12** (`dados/rc2_rodadas/20261126_160720`) e com `-HistoricoCausal` **0 em 12** (`20261126_161109`); busca de `"TAGnn"` em `Services`, `src`, `Controllers`, `Models`, `Configuration`, `Data`, `DTOs` e `Migrations` = **0**.
+- Detecção sem mudança (nenhum arquivo do detector, do carregador ou do replay mudou); nenhuma chave nova; banco real intocado.
+- **Rollback:** reverter o commit "T46.4" (sem migration nem configuração nova).
 
 #### 46.V Validação cega com injeção manual (27/11; protocolo e script gravados em 26/11, antes do dado)
 

@@ -137,7 +137,15 @@ public sealed class RelacaoTagsCalibracaoService
 
         var clienteId = pedido.ClienteId;
         var prevista = pedido.TagPrevista.Trim();
-        var entradas = pedido.Entradas.Select(t => (t ?? "").Trim()).ToList();
+        // BACKLOG 46 (T46.4): cada entrada é "tag" ou "tag^p"; termos = o texto
+        // pedido, entradas = só as tags (busca, tags proibidas, avisos).
+        var termos = pedido.Entradas.Select(t => (t ?? "").Trim()).ToList();
+        var entradas = termos.Select(TagDoTermo).ToList();
+        var tau = pedido.TauMinutos;
+        var sentido = string.IsNullOrWhiteSpace(pedido.SentidoDescontinuidade)
+            ? null
+            : pedido.SentidoDescontinuidade.Trim().ToLowerInvariant();
+        var multiplicadorDescontinuidade = pedido.MultiplicadorDescontinuidade;
         var condicao = (pedido.Condicao ?? [])
             .Select(c => new CondicaoEstado((c?.Tag ?? "").Trim(), c?.Valor ?? double.NaN))
             .ToList();
@@ -160,7 +168,7 @@ public sealed class RelacaoTagsCalibracaoService
 
         // 1. Bloqueios antes de qualquer busca no Bridge (todos de uma vez).
         resultado.Bloqueios.AddRange(BloqueiosDoPeriodo(inicio, fim, agoraLocal, limites.DuracaoMaximaDias));
-        resultado.Bloqueios.AddRange(BloqueiosDasTags(clienteId, prevista, entradas, condicao, limites));
+        resultado.Bloqueios.AddRange(BloqueiosDasTags(clienteId, prevista, termos, condicao, limites));
         if (resultado.Bloqueios.Count == 0)
         {
             var provisoria = new TagRelacaoIa
@@ -168,7 +176,7 @@ public sealed class RelacaoTagsCalibracaoService
                 ClienteId = clienteId,
                 TagName = prevista,
                 Nome = resultado.Nome,
-                Entradas = string.Join(";", entradas.Select(t => t + "=1")),
+                Entradas = string.Join(";", termos.Select(t => t + "=1")),
                 CondicaoEstado = condicao.Count == 0
                     ? null
                     : string.Join(";", condicao.Select(c => c.Tag + "=" + c.Valor.ToString("R", CultureInfo.InvariantCulture))),
@@ -177,7 +185,11 @@ public sealed class RelacaoTagsCalibracaoService
                 ToleranciaDesvio = 1,
                 Multiplicador = limites.Multiplicador,
                 JanelaMinutos = padroes.JanelaMinutosPadrao,
-                PersistenciaMinutos = padroes.PersistenciaMinutosPadrao
+                PersistenciaMinutos = padroes.PersistenciaMinutosPadrao,
+                // T46.4: τ, sentido e multiplicador validados pela regra da linha (T46.1).
+                TauMinutos = tau,
+                SentidoDescontinuidade = sentido,
+                MultiplicadorDescontinuidade = multiplicadorDescontinuidade
             };
             foreach (var erro in RegrasTagValidacao.Validar(provisoria))
                 resultado.Bloqueios.Add(Novo(BloqueioCadastroInvalido, erro, null, null));
@@ -187,9 +199,13 @@ public sealed class RelacaoTagsCalibracaoService
         if (resultado.Bloqueios.Count > 0)
             return resultado;
 
+        // Sem bloqueio, o texto "termo=1;..." é válido: tags e expoentes na ordem pedida.
+        var termosLidos = EntradasRelacaoMapa.Parse(string.Join(";", termos.Select(t => t + "=1"))).Entradas;
+        var tagsEntrada = entradas.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
         // 2. Busca: prevista, entradas e tags da condição, cada tag uma vez.
         var tagsDaRelacao = new[] { prevista }
-            .Concat(entradas)
+            .Concat(tagsEntrada)
             .Concat(condicao.Select(c => c.Tag))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -205,7 +221,7 @@ public sealed class RelacaoTagsCalibracaoService
         var calibracao = CalibracaoRelacaoTags.Calibrar(
             new CalibracaoRelacaoEntrada(
                 prevista,
-                entradas,
+                termosLidos.Select(t => t.Tag).ToList(),
                 condicao,
                 series,
                 inicio,
@@ -213,7 +229,13 @@ public sealed class RelacaoTagsCalibracaoService
                 padroes.JanelaMinutosPadrao,
                 limites.Multiplicador,
                 padroes.ToleranciaCondicao,
-                limites.MinutosMinimos));
+                limites.MinutosMinimos)
+            {
+                Expoentes = termosLidos.Select(t => t.Expoente).ToList(),
+                TauMinutos = tau,
+                SentidoDescontinuidade = sentido,
+                MultiplicadorDescontinuidade = multiplicadorDescontinuidade ?? padroes.MultiplicadorDescontinuidadePadrao
+            });
 
         var bloqueioCalibracao = BloqueioDaCalibracao(calibracao, condicao.Count > 0, padroes.JanelaMinutosPadrao, limites);
         if (bloqueioCalibracao is not null)
@@ -222,8 +244,8 @@ public sealed class RelacaoTagsCalibracaoService
             return resultado;
         }
 
-        var coeficientes = entradas
-            .Select((tag, i) => new CoeficienteRelacao(tag, calibracao.Coeficientes[i]))
+        var coeficientes = termosLidos
+            .Select((t, i) => new CoeficienteRelacao(t.Tag, calibracao.Coeficientes[i], t.Expoente == 1 ? null : t.Expoente))
             .ToArray();
         var candidato = new CandidatoRelacao
         {
@@ -246,7 +268,11 @@ public sealed class RelacaoTagsCalibracaoService
             Pontos = calibracao.Pontos,
             JanelasAvaliaveis = calibracao.JanelasAvaliaveis,
             PeriodoInicio = inicio,
-            PeriodoFim = fim
+            PeriodoFim = fim,
+            TauMinutos = tau,
+            SentidoDescontinuidade = sentido,
+            MultiplicadorDescontinuidade = multiplicadorDescontinuidade,
+            LimiteDescontinuidade = calibracao.LimiteDescontinuidade
         };
 
         // Defesa: o candidato tem de ser uma linha válida (o que a 45.4 grava).
@@ -264,9 +290,10 @@ public sealed class RelacaoTagsCalibracaoService
         resultado.Aplicabilidade = calibracao.Aplicabilidade;
         resultado.FolgaPeriodo = calibracao.Folga;
         resultado.Serie = calibracao.Serie;
+        resultado.Descontinuidades = calibracao.Descontinuidades;
 
         // 4. Estados observados, avisos e informações (só leitura).
-        PreencherAvisos(resultado, calibracao, clienteId, prevista, entradas, condicao, series, inicio, fim, limites);
+        PreencherAvisos(resultado, calibracao, clienteId, prevista, tagsEntrada, condicao, series, inicio, fim, limites);
 
         // 5. Guarda o candidato para aplicar (45.4).
         resultado.CarimboAtual = CalcularCarimbo(atual);
@@ -541,11 +568,14 @@ public sealed class RelacaoTagsCalibracaoService
     private IEnumerable<AvisoTreinoPerfil> BloqueiosDasTags(
         string clienteId,
         string prevista,
-        IReadOnlyList<string> entradas,
+        IReadOnlyList<string> termos,
         IReadOnlyList<CondicaoEstado> condicao,
         RelacaoTagsCalibracaoLimites limites)
     {
         var comparador = StringComparer.OrdinalIgnoreCase;
+        // T46.4: sem "^", termo = tag (mensagens e contas como antes). A mesma
+        // tag com expoentes diferentes não é repetição (decisão (a) da 46).
+        var entradas = termos.Select(TagDoTermo).ToList();
 
         if (entradas.Contains(prevista, comparador))
         {
@@ -556,17 +586,17 @@ public sealed class RelacaoTagsCalibracaoService
                 null);
         }
 
-        if (entradas.Count > limites.EntradasMaximas)
+        if (termos.Count > limites.EntradasMaximas)
         {
             yield return Novo(
                 BloqueioEntradasDemais,
-                $"A relação tem {entradas.Count} entradas; o máximo é {limites.EntradasMaximas}.",
-                entradas.Count,
+                $"A relação tem {termos.Count} entradas; o máximo é {limites.EntradasMaximas}.",
+                termos.Count,
                 limites.EntradasMaximas);
         }
 
-        foreach (var tag in entradas.GroupBy(t => t, comparador).Where(g => g.Count() > 1).Select(g => g.Key))
-            yield return Novo(BloqueioTagRepetida, $"A tag {tag} aparece mais de uma vez nas entradas.", null, null);
+        foreach (var termo in termos.GroupBy(ChaveDoTermo, comparador).Where(g => g.Count() > 1).Select(g => g.First()))
+            yield return Novo(BloqueioTagRepetida, $"A tag {termo} aparece mais de uma vez nas entradas.", null, null);
 
         var tagsCondicao = condicao.Select(c => c.Tag).ToList();
         foreach (var tag in tagsCondicao.GroupBy(t => t, comparador).Where(g => g.Count() > 1).Select(g => g.Key))
@@ -673,6 +703,26 @@ public sealed class RelacaoTagsCalibracaoService
                 "Nada foi alterado.",
                 ex);
         }
+    }
+
+    /// <summary>T46.4: a tag de um termo <c>tag</c> ou <c>tag^p</c> (sem espaços nas pontas).</summary>
+    private static string TagDoTermo(string termo)
+    {
+        var circunflexo = termo.IndexOf('^');
+        return circunflexo < 0 ? termo : termo[..circunflexo].Trim();
+    }
+
+    /// <summary>T46.4: tag + expoente (expoente 1 = sem "^"), para achar entradas repetidas.</summary>
+    private static string ChaveDoTermo(string termo)
+    {
+        var circunflexo = termo.IndexOf('^');
+        if (circunflexo < 0)
+            return termo;
+        var texto = termo[(circunflexo + 1)..].Trim();
+        var expoente = double.TryParse(texto, NumberStyles.Float, CultureInfo.InvariantCulture, out var p) ? p : double.NaN;
+        return expoente == 1
+            ? TagDoTermo(termo)
+            : TagDoTermo(termo) + "^" + (double.IsNaN(expoente) ? texto : expoente.ToString("R", CultureInfo.InvariantCulture));
     }
 
     private static AvisoTreinoPerfil? BloqueioDaCalibracao(

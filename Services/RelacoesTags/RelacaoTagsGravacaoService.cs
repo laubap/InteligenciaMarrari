@@ -186,6 +186,10 @@ public sealed class RelacaoTagsGravacaoService
             relacao.PeriodoFim = novo.PeriodoFim;
             relacao.Pontos = novo.Pontos;
             relacao.R2 = novo.R2;
+            // BACKLOG 46 (T46.4): relação dinâmica (nulos na estática).
+            relacao.TauMinutos = novo.TauMinutos;
+            relacao.SentidoDescontinuidade = novo.SentidoDescontinuidade;
+            relacao.MultiplicadorDescontinuidade = novo.MultiplicadorDescontinuidade;
             relacao.SimulacaoId = id;
             relacao.Ativo = true;
             relacao.DataAtualizacao = agora;

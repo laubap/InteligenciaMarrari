@@ -54,9 +54,16 @@ public static class CalibracaoRelacaoTags
         if (entrada.JanelaMinutos < 1)
             throw new ArgumentOutOfRangeException(nameof(entrada), "Janela deve ser >= 1.");
 
+        var expoentes = entrada.Expoentes ?? Enumerable.Repeat(1.0, entrada.Entradas.Count).ToArray();
+        if (expoentes.Count != entrada.Entradas.Count)
+            throw new ArgumentException("Um expoente por entrada.", nameof(entrada));
+
         var series = PorMinuto(entrada.Series);
         var prevista = Serie(series, entrada.TagPrevista);
-        var entradas = entrada.Entradas.Select(tag => Serie(series, tag)).ToArray();
+        // BACKLOG 46 (T46.4): cada entrada vira o termo entrada^p (expoente 1 =
+        // a própria série, sem cópia: a conta da 45.3 fica igual). Valor fora
+        // do domínio do expoente fica de fora (o minuto não é válido, como no detector).
+        var entradas = entrada.Entradas.Select((tag, i) => Termo(Serie(series, tag), expoentes[i])).ToArray();
         var condicao = entrada.Condicao.Select(c => (Serie: Serie(series, c.Tag), c.Valor)).ToArray();
 
         var primeiro = IndiceDoMinuto(entrada.Inicio);
@@ -103,6 +110,9 @@ public static class CalibracaoRelacaoTags
             resultado.Falha = FalhaCalibracaoRelacao.EntradasRedundantes;
             return resultado;
         }
+
+        if (entrada.TauMinutos is { } tau)
+            return CalibrarDinamica(entrada, tau, resultado, prevista, entradas, validos, NaCondicao, primeiro, ultimo);
 
         var coef = MinimosQuadrados(validos, prevista, entradas);
         if (coef.Any(c => !double.IsFinite(c)))
@@ -209,6 +219,279 @@ public static class CalibracaoRelacaoTags
         }
 
         resultado.Serie = serie;
+        return resultado;
+    }
+
+    /// <summary>
+    /// BACKLOG 46 (T46.4): calibração com τ fixo (o do pedido; sem calibrar o τ).
+    /// <list type="bullet">
+    /// <item>ajuste (o do <c>aprender.py</c> da conferência): malha aberta; o
+    /// previsto começa no real no 1º minuto válido e recomeça no real depois de
+    /// um minuto não válido (esse minuto não entra). Com τ fixo, o previsto é
+    /// linear nos parâmetros: P(m) = y0·(1−1/τ)^k + b0·c0(m) + Σ bi·ci(m), com
+    /// c0 e ci os filtros de 1ª ordem de 1 e de entrada_i^p; b0 e bi por mínimos
+    /// quadrados de y − y0·(1−1/τ)^k sobre (c0, ci);</item>
+    /// <item><c>Sigma1Minuto</c> = σ robusto do passo de 1 min
+    /// e(m) = [y(m) − y(m−1)] − [Eq(m) − y(m−1)] / τ (o do <c>medir_queda.py</c>);
+    /// limite da descontinuidade = multiplicador × σ;</item>
+    /// <item>série, desvios, tolerância e folga: o previsto simulado como no
+    /// detector (aquecimento pelo próprio período, recomeço no real em minuto
+    /// não válido e em descontinuidade no sentido pedido). O bloqueio de
+    /// minutos depois da descontinuidade não é refletido na série.</item>
+    /// </list>
+    /// </summary>
+    private static CalibracaoRelacaoResultado CalibrarDinamica(
+        CalibracaoRelacaoEntrada entrada,
+        double tau,
+        CalibracaoRelacaoResultado resultado,
+        Dictionary<long, double> prevista,
+        Dictionary<long, double>[] termos,
+        List<long> validosLista,
+        Func<long, bool> naCondicao,
+        long primeiro,
+        long ultimo)
+    {
+        resultado.TauMinutos = tau;
+        var validos = new HashSet<long>(validosLista);
+        var k = termos.Length + 1;
+        var alfa = 1.0 / tau;
+
+        // 1. Ajuste em malha aberta.
+        var a = new double[k][];
+        for (var i = 0; i < k; i++)
+            a[i] = new double[k];
+        var b = new double[k];
+        var c = new double[k];
+        double? deslocamento = null;
+        var pontos = 0;
+        for (var m = primeiro; m <= ultimo; m++)
+        {
+            if (!validos.Contains(m))
+            {
+                deslocamento = null;
+                continue;
+            }
+
+            var y = prevista[m];
+            if (deslocamento is null)
+            {
+                deslocamento = y;
+                Array.Clear(c);
+                continue;
+            }
+
+            deslocamento *= 1 - alfa;
+            c[0] = c[0] * (1 - alfa) + alfa;
+            for (var i = 0; i < termos.Length; i++)
+                c[i + 1] = c[i + 1] * (1 - alfa) + alfa * termos[i][m];
+            var z = y - deslocamento.Value;
+            for (var i = 0; i < k; i++)
+            {
+                b[i] += c[i] * z;
+                for (var j = 0; j < k; j++)
+                    a[i][j] += c[i] * c[j];
+            }
+
+            pontos++;
+        }
+
+        resultado.Pontos = pontos;
+        if (pontos < entrada.MinutosMinimos || pontos < k + 1)
+        {
+            resultado.Falha = FalhaCalibracaoRelacao.MinutosInsuficientes;
+            return resultado;
+        }
+
+        var coef = ResolverNormais(a, b);
+        if (coef.Any(x => !double.IsFinite(x)))
+        {
+            resultado.Falha = FalhaCalibracaoRelacao.EntradasRedundantes;
+            return resultado;
+        }
+
+        double Equilibrio(long m)
+        {
+            var soma = 0.0;
+            for (var i = 0; i < termos.Length; i++)
+                soma += coef[i + 1] * termos[i][m];
+            return coef[0] + soma;
+        }
+
+        // 2. Passo de 1 min e o seu σ robusto.
+        var passos = new Dictionary<long, double>();
+        for (var m = primeiro + 1; m <= ultimo; m++)
+        {
+            if (validos.Contains(m) && prevista.TryGetValue(m - 1, out var anterior))
+                passos[m] = (prevista[m] - anterior) - (Equilibrio(m) - anterior) / tau;
+        }
+
+        var sigma1 = passos.Count == 0 ? 0 : SigmaRobusto(passos.Values.ToList()).Sigma;
+        double? limite = entrada.SentidoDescontinuidade is null ? null : entrada.MultiplicadorDescontinuidade * sigma1;
+        resultado.LimiteDescontinuidade = limite;
+
+        // 3. Previsto simulado como no detector.
+        var previstos = new Dictionary<long, double>();
+        var residuos = new Dictionary<long, double>();
+        var descontinuidades = new List<long>();
+        double? previsto = null;
+        for (var m = primeiro; m <= ultimo; m++)
+        {
+            if (!validos.Contains(m))
+            {
+                previsto = null;
+                continue;
+            }
+
+            var y = prevista[m];
+            if (passos.TryGetValue(m, out var passo) && EhDescontinuidade(entrada.SentidoDescontinuidade, limite, passo))
+            {
+                descontinuidades.Add(m);
+                previsto = y;
+                previstos[m] = y;
+                continue;
+            }
+
+            if (previsto is null)
+            {
+                previsto = y;
+                previstos[m] = y;
+                continue;
+            }
+
+            previsto += (Equilibrio(m) - previsto.Value) / tau;
+            previstos[m] = previsto.Value;
+            residuos[m] = y - previsto.Value;
+        }
+
+        var ordem = residuos.Keys.OrderBy(m => m).ToList();
+        var desvios = Desvios(ordem, residuos, entrada.JanelaMinutos);
+
+        var sst = 0.0;
+        var sse = 0.0;
+        if (ordem.Count > 0)
+        {
+            var mediaY = ordem.Sum(m => prevista[m]) / ordem.Count;
+            foreach (var m in ordem)
+            {
+                var d = prevista[m] - mediaY;
+                sst += d * d;
+                sse += residuos[m] * residuos[m];
+            }
+        }
+
+        resultado.Intercepto = coef[0];
+        resultado.Coeficientes = Array.AsReadOnly(coef.Skip(1).ToArray());
+        resultado.Sigma1Minuto = sigma1;
+        resultado.R2 = sst > 0 ? 1 - sse / sst : null;
+        resultado.JanelasAvaliaveis = desvios.Count;
+        resultado.Aplicabilidade = resultado.MinutosPeriodo == 0 ? 0 : desvios.Count * 100.0 / resultado.MinutosPeriodo;
+        resultado.Descontinuidades = descontinuidades
+            .Select(m => new DescontinuidadeRelacao
+            {
+                DataHora = new DateTime(m * TicksMinuto, DateTimeKind.Unspecified),
+                Passo = passos[m]
+            })
+            .ToList();
+
+        if (desvios.Count == 0)
+        {
+            resultado.Falha = FalhaCalibracaoRelacao.SemJanelaAvaliavel;
+            return resultado;
+        }
+
+        var (sigmaJanela, medianaJanela) = SigmaRobusto(desvios.Values.ToList());
+        resultado.SigmaJanela = sigmaJanela;
+        resultado.MedianaDesvio = medianaJanela;
+        resultado.MaiorDesvioAbsoluto = desvios.Values.Max(Math.Abs);
+        resultado.ToleranciaDesvio = entrada.Multiplicador * sigmaJanela;
+
+        var escala = validosLista.Max(m => Math.Abs(prevista[m]));
+        var minimo = ToleranciaVariacaoNula * Math.Max(escala, 1.0);
+        if (!(sigma1 > minimo) || !(sigmaJanela > minimo) || !double.IsFinite(resultado.ToleranciaDesvio) ||
+            !(resultado.ToleranciaDesvio > 0))
+        {
+            resultado.Falha = FalhaCalibracaoRelacao.VariacaoNula;
+            return resultado;
+        }
+
+        resultado.Folga = resultado.MaiorDesvioAbsoluto / resultado.ToleranciaDesvio;
+
+        var descontinuas = new HashSet<long>(descontinuidades);
+        var serie = new List<PontoSerieRelacao>();
+        for (var m = primeiro; m <= ultimo; m++)
+        {
+            if (!prevista.TryGetValue(m, out var real))
+                continue;
+            serie.Add(new PontoSerieRelacao
+            {
+                DataHora = new DateTime(m * TicksMinuto, DateTimeKind.Unspecified),
+                Real = real,
+                Previsto = previstos.TryGetValue(m, out var p) ? p : null,
+                Residuo = residuos.TryGetValue(m, out var r) ? r : null,
+                Desvio = desvios.TryGetValue(m, out var desvio) ? desvio : null,
+                NaCondicao = naCondicao(m),
+                Passo = passos.TryGetValue(m, out var e) ? e : null,
+                Descontinuidade = descontinuas.Contains(m) ? true : null
+            });
+        }
+
+        resultado.Serie = serie;
+        return resultado;
+    }
+
+    /// <summary>Média dos resíduos dos W minutos que terminam em cada minuto (só com os W presentes).</summary>
+    private static Dictionary<long, double> Desvios(
+        IEnumerable<long> ordem,
+        Dictionary<long, double> residuos,
+        int w)
+    {
+        var desvios = new Dictionary<long, double>();
+        foreach (var e in ordem)
+        {
+            var soma = 0.0;
+            var inteira = true;
+            for (var i = 0; i < w; i++)
+            {
+                if (!residuos.TryGetValue(e - i, out var r))
+                {
+                    inteira = false;
+                    break;
+                }
+
+                soma += r;
+            }
+
+            if (inteira)
+                desvios[e] = soma / w;
+        }
+
+        return desvios;
+    }
+
+    /// <summary>A regra do detector (T46.2): passo além do limite no sentido cadastrado.</summary>
+    private static bool EhDescontinuidade(string? sentido, double? limite, double passo) =>
+        limite is { } l && sentido switch
+        {
+            SentidoDescontinuidadeRelacao.Queda => passo < -l,
+            SentidoDescontinuidadeRelacao.Subida => passo > l,
+            SentidoDescontinuidadeRelacao.Ambos => Math.Abs(passo) > l,
+            _ => false
+        };
+
+    /// <summary>Série do termo entrada^p (expoente 1 = a própria série); valores fora do domínio ficam de fora.</summary>
+    private static Dictionary<long, double> Termo(Dictionary<long, double> serie, double expoente)
+    {
+        if (expoente == 1)
+            return serie;
+        var termo = new EntradaRelacao("", 1, expoente);
+        var resultado = new Dictionary<long, double>(serie.Count);
+        foreach (var (m, x) in serie)
+        {
+            var v = termo.Aplicar(x);
+            if (double.IsFinite(v))
+                resultado[m] = v;
+        }
+
         return resultado;
     }
 
@@ -322,6 +605,13 @@ public static class CalibracaoRelacaoTags
             }
         }
 
+        return ResolverNormais(a, b);
+    }
+
+    /// <summary>Equações normais por Gauss-Jordan com pivô parcial (a mesma ordem de contas da 45.3).</summary>
+    private static double[] ResolverNormais(double[][] a, double[] b)
+    {
+        var k = b.Length;
         for (var c = 0; c < k; c++)
         {
             // max(range(c, k), key=abs): o primeiro com o maior valor absoluto.
@@ -456,7 +746,20 @@ public sealed record CalibracaoRelacaoEntrada(
     int JanelaMinutos,
     double Multiplicador,
     double ToleranciaCondicao,
-    int MinutosMinimos);
+    int MinutosMinimos)
+{
+    /// <summary>BACKLOG 46 (T46.4): expoente de cada entrada, na ordem; nulo = todos 1.</summary>
+    public IReadOnlyList<double>? Expoentes { get; init; }
+
+    /// <summary>BACKLOG 46 (T46.4): τ fixo do pedido; nulo = relação estática (a conta da 45.3).</summary>
+    public double? TauMinutos { get; init; }
+
+    /// <summary>Sentido da descontinuidade (só com τ); nulo = regra desligada.</summary>
+    public string? SentidoDescontinuidade { get; init; }
+
+    /// <summary>Multiplicador do σ do passo para o limite da descontinuidade.</summary>
+    public double MultiplicadorDescontinuidade { get; init; } = 8;
+}
 
 /// <summary>Por que a calibração não produziu um candidato.</summary>
 public enum FalhaCalibracaoRelacao
@@ -507,6 +810,15 @@ public sealed class CalibracaoRelacaoResultado
     public double Folga { get; set; }
 
     public IReadOnlyList<PontoSerieRelacao> Serie { get; set; } = [];
+
+    /// <summary>BACKLOG 46 (T46.4): τ usado (nulo na estática).</summary>
+    public double? TauMinutos { get; set; }
+
+    /// <summary>Limite do passo para a descontinuidade (nulo sem sentido).</summary>
+    public double? LimiteDescontinuidade { get; set; }
+
+    /// <summary>Descontinuidades no período (nulo na estática).</summary>
+    public List<DescontinuidadeRelacao>? Descontinuidades { get; set; }
 }
 
 /// <summary>Estados observados num período (rota <c>estados</c> e prévia).</summary>
