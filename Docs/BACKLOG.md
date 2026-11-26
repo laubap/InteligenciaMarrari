@@ -3401,7 +3401,7 @@ Pedido pelo plano da tela (IAFront).
   - **06 (vazamento no recalque, preset 2): insuficiente, pela física.** Pico ≤ 0,40 na regra fixada e ≤ 0,47 em todas as variantes. O vazamento fica depois do FT-01, então a água perdida é medida como demanda (TAG25 ↑). A bomba vê mais vazão, e frequência, corrente e potência sobem como a curva da bomba manda. Nenhuma relação entre as tags medidas quebra (simulador, MAQ 26: o vazamento entra como consumo da rede).
 - **Decisão da responsável (25/11): não implementar agora.** 02 e 06 ficam registradas como limitação. A 21 fica a validar com **outra rodada do preset 3 depois da demo**, medindo a folga normal (0,998 na regra fixada) e o efeito da P21 (cauda da falha 20). Nada implementado; nenhum código, banco ou replay tocado.
 
-### 46. (Produto + detecção, genérico por cadastro; pós-demo) Comportamento físico da tag — 📝 **REGISTRADA em 2026-11-26 (só registro, sem código); depois da demo, com aprovação própria em cada parte**
+### 46. (Produto + detecção, genérico por cadastro; pós-demo) Comportamento físico da tag — 📝 **REGISTRADA em 2026-11-26 (só registro, sem código); depois da demo, com aprovação própria em cada parte; 26/11: modelo lento por estado conferido em duas rodadas e não aprovado; 08 e 09 encerradas para a demo**
 - **Origem:** falhas 08 e 09 não detectadas por inércia térmica (43.A5). A média não separa o aquecimento da falha do transitório térmico normal, e o regime por estado não descreve uma tag que demora a chegar ao equilíbrio (43.A5a: TAG34 em 454 logo depois da troca 450 → 380, contra média de 363 da chave). A TAG23 na tarefa 42 (fechada) mostrou o mesmo problema com nível e vazão.
 - **Partes:**
   1. **Campo de comportamento por tag:** `rápido`, `lento`, `acumulador`, `estado` ou `contador`, configurável pela tela. Hoje existe o `TagContextoIa.TipoRepresentacao` (`contador`, `digital`); antes de criar campo novo, avaliar se ele pode ser estendido (regra do CLAUDE.md).
@@ -3409,7 +3409,35 @@ Pedido pelo plano da tela (IAFront).
   3. **A IA sugere o comportamento pelos dados:** por exemplo, pelo tempo de resposta depois de uma troca de estado. É só sugestão; quem decide é o usuário.
   4. **Modelo de resposta lenta:** por estado, aprende no período normal o valor de equilíbrio e a velocidade de aproximação (por exemplo, primeira ordem), e compara a leitura com a trajetória esperada desde a última troca. Alvos: falhas **08** e **09**.
 - **Requisitos:** os mesmos das tarefas 43–45 (genérico, nada baseado no simulador, gabarito só no placar, nenhum `"TAGnn"` no código, chave desligada por padrão, evidência independente por "OU").
-- **Opcional até 30/11 (só se der tempo, sem código):** conferência offline em Python da 08 com o modelo lento (mesmo padrão das conferências da 44 e da 45: regra fixada antes de olhar a falha, período normal 12/11 15:00 → 13/11 15:00, falsos nas janelas normais e cauda depois do fim).
+- ~~**Opcional até 30/11 (só se der tempo, sem código):** conferência offline em Python da 08 com o modelo lento.~~ **Feita em 26/11, duas rodadas, NÃO aprovada** (só conferência em Python, sem código; `dados/27_2/temperatura_lenta/resumo.md`):
+  - **Regra fixada antes de olhar as falhas** (`regra.py`, `aprender.py`, `medir.py`; SHA-256 em `regra.sha256`):
+    - 1ª ordem por estado da bomba da tag: TAG34/36 ← TAG42, TAG35/37 ← TAG43 (dicionário do CLP);
+    - a cada minuto, o previsto anda 1/τ do caminho até o equilíbrio do estado atual; malha aberta;
+    - Eq e τ por mínimos quadrados no período normal;
+    - tolerância = 6 σ robusto da média de 10 min;
+    - alarme com a média de 10 min por 3 min seguidos **e** o último minuto além da tolerância, no mesmo sentido (A2/45.2b);
+    - set-point fora.
+  - **1ª rodada** (aprendido em 12/11 15:00 → 13/11 15:00):
+    - **08:** +11 no preset 2 de 18/11 (TAG35, 29 min seguidos, cauda 16 min); **não detectada no preset 2b**, porque a B-01 parou às 15:30, no início da falha, e a TAG34 só esfriou (675 → 458; sem sinal no dado);
+    - **09:** sinal em 70 de 70 min, mas TAG36 excluída pela P21 (alarme às 16:07, 1 min antes; a subida vem da falha 10);
+    - **falsos fora:** **+122** em 09–13/11 (A5 sem regime: +125), +16 no preset 2 (A5: +78), 0 no 2b.
+  - **2ª rodada** (hashes em `rodada2.sha256`):
+    - aprendido nos dois períodos normais (09/11 12:30 → 10/11 12:30 e 12/11 15:00 → 13/11 15:00), com validação cruzada;
+    - **08:** +12 no preset 2 (cauda 15); não detectada no 2b;
+    - **09:** +1, mas no limite (o alarme começou 2 min mais tarde que na 1ª rodada);
+    - **falsos fora:** **+101** em 09–13/11 e +15 no preset 2;
+    - **validação cruzada:** aprendido em 12/11 e medido em 09/11 ⇒ **61 falsos**; com os dois juntos, 32 dentro do próprio período de aprendizado (B-01, 38–74 min depois de partir).
+  - **Conclusão das duas rodadas:**
+    - **equilíbrio estável** entre os períodos: diferenças entre 0,01 e 0,27 da tolerância;
+    - **τ instável:** de 0,25× a 4× entre os períodos no estado operando;
+      - na **B-01**, o τ cai para 0,25–0,32× (TAG34 101 → 25 min; TAG36 145 → 46 min), e é onde ficam **todos** os falsos (aquecimento depois de partir, até 2 h depois da troca de estado);
+      - na **B-02**, o τ varia de 1,95× a 4× (TAG35 22 ↔ 43 min; TAG37 15 ↔ 60 min), mas com **0 falsos** em todas as rodadas e combinações;
+    - **hipótese [inferência, não verificada]:** a temperatura depende da **carga** (por exemplo, a bomba sozinha ou com a outra), não só do estado; um τ por estado não descreve isso;
+    - todos os falsos caem até 2 h depois de uma troca de estado da bomba; nenhum perto de troca do set-point.
+  - **Decisão da responsável (26/11):** o modelo lento **não passa**. **08 e 09 encerradas para a demo** como limitação (TAG34–37 continuam só com evidência independente). Nada implementado nem aplicado.
+  - **Próximo passo (pós-demo, com aprovação própria):**
+    - modelo **dinâmico** da temperatura com a **corrente do motor da tag** como entrada (TAG27 IT-01 Corrente M-01 → TAG34/36; TAG28 IT-02 → TAG35/37) **ou a potência** (TAG33 é a potência ativa **da estação**, não por motor);
+    - aprendido só no período normal, com o mesmo padrão: regra fixada antes de olhar as falhas, validação cruzada entre os dois períodos normais, falsos nas janelas normais e cauda.
 - **Muda a detecção:** só depois de implementada e aprovada, com a chave ligada.
 
 ---
