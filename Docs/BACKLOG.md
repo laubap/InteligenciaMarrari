@@ -1755,6 +1755,19 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
   - **Plano (b):** um laço no Bridge lê o valor corrente das tags escolhidas a cada 1 s, guarda as amostras num buffer em memória e as expõe por um endpoint novo (aditivo; o contrato atual não muda).
   - **Pré-requisito ainda não verificado:** a função de minuto corrente do PSi4 devolve o valor vivo dentro do minuto. Isso exige um teste com o PSi4, com autorização e com a equipe.
   - Depois disso, coletar a TAG27 por segundo numa rodada do preset 3 e repetir a conferência da 33.R0.
+- **Falha 12: detector de concordância (26/11), NÃO passou** (só Python; regra fixada antes de olhar a 12; `dados/27_2/oscilacao12/resumo.md`):
+  - **Regra:**
+    - medida de vaivém por tag na janela de 10 min: (Σ|d| − |Σd|) / (n · σ do passo normal). Rampas e degraus quase não contam;
+    - diferença válida e cadastro da R0 (variante B), sem mudança;
+    - z por tag a partir do normal (P1+P2);
+    - concordância = o 3º maior z (K = 3), com limite de 6 σ do normal (5,45) e 3 min seguidos.
+  - **Resultado:**
+    - **12 não detectada no preset 2** (S máx. 2,4) **nem no 2b** (concordância em 1 min; TAG32/TAG28 acima do limite por 14/12 min, mas a 3ª tag só junto em 1 min);
+    - falsos a mais: 3 em 09–13/11 (3 min depois do reinício do preset 6) e 3 no 2b (6 min depois do fim da 12);
+    - informativo: K = 2 detecta só no 2b, com 19 falsos; K = 4, nada.
+  - **[Confirmado no dado]** A oscilação existe nos dois presets. No preset 2 ela liga e desliga a B-02 7 vezes em 30 min, e a proteção de troca de estado da variante B descarta essas diferenças em todas as tags (inclusive TAG25/TAG33, que não têm condição). Isso corta a oscilação, como a R0 já tinha visto.
+  - **Hipótese não testada (seria ajuste pós-teste):** proteção de troca de estado só nas tags com condição do equipamento. Exigiria validação com outra rodada do preset 2.
+  - Nada implementado.
 
 #### 33.P1 Passo 1: o que foi feito (2026-11-16, sem commit)
 
@@ -2878,6 +2891,12 @@ Nenhum detector de regra existe ainda (A2–A4). A parte 2 só leva o cadastro a
   - **1ª medição (só a média, `dados/27_2/contador/v1_so_media/`):** 32 às +4, mas 6 alarmes colados ao fim das falhas (17:14–17:16, 19:04–19:06), 4 deles da cauda da janela de 3 min. A segunda condição tirou esses 4. Na 32, ela desliga os minutos de +60 entre os blocos parados, e os 3 min seguidos passam de +4 para +10.
 - **Ressalva (aceita pela responsável em 24/11, como na A1.1):** no preset 4, **17:14 e 19:04**, o 1º minuto depois das falhas 30 e 32, com avanço de 15 no próprio dado (a publicação voltou no meio do minuto). A decisão 9 recusa a TAG40 só no preset 4 (0 → 2 falsos fora; 37 → 39 na janela). Placar sem mudança.
 - **Limitações:** simulador; replay, não IA real (interrupção real pode chegar como ausência de leitura, tarefa 18); falha 31 sem sinal a 1/min.
+- **Falha 31, conferência (a) de 26/11: idade do dado pelo contador de vida, NÃO passou** (só Python; regra fixada antes de olhar a TAG40; `dados/27_2/idade_tag40/resumo.md`):
+  - **Medida:** idade relativa I(t) = acumulado de (passo − avanço esperado) menos a mediana de [t−70, t−11]; tolerância de 6 σ do normal (piso de 1 s); 3 minutos seguidos.
+  - **Normal:** passo exatamente 60 em 2.859 de 2.859 minutos.
+  - **31:** **sem sinal**. O acumulado varia 0 s em 31 min (passos de 59–61); alarme só na cauda da 30, e a P21 exclui. A 33 é igual.
+  - **Falsos:** 49 no preset 4 (cauda da 30 e da 32: o contador para e não recupera os segundos), 0 em 09–13/11 e nos presets 2/2b.
+  - **[Inferência]** No simulador, o atraso vale só para os valores de processo, não para o contador. Sem carimbo da origem (leitura do Bridge, 26/11), a 31 não tem sinal no histórico de hoje. Nada implementado.
 - **Rollback:** apagar `ContadorVidaDetector.cs`, `ContadorVidaDetectorTests.cs` e `Cp300OfflineReplayContadorTests.cs`; reverter `LegacyAnomalyDetectionServiceCollectionExtensions.cs`, `Cp300Replay.cs`, `Program.cs` e `README.md` da ferramenta; tirar a seção `contadorVida` do `regras_PK2.json` (cópia anterior em `dados/27_2/contador/regras_PK2_antes_A2.json`). Em execução: `AnomalyDetection:ContadorVida` continua desligada por padrão (nada no `appsettings`).
 
 #### 43.A5a TAG34–37 sem e com regime: medidos, não aprovados (2026-11-24; sem código)
@@ -3424,7 +3443,7 @@ Pedido pela tela: mostrar "Bomba B-01 = Operando" em vez de "= 2". **Nome:** o c
   - **06 (vazamento no recalque, preset 2): insuficiente, pela física.** Pico ≤ 0,40 na regra fixada e ≤ 0,47 em todas as variantes. O vazamento fica depois do FT-01, então a água perdida é medida como demanda (TAG25 ↑). A bomba vê mais vazão, e frequência, corrente e potência sobem como a curva da bomba manda. Nenhuma relação entre as tags medidas quebra (simulador, MAQ 26: o vazamento entra como consumo da rede).
 - **Decisão da responsável (25/11): não implementar agora.** 02 e 06 ficam registradas como limitação. A 21 fica a validar com **outra rodada do preset 3 depois da demo**, medindo a folga normal (0,998 na regra fixada) e o efeito da P21 (cauda da falha 20). Nada implementado; nenhum código, banco ou replay tocado.
 
-### 46. (Produto + detecção, genérico por cadastro; pós-demo) Comportamento físico da tag — 📝 **REGISTRADA em 2026-11-26 (só registro, sem código); depois da demo, com aprovação própria em cada parte; 26/11: modelo lento por estado conferido em duas rodadas e não aprovado; relação dinâmica com a corrente (hipótese da carga) conferida e não aprovada (+24 falsos, todos de cauda ou do degrau do simulador); 08 e 09 encerradas para a demo depois das três tentativas; confirmação com a regra de salto da T44 não passou (0 falsos de outro tipo, mas a 08 é perdida e a 09 atrasa); regra de descontinuidade só por queda também não passou (08 detectada, (b) e (c) zerados, mas a 09 é excluída pela P21); decisão da responsável (26/11): 08 aceita como detectada com a regra de queda, 09 não detectada; plano da extensão da relação entre tags feito (46.P, sem código, pós-demo)**
+### 46. (Produto + detecção, genérico por cadastro; pós-demo) Comportamento físico da tag — 📝 **REGISTRADA em 2026-11-26 (só registro, sem código); depois da demo, com aprovação própria em cada parte; 26/11: modelo lento por estado conferido em duas rodadas e não aprovado; relação dinâmica com a corrente (hipótese da carga) conferida e não aprovada (+24 falsos, todos de cauda ou do degrau do simulador); 08 e 09 encerradas para a demo depois das três tentativas; confirmação com a regra de salto da T44 não passou (0 falsos de outro tipo, mas a 08 é perdida e a 09 atrasa); regra de descontinuidade só por queda também não passou (08 detectada, (b) e (c) zerados, mas a 09 é excluída pela P21); decisão da responsável (26/11): 08 validada offline (conferência) com a regra de queda, implementação pendente; 09 não detectada; plano da extensão da relação entre tags feito (46.P, sem código, pós-demo)**
 - **Origem:** falhas 08 e 09 não detectadas por inércia térmica (43.A5). A média não separa o aquecimento da falha do transitório térmico normal, e o regime por estado não descreve uma tag que demora a chegar ao equilíbrio (43.A5a: TAG34 em 454 logo depois da troca 450 → 380, contra média de 363 da chave). A TAG23 na tarefa 42 (fechada) mostrou o mesmo problema com nível e vazão.
 - **Partes:**
   1. **Campo de comportamento por tag:** `rápido`, `lento`, `acumulador`, `estado` ou `contador`, configurável pela tela. Hoje existe o `TagContextoIa.TipoRepresentacao` (`contador`, `digital`); antes de criar campo novo, avaliar se ele pode ser estendido (regra do CLAUDE.md).
@@ -3506,7 +3525,7 @@ Pedido pela tela: mostrar "Bomba B-01 = Operando" em vez de "= 2". **Nome:** o c
   - **Resultado:** não passa. O plano da extensão da 45 **não foi feito**. É o mais perto do aceite até agora (08, (b) e (c) atendidos); a 09 cai por outro efeito do mesmo reinício do simulador. Nada foi ajustado depois de rodar. **08 e 09 seguem encerradas para a demo.**
   - **Ponto em aberto para a responsável (só registro):** o reinício do preset não é só um degrau no dado. Depois dele, o simulador reaquece com uma dinâmica bem mais rápida (τ ≈ 12 min [estimativa], contra 65 do modelo). Confirmar no simulador o que o reinício faz e se os minutos até a volta ao patamar devem entrar no placar.
 - **Decisão da responsável (26/11), depois da regra de queda:**
-  - **08 aceita como detectada** com a relação dinâmica e a regra de descontinuidade por queda: +12 no preset 2 (TAG35), (b) = 0, (c) = 0. A cauda (a) de 1 min depois do fim é ressalva, como na A1.1. No 2b continua sem sinal no dado (limitação).
+  - **08 validada offline (conferência), implementação pendente** (redação pedida pela responsável em 26/11; antes estava "aceita como detectada"), com a relação dinâmica e a regra de descontinuidade por queda: +12 no preset 2 (TAG35), (b) = 0, (c) = 0. A cauda (a) de 1 min depois do fim é ressalva, como na A1.1. No 2b continua sem sinal no dado (limitação).
   - **09 não detectada:** a exclusão pela P21 vem da recuperação depois do reinício do simulador, não de falso de outro tipo.
   - **A regra foi desenhada depois de ver o reinício.** A aceitação vale para esta conferência em Python. Antes de ligar em produção, é preciso validar sem conhecer os resultados, com outra rodada do preset 2 (ver 46.P).
   - Registrado em `Docs/COBERTURA_FALHAS_CP300.md` (linhas 08 e 09).
