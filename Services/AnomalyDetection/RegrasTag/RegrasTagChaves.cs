@@ -43,6 +43,9 @@ public sealed class RegrasTagChaves
 
     public bool ValorCongeladoPara(string? clienteId) => _valorCongelado.EstaHabilitadoPara(clienteId);
 
+    /// <summary>Opções do valor congelado (padrões que valem quando o ajuste da tag é nulo).</summary>
+    public ValorCongeladoOptions ValorCongelado => _valorCongelado;
+
     public bool ContadorVidaPara(string? clienteId) => _contadorVida.EstaHabilitadoPara(clienteId);
 
     public bool EstadoEquipamentoPara(string? clienteId) => _estadoEquipamento.EstaHabilitadoPara(clienteId);

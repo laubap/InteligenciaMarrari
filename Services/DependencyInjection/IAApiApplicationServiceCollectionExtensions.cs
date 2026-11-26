@@ -62,6 +62,9 @@ public static class IAApiApplicationServiceCollectionExtensions
         services.Configure<IAApi.Configuration.RelacaoTags.RelacaoTagsCalibracaoOptions>(
             configuration.GetSection(
                 IAApi.Configuration.RelacaoTags.RelacaoTagsCalibracaoOptions.SectionName));
+        // Consulta das regras por tag (GET api/regras-tags/{clienteId}). Só
+        // lê o banco; a detecção não usa.
+        services.AddScoped<RegrasTagsConsultaService>();
         // Coleta local habilitada apenas quando autorizada explicitamente.
         services.AddIntelligenceLabObservability(configuration);
         services.AddScoped<PredictionService>();
