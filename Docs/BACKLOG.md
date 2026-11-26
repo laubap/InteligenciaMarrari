@@ -3380,6 +3380,17 @@ Pedido pelo plano da tela (IAFront).
   - **06 (vazamento no recalque, preset 2): insuficiente, pela física.** Pico ≤ 0,40 na regra fixada e ≤ 0,47 em todas as variantes. O vazamento fica depois do FT-01, então a água perdida é medida como demanda (TAG25 ↑). A bomba vê mais vazão, e frequência, corrente e potência sobem como a curva da bomba manda. Nenhuma relação entre as tags medidas quebra (simulador, MAQ 26: o vazamento entra como consumo da rede).
 - **Decisão da responsável (25/11): não implementar agora.** 02 e 06 ficam registradas como limitação. A 21 fica a validar com **outra rodada do preset 3 depois da demo**, medindo a folga normal (0,998 na regra fixada) e o efeito da P21 (cauda da falha 20). Nada implementado; nenhum código, banco ou replay tocado.
 
+### 46. (Produto + detecção, genérico por cadastro; pós-demo) Comportamento físico da tag — 📝 **REGISTRADA em 2026-11-26 (só registro, sem código); depois da demo, com aprovação própria em cada parte**
+- **Origem:** falhas 08 e 09 não detectadas por inércia térmica (43.A5). A média não separa o aquecimento da falha do transitório térmico normal, e o regime por estado não descreve uma tag que demora a chegar ao equilíbrio (43.A5a: TAG34 em 454 logo depois da troca 450 → 380, contra média de 363 da chave). A TAG23 na tarefa 42 (fechada) mostrou o mesmo problema com nível e vazão.
+- **Partes:**
+  1. **Campo de comportamento por tag:** `rápido`, `lento`, `acumulador`, `estado` ou `contador`, configurável pela tela. Hoje existe o `TagContextoIa.TipoRepresentacao` (`contador`, `digital`); antes de criar campo novo, avaliar se ele pode ser estendido (regra do CLAUDE.md).
+  2. **Importador genérico do dicionário de tags do CLP:** traz descrição, unidade, escala e um comportamento sugerido, e o usuário confere antes de gravar. Ponto de partida: o dicionário do CP300 (`Docs/Simulador/Tags_CP300_SIM_ANOMALIAS.csv`), já usado à mão no cadastro das tarefas 43 e 44; o importador não pode depender do formato do simulador.
+  3. **A IA sugere o comportamento pelos dados:** por exemplo, pelo tempo de resposta depois de uma troca de estado. É só sugestão; quem decide é o usuário.
+  4. **Modelo de resposta lenta:** por estado, aprende no período normal o valor de equilíbrio e a velocidade de aproximação (por exemplo, primeira ordem), e compara a leitura com a trajetória esperada desde a última troca. Alvos: falhas **08** e **09**.
+- **Requisitos:** os mesmos das tarefas 43–45 (genérico, nada baseado no simulador, gabarito só no placar, nenhum `"TAGnn"` no código, chave desligada por padrão, evidência independente por "OU").
+- **Opcional até 30/11 (só se der tempo, sem código):** conferência offline em Python da 08 com o modelo lento (mesmo padrão das conferências da 44 e da 45: regra fixada antes de olhar a falha, período normal 12/11 15:00 → 13/11 15:00, falsos nas janelas normais e cauda depois do fim).
+- **Muda a detecção:** só depois de implementada e aprovada, com a chave ligada.
+
 ---
 
 *Tarefas RC-0 a RC-12 acrescentadas em 2026-11-12: implementação do item 12 (Opção A, regime combinado com 3 componentes). O detalhe de cada uma (objetivo, arquivos, aceite) está em `PLANO_REGIME_COMBINADO.md` §6. Cada tarefa cabe numa sessão e exige aprovação própria.*
