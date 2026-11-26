@@ -3419,7 +3419,7 @@ Pedido pela tela: mostrar "Bomba B-01 = Operando" em vez de "= 2". **Nome:** o c
   - **06 (vazamento no recalque, preset 2): insuficiente, pela física.** Pico ≤ 0,40 na regra fixada e ≤ 0,47 em todas as variantes. O vazamento fica depois do FT-01, então a água perdida é medida como demanda (TAG25 ↑). A bomba vê mais vazão, e frequência, corrente e potência sobem como a curva da bomba manda. Nenhuma relação entre as tags medidas quebra (simulador, MAQ 26: o vazamento entra como consumo da rede).
 - **Decisão da responsável (25/11): não implementar agora.** 02 e 06 ficam registradas como limitação. A 21 fica a validar com **outra rodada do preset 3 depois da demo**, medindo a folga normal (0,998 na regra fixada) e o efeito da P21 (cauda da falha 20). Nada implementado; nenhum código, banco ou replay tocado.
 
-### 46. (Produto + detecção, genérico por cadastro; pós-demo) Comportamento físico da tag — 📝 **REGISTRADA em 2026-11-26 (só registro, sem código); depois da demo, com aprovação própria em cada parte; 26/11: modelo lento por estado conferido em duas rodadas e não aprovado; 08 e 09 encerradas para a demo**
+### 46. (Produto + detecção, genérico por cadastro; pós-demo) Comportamento físico da tag — 📝 **REGISTRADA em 2026-11-26 (só registro, sem código); depois da demo, com aprovação própria em cada parte; 26/11: modelo lento por estado conferido em duas rodadas e não aprovado; relação dinâmica com a corrente (hipótese da carga) conferida e não aprovada (+24 falsos, todos de cauda ou do degrau do simulador); 08 e 09 encerradas para a demo depois das três tentativas; confirmação com a regra de salto da T44 não passou (0 falsos de outro tipo, mas a 08 é perdida e a 09 atrasa), plano da extensão da 45 não feito**
 - **Origem:** falhas 08 e 09 não detectadas por inércia térmica (43.A5). A média não separa o aquecimento da falha do transitório térmico normal, e o regime por estado não descreve uma tag que demora a chegar ao equilíbrio (43.A5a: TAG34 em 454 logo depois da troca 450 → 380, contra média de 363 da chave). A TAG23 na tarefa 42 (fechada) mostrou o mesmo problema com nível e vazão.
 - **Partes:**
   1. **Campo de comportamento por tag:** `rápido`, `lento`, `acumulador`, `estado` ou `contador`, configurável pela tela. Hoje existe o `TagContextoIa.TipoRepresentacao` (`contador`, `digital`); antes de criar campo novo, avaliar se ele pode ser estendido (regra do CLAUDE.md).
@@ -3453,9 +3453,41 @@ Pedido pela tela: mostrar "Bomba B-01 = Operando" em vez de "= 2". **Nome:** o c
     - **hipótese [inferência, não verificada]:** a temperatura depende da **carga** (por exemplo, a bomba sozinha ou com a outra), não só do estado; um τ por estado não descreve isso;
     - todos os falsos caem até 2 h depois de uma troca de estado da bomba; nenhum perto de troca do set-point.
   - **Decisão da responsável (26/11):** o modelo lento **não passa**. **08 e 09 encerradas para a demo** como limitação (TAG34–37 continuam só com evidência independente). Nada implementado nem aplicado.
-  - **Próximo passo (pós-demo, com aprovação própria):**
-    - modelo **dinâmico** da temperatura com a **corrente do motor da tag** como entrada (TAG27 IT-01 Corrente M-01 → TAG34/36; TAG28 IT-02 → TAG35/37) **ou a potência** (TAG33 é a potência ativa **da estação**, não por motor);
-    - aprendido só no período normal, com o mesmo padrão: regra fixada antes de olhar as falhas, validação cruzada entre os dois períodos normais, falsos nas janelas normais e cauda.
+- **3ª tentativa, hipótese da carga (26/11), NÃO aprovada** (só conferência em Python, sem código; `dados/27_2/temperatura_carga/resumo.md`):
+  - **Regra fixada antes de rodar** (SHA-256 em `regra.sha256`):
+    - relação dinâmica Eq(t) = a + b × I(t)², com a corrente do motor da mesma bomba escolhida pelo dicionário do CLP: TAG27 (IT-01) → TAG34/36; TAG28 (IT-02) → TAG35/37;
+    - o previsto anda 1/τ do caminho até o equilíbrio a cada minuto; **um τ por tag**, sem estados;
+    - a, b e τ por busca no período normal; mesma regra de alarme (6 σ, média de 10 min e último minuto, 3 min seguidos);
+    - aceite: 0 falsos a mais em 09–13/11, no preset 2 e no 2b.
+  - **Parâmetros entre os dois períodos normais:** a e b parecidos (a até 0,13 da tolerância; b de 0,94× a 1,19×); τ estável na **B-01** (0,65×; no modelo por estado era 0,25–0,32×) e instável na **B-02** (2,5× e 4,2×, sem falsos).
+  - **Validação cruzada:** **0 alarmes** nas 6 combinações, inclusive fora da amostra (no modelo por estado eram 61 e 32).
+  - **08:** +12 no preset 2 (28 min, cauda 17); não detectada no 2b (bomba parada, sem sinal no dado).
+  - **09:** **+26** (16:34), 44 min seguidos, **sem exclusão pela P21** (antes +1, no limite).
+  - **Falsos fora:** **+24 em 09–13/11** (modelo por estado: +101), **+25 no preset 2** (antes +15), 0 no 2b. Nenhum de aquecimento depois da partida. Sobram dois tipos:
+    - **cauda** depois do fim marcado da 08 e da 09 (33 minutos-tag; o dado ainda está quente);
+    - **degrau no início do preset** (16 minutos-tag, TAG34): em todos os inícios de preset as quatro temperaturas vão a ~22 °C em 1 min com qualquer corrente. **[Inferência, não verificada no simulador]:** reinício do estado térmico do simulador ao carregar o preset.
+  - Nenhum alarme dentro da 22 (ruído na TAG27, a própria entrada), que o modelo por estado tinha.
+- **Conclusão das três tentativas (A5, modelo lento por estado e relação com a corrente):**
+  - **08 e 09 ficam encerradas para a demo** como limitação; TAG34–37 continuam só com evidência independente (faixa e congelado). Nada implementado nem aplicado.
+  - A temperatura do enrolamento e do mancal segue a **carga** (corrente²) com inércia de primeira ordem. O estado da bomba sozinho não basta: o aquecimento da B-01 depois de partir era o que o modelo por estado não cobria.
+  - Nenhuma das três atinge 0 falsos. Na relação com a corrente, todos os falsos que sobram são cauda depois da falha ou degrau no início do preset. **Nenhum modelo que veja a 08 ou a 09 zera a cauda enquanto o placar marcar só a injeção [inferência].**
+  - **Pontos em aberto para a responsável decidir (pós-demo, só registro):**
+    - como o placar deve tratar a cauda depois do fim marcado;
+    - confirmar no simulador o reinício térmico no início do preset e se esses minutos entram na contagem;
+    - investigar o τ instável da B-02;
+    - medir falhas na própria corrente, que é a entrada do modelo.
+- **Confirmação com regras já aprovadas (26/11), NÃO passou** (só conferência em Python; `dados/27_2/temperatura_carga/resumo.md`, "Conferência de confirmação"):
+  - **Modelo sem mudança.** Entram duas regras, fixadas antes de rodar (SHA-256 em `salto.sha256`), e a medição foi feita uma vez:
+    - **salto da T44:** resíduo do passo de 1 min > 8 σ do normal ⇒ não aplicável por 10 min. Salto de 13,7 a 20,8 (1,4–2,1 °C/min); 0 saltos nos períodos normais;
+    - **classificação dos falsos:** (a) cauda com o dado acima do previsto desde o fim da falha; (b) reinício do preset; (c) outro.
+  - O aceite usou a variante literal (o previsto segue igual). Uma variante só informativa, declarada antes, recomeça o previsto no salto.
+  - **Falsos (c): 0** nas duas variantes. 09–13/11 de +24 para **0**; preset 2 de +25 para **+1**, que é (b): TAG34 às 15:07, porque o previsto em malha aberta continua alto depois dos 10 min. Na variante informativa, 0.
+  - **08 perdida:** a rampa da falha (+29 a +67 por minuto, 3–7 °C/min) vira salto nos 40 de 40 min.
+  - **09 atrasa** de +26 para **+55** (10 min seguidos; informativa +17, 6 min).
+  - A cauda (a) some porque o resfriamento rápido também vira salto.
+  - **[Inferência]** Com 8 σ, o salto não separa o degrau de reinício (−5 a −46 °C em 1 min) da rampa das próprias falhas. Na 07 (T44) isso não acontecia, porque o vazamento muda o resíduo aos poucos. Nenhum multiplicador novo foi testado (seria ajuste pós-teste).
+  - **Resultado:** não passa. O plano da extensão da 45 não foi feito. **08 e 09 seguem encerradas para a demo.** Como não sobrou (c), a decisão entre encerrar de vez ou retomar depois da demo fica com a responsável.
+- **Próximo passo (pós-demo, com aprovação própria):** partir da relação dinâmica com a corrente. Ela caberia na relação entre tags (tarefa 45) como τ opcional, calibrado na prévia, mas isso não foi detalhado porque o aceite não passou.
 - **Muda a detecção:** só depois de implementada e aprovada, com a chave ligada.
 
 ---
