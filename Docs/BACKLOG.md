@@ -2976,7 +2976,7 @@ Nenhum detector de regra existe ainda (A2–A4). A parte 2 só leva o cadastro a
   | 44.3 | Medição (6 janelas + preset 2) e placar | ✅ **25/11, aceite atendido** (`dados/27_2/balanco/resumo.md`): 07 às **+9** (TAG22, 21:23); falsos 358 → 358 e 58 → 58; 06 sem mudança; 28 confirmações = conferência; P21 ok; `s20n` = `s20` byte a byte |
   | 44.3b | Preset 2b (25/11, nível baixo) | ⚠️ **26/11: 07 não detectada** (ver "Preset 2b" abaixo) → cobertura da 07 **parcial**; nada muda no balanço |
   | 44.4 (depois de 30/11) | `calibrar-balanco` | — |
-  | 44.5 (depois da demo) | Avaliar uma janela mais longa para vazamento menor que ~9 m³/h | — |
+  | 44.5 | Avaliar uma janela mais longa para vazamento menor que ~9 m³/h | ❌ **26/11, NÃO aprovada, encerrada** (ver "44.5" abaixo). Duas tentativas, **ambas feitas depois de ver o preset 2b**: W = 15 (+5 e +1 falsos de cauda) e W = 15 + último minuto (+1 de cauda). A 07 fica **parcial** e o **W = 10 continua** |
 
 - **Aceites:** falha 07 detectada (esperado +9 na TAG22); falsos fora 09–13/11 358 → 358 e preset 2 58 → 58; 06 sem mudança; 0 minutos 1 → 0; confirmações = as 28 da conferência; `Compare-Replay.ps1` com 0 diferenças com a chave desligada (12 + 12); suíte completa; busca de `"TAGnn"` = 0.
 - **Preset 2b (26/11; replay offline da base completa, `dados/27_2/preset2b/resumo.md` e `balanco_07.out`): 07 parcial.**
@@ -2985,6 +2985,26 @@ Nenhum detector de regra existe ainda (A2–A4). A parte 2 só leva o cadastro a
   - A conta offline com o cadastro dá os mesmos minutos do replay.
   - O risco previsto abaixo se confirmou. Que a causa seja o nível baixo é hipótese, não verificada no simulador.
   - **Decisão da responsável (26/11):** nada muda no balanço. Fica registrado como **parcial**, com a limitação de vazamento menor que ~9 m³/h. Próximo passo (44.5): avaliar uma janela mais longa, depois da demo.
+- **44.5 Janela mais longa: duas tentativas, NÃO aprovadas, encerradas (26/11; só medição, offline; `dados/27_2/balanco15/resumo.md`):**
+  - **Aviso obrigatório:** as **duas** tentativas foram feitas **depois** de ver o resultado do preset 2b (07 não detectada com W = 10), por pedido da responsável. A escolha da janela e da regra não é cega.
+  - **Encerramento (decisão da responsável, 26/11):** a cauda não é aceita como ressalva, porque o vazamento já acabou (é atraso da média, não dado anormal). A 07 fica **parcial**; o balanço continua com **W = 10** e tolerância 2,95; nada foi implementado nem aplicado no cadastro.
+  - **1ª tentativa, W = 15:**
+  - **Tolerância:** 6 σ robusto do resíduo de 15 min no mesmo período normal (12/11 15:00 → 13/11 15:00), pelo mesmo método da 44 (`balanco2.py`; W = 10 reproduz 0,492 → 2,95). Dá σ = 0,3509, tolerância **2,11** (~6,3 m³/h). Multiplicador, coeficiente, viés, salto e persistência sem mudança.
+  - **Cadastro intacto:** o `config/regras/regras_PK2.json` não mudou; o replay usou a cópia `dados/27_2/balanco15/regras_PK2_b15.json`.
+  - **Resultado:**
+    - 07 detectada nos dois presets 2: **+9** (18/11, 31 min) e **+11** (2b, 29 min). Eventos do 2b: 3 → 4 de 7.
+    - Falsos fora: preset 2 de 18/11 **58 → 63**; preset 2b **47 → 48**; 09–13/11 358 → 358.
+    - **Todos os falsos a mais são cauda depois do fim da 07:** 5 min (21:54–21:58) e 1 min (18:00). Com W = 10 a cauda era 0.
+    - Decisão 9: TAG22 **recusada** nos dois presets 2.
+  - **Conferências:** replay = conferência offline nos mesmos minutos; só a TAG22 muda; 0 minutos 1 → 0. Folga no normal 0,70 da tolerância, igual à do W = 10, com 0 confirmações fora das falhas nos 3 CSVs inteiros.
+  - **Aceite da 1ª tentativa:** ❌ não passou em "0 falsos a mais" (cauda).
+  - **2ª tentativa, W = 15 + último minuto (só conferência em Python, sem código):**
+    - **Regra fixada antes de rodar** (`conf_ultimo.py`, SHA-256 `e0d53123…cbc53c`): a da 1ª tentativa, mais a condição da A2/45.2b (o resíduo do próprio minuto também abaixo de −2,11, no mesmo sentido).
+    - **Montagem conferida:** a decisão da TAG22 (média da base OU balanço) com a regra W = 10 é igual à `decisao_final` da base em todos os minutos.
+    - **07:** detectada nos dois presets 2, às **+9** (maior sequência 27 min) e às **+11** (maior sequência só **4 min**; 19 de 40 min com alarme).
+    - **Falsos a mais:** preset 2 de 18/11 **+1** (21:57, cauda 4 min depois do fim); preset 2b 0; 09–13/11 0.
+    - A regra tirou 5 dos 6 minutos de cauda. O de 21:57 sobrou porque o resíduo de 1 min (σ ~3,8, maior que a tolerância) caiu abaixo de −2,11 por acaso.
+  - **Aceite da 2ª tentativa:** ❌ não passou em "0 falsos a mais" (1 minuto de cauda).
 - **Riscos:** menor vazamento detectável ~9 m³/h com W = 10 (a mesma falha com o nível baixo pode não ser detectada; **confirmado no preset 2b, 26/11**); cauda de até W min; extravasor e erro de medidor também quebram o balanço; P21 pode excluir a TAG22 na 07 se a média alarmar nela nos 20 min antes; simulador, uma semente, uma injeção.
 - **Rollback:** chave em `false`; `cadastrar-regras --desativar`; no código, reverter as etapas (migration só aditiva).
 
