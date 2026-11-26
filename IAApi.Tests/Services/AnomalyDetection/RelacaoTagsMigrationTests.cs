@@ -16,15 +16,17 @@ public class RelacaoTagsMigrationTests
     private const string TabelaVersoes = "TagsRelacoesVersoesIa";
 
     [Fact]
-    public void T45_EhAUltima_VemLogoDepoisDaT44_ESemMudancaPendente()
+    public void T45_VemLogoDepoisDaT44_ESemMudancaPendente()
     {
         using var connection = M.AbrirConexao();
         using var context = M.CriarContexto(connection);
 
         var migracoes = context.Database.GetMigrations().ToList();
 
-        Assert.EndsWith("_" + MigracaoT45, migracoes[^1]);
-        Assert.Equal(MigracaoT44, migracoes[^2]);
+        // T45.5 (26/11): a T45_5_RotulosEstados veio depois da T45.
+        var t45 = migracoes.FindIndex(m => m.EndsWith("_" + MigracaoT45, StringComparison.Ordinal));
+        Assert.True(t45 > 0);
+        Assert.Equal(MigracaoT44, migracoes[t45 - 1]);
         Assert.False(context.Database.HasPendingModelChanges());
     }
 

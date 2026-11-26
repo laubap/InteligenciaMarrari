@@ -68,6 +68,38 @@ public static class RegrasTagValidacao
             erros.Add("ToleranciaEstado deve ser menor que a metade da distância entre dois valores de EstadosAnomalos.");
         }
 
+        // T45.5: rótulos de todos os valores (opcional; vazio = sem rótulos).
+        if (!string.IsNullOrWhiteSpace(linha.RotulosEstados))
+        {
+            if (!EstadosAnomalosMapa.TryParse(linha.RotulosEstados, out var rotulos, out var erroRotulos))
+            {
+                erros.Add("RotulosEstados: " + erroRotulos);
+            }
+            else
+            {
+                if (double.IsFinite(linha.ToleranciaEstado) &&
+                    linha.ToleranciaEstado * 2 >= rotulos!.MenorDistanciaEntreValores)
+                {
+                    erros.Add("ToleranciaEstado deve ser menor que a metade da distância entre dois valores de RotulosEstados.");
+                }
+
+                // O mesmo valor não pode ter um rótulo na tela e outro na mensagem.
+                if (mapa is not null)
+                {
+                    foreach (var anomalo in mapa.Estados)
+                    {
+                        var rotulo = rotulos!.Encontrar(anomalo.Valor, linha.ToleranciaEstado);
+                        if (rotulo is not null && !string.Equals(rotulo.Rotulo, anomalo.Rotulo, StringComparison.Ordinal))
+                        {
+                            erros.Add(
+                                $"RotulosEstados: o valor {anomalo.Valor.ToString("R", System.Globalization.CultureInfo.InvariantCulture)} " +
+                                $"tem o rótulo '{rotulo.Rotulo}', diferente de '{anomalo.Rotulo}' em EstadosAnomalos.");
+                        }
+                    }
+                }
+            }
+        }
+
         return erros;
     }
 

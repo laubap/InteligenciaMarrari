@@ -52,7 +52,8 @@ public class RegrasTagMigrationTests
         AssertColunas(connection, "TagsContadoresVidaIa",
             [.. comuns, "AvancoEsperadoPorMinuto", "JanelaMinutos", "ToleranciaPercentual", "ValorMaximo"]);
         AssertColunas(connection, "TagsEstadosEquipamentoIa",
-            [.. comuns, "EquipamentoIaId", "EstadosAnomalos", "ToleranciaEstado"]);
+            // T45.5: RotulosEstados (migration T45_5_RotulosEstados).
+            [.. comuns, "EquipamentoIaId", "EstadosAnomalos", "RotulosEstados", "ToleranciaEstado"]);
         AssertColunas(connection, "TagsFaixasValidasIa",
             [.. comuns, "Maximo", "MaximoIndicaFalha", "Minimo", "MinimoIndicaFalha", "RetencaoMinutos", "Tolerancia"]);
         AssertColunas(connection, "TagsValoresCongeladosIa",

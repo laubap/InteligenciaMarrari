@@ -657,6 +657,67 @@ public sealed class CadastroRegrasTagTests : IDisposable
     }
 
     // ------------------------------------------------------------------
+    // T45.5: rotulos dos estados (TagsEstadosEquipamentoIa.RotulosEstados)
+    // ------------------------------------------------------------------
+
+    private const string RegrasComRotulos = """
+        {
+          "cliente": "PLANTA-A",
+          "estadoEquipamento": [ { "tag": "M1.EST", "equipamento": "Motor 1", "estadosAnomalos": "3=Defeito",
+                                   "rotulosEstados": "0=Parado; 1=Girando ;3=Defeito", "observacao": "manual do motor" } ]
+        }
+        """;
+
+    [Fact]
+    public async Task Rotulos_SimulacaoGravarEListar_LidosDeVoltaNaFormaCanonica()
+    {
+        var banco = CriarBanco();
+        const string linha =
+            "PLANTA-A M1.EST estado-equipamento | Ativo=1 | Equipamento=Motor 1 Estados=3=Defeito TolEstado=0.001 " +
+            "Rotulos=0=Parado;1=Girando;3=Defeito | obs: manual do motor";
+
+        var simulacao = await CadastroRegrasTag.RunAsync(Opcoes(banco, Arquivo(RegrasComRotulos)));
+        Assert.Equal([linha], simulacao.Planejado.Select(r => r.Descrever()));
+        Assert.Equal(0, ContarRegras(banco));
+
+        var gravado = await CadastroRegrasTag.RunAsync(Opcoes(banco, Arquivo(RegrasComRotulos), gravar: true));
+        Assert.Equal([linha], gravado.Depois.Select(r => r.Descrever()));
+
+        await using var db = Contexto(banco);
+        var estado = await db.TagsEstadosEquipamentoIa.AsNoTracking().SingleAsync();
+        Assert.Equal(("3=Defeito", "0=Parado;1=Girando;3=Defeito"), (estado.EstadosAnomalos, estado.RotulosEstados));
+
+        var listar = await CadastroRegrasTag.RunAsync(Opcoes(banco, arquivo: null, acao: CadastroRegrasTagAcao.Listar));
+        Assert.Equal([linha], listar.Antes.Select(r => r.Descrever()));
+    }
+
+    [Fact]
+    public async Task Rotulos_SemOCampo_GravaNulo_EADescricaoNaoMuda()
+    {
+        var banco = CriarBanco();
+
+        var resultado = await CadastroRegrasTag.RunAsync(Opcoes(banco, Arquivo(Regras), gravar: true));
+
+        // Mesma descricao de antes da T45.5 (Esperado, acima).
+        Assert.Equal(EsperadoOrdenado, resultado.Depois.Select(r => r.Descrever()));
+        await using var db = Contexto(banco);
+        Assert.Null((await db.TagsEstadosEquipamentoIa.AsNoTracking().SingleAsync()).RotulosEstados);
+    }
+
+    [Fact]
+    public async Task BancoComT45SemAMigrationT45_5_Recusa_SemGravar()
+    {
+        var banco = CriarBanco(ateMigracao: "20261125163107_T45_RelacaoTags");
+        var hash = Hash(banco);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            CadastroRegrasTag.RunAsync(Opcoes(banco, Arquivo(Regras), gravar: true)));
+
+        Assert.Contains("nao tem a migration T45_5_RotulosEstados", ex.Message);
+        Assert.Equal(hash, Hash(banco));
+    }
+
+    // ------------------------------------------------------------------
     // Tags proibidas lidas da configuracao (mesma secao da API)
     // ------------------------------------------------------------------
 

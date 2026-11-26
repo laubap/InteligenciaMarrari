@@ -15,6 +15,9 @@ namespace IAApi.Services.AnomalyDetection.RegrasTag;
 /// <see cref="TamanhoMaximoRotulo"/> caracteres, e valor repetido
 /// (numericamente igual). Nenhum valor é especial: a lista vem toda do
 /// cadastro de cada equipamento.
+///
+/// T45.5: a mesma sintaxe serve à coluna <c>RotulosEstados</c> (rótulos de
+/// todos os valores do estado, só descritivos).
 /// </summary>
 public sealed class EstadosAnomalosMapa
 {

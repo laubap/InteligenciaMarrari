@@ -5,6 +5,8 @@
 //   W41/W42 (bombas): 0 Parada, 1 Partindo, 2 Operando, 3 Parando, 4 Falha, 5 Manutencao;
 //   W44 (XV-01):      0 Fechada, 1 Abrindo, 2 Aberta, 3 Fechando, 4 Falha.
 // Cadastrado so o 4 (Falha) em todas; 5 (Manutencao) nao e anomalia de processo.
+// T45.5 (26/11): rotulosEstados com todos os valores do mesmo dicionario, so para a tela
+// ("Bomba B-01 = Operando"); a deteccao nao le. "Manutencao" grafado com acento.
 {
   "cliente": "PK2",
   // Contador de vida (A2): heartbeat da publicacao. Dicionario do CLP
@@ -17,11 +19,14 @@
   ],
   "estadoEquipamento": [
     { "tag": "TAG42", "equipamento": "Bomba B-01", "estadosAnomalos": "4=Falha",
-      "observacao": "Dicionario do CLP, W41 (estado da B-01)." },
+      "rotulosEstados": "0=Parada;1=Partindo;2=Operando;3=Parando;4=Falha;5=Manutenção",
+      "observacao": "Dicionario do CLP, W41 (estado da B-01). Rotulos: dicionario do CLP (Tags_CP300_SIM_ANOMALIAS.csv, W41: 0=Parada 1=Partindo 2=Operando 3=Parando 4=Falha 5=Manutencao)." },
     { "tag": "TAG43", "equipamento": "Bomba B-02", "estadosAnomalos": "4=Falha",
-      "observacao": "Dicionario do CLP, W42 (estado da B-02)." },
+      "rotulosEstados": "0=Parada;1=Partindo;2=Operando;3=Parando;4=Falha;5=Manutenção",
+      "observacao": "Dicionario do CLP, W42 (estado da B-02). Rotulos: dicionario do CLP (Tags_CP300_SIM_ANOMALIAS.csv, W42: idem W41)." },
     { "tag": "TAG45", "equipamento": "Válvula de entrada XV-01", "estadosAnomalos": "4=Falha",
-      "observacao": "Dicionario do CLP, W44 (estado da XV-01)." }
+      "rotulosEstados": "0=Fechada;1=Abrindo;2=Aberta;3=Fechando;4=Falha",
+      "observacao": "Dicionario do CLP, W44 (estado da XV-01). Rotulos: dicionario do CLP (Tags_CP300_SIM_ANOMALIAS.csv, W44: 0=Fechada 1=Abrindo 2=Aberta 3=Fechando 4=Falha)." }
   ],
   // Faixa valida (A4; decisao 6): escalas de FABRICA comentadas no programa do CLP
   // (Docs/Simulador/SIM_ANOMALIAS_CP300.c, "ENTRADAS ANALOGICAS" e F5 RLO/RHI), convertidas

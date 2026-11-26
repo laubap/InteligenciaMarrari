@@ -9,7 +9,8 @@ namespace IAApi.Services.AnomalyDetection.RegrasTag;
 /// {
 ///   "cliente": "X",
 ///   "contadorVida":      [ { "tag": "...", "avancoEsperadoPorMinuto": 60, "valorMaximo": 59999 } ],
-///   "estadoEquipamento": [ { "tag": "...", "equipamento": "nome do EquipamentoIa", "estadosAnomalos": "4=Falha" } ],
+///   "estadoEquipamento": [ { "tag": "...", "equipamento": "nome do EquipamentoIa", "estadosAnomalos": "4=Falha",
+///                          "rotulosEstados": "0=Parada;2=Operando;4=Falha (opcional, T45.5)" } ],
 ///   "faixaValida":       [ { "tag": "...", "minimo": 0, "maximo": 100, "minimoIndicaFalha": true } ],
 ///   "valorCongelado":    [ { "tag": "...", "minimoMinutos": 15 } ],
 ///   "somenteEvidenciaIndependente": [ { "tag": "..." } ],  (BACKLOG 43, A5: TagsIaConfig)
@@ -115,6 +116,7 @@ public static class RegrasTagArquivo
                 TagName = e.Tag!.Trim(),
                 Ativo = e.Ativo ?? true,
                 EstadosAnomalos = e.EstadosAnomalos?.Trim() ?? "",
+                RotulosEstados = Limpar(e.RotulosEstados),
                 ToleranciaEstado = e.ToleranciaEstado ?? new TagEstadoEquipamentoIa().ToleranciaEstado,
                 Observacao = Limpar(e.Observacao)
             };
@@ -124,6 +126,9 @@ public static class RegrasTagArquivo
                 // Grava a forma canônica (mesma lista, mesma ordem).
                 if (EstadosAnomalosMapa.TryParse(linha.EstadosAnomalos, out var mapa, out _))
                     linha.EstadosAnomalos = mapa!.Formatar();
+                if (linha.RotulosEstados is not null &&
+                    EstadosAnomalosMapa.TryParse(linha.RotulosEstados, out var rotulos, out _))
+                    linha.RotulosEstados = rotulos!.Formatar();
             }
 
             return new RegrasTagEstadoPlanejado(linha, e.Equipamento?.Trim() ?? "");
@@ -482,6 +487,7 @@ internal sealed class EstadoEquipamentoDto : RegrasTagEntradaDto
 {
     public string? Equipamento { get; set; }
     public string? EstadosAnomalos { get; set; }
+    public string? RotulosEstados { get; set; }
     public double? ToleranciaEstado { get; set; }
 }
 

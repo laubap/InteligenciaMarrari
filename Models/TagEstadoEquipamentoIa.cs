@@ -32,6 +32,14 @@ public class TagEstadoEquipamentoIa
     /// </summary>
     public string EstadosAnomalos { get; set; } = "";
 
+    /// <summary>
+    /// T45.5: rótulos de todos os valores do estado (não só os anômalos), na
+    /// mesma sintaxe <c>valor=rótulo;valor=rótulo</c>, para a tela mostrar
+    /// "equipamento = rótulo" em vez do número. Opcional (nulo = sem rótulos).
+    /// Só descritivo: a detecção não lê esta coluna.
+    /// </summary>
+    public string? RotulosEstados { get; set; }
+
     /// <summary>Tolerância numérica para casar a leitura com um valor da lista (como no regime).</summary>
     public double ToleranciaEstado { get; set; } = 0.001;
 

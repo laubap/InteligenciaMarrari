@@ -353,9 +353,60 @@ public sealed class RelacaoTagsCalibracaoService
         var estados = CalibracaoRelacaoTags.EstadosObservados(series, lista, inicio, fim);
         resultado.MinutosPeriodo = estados.MinutosPeriodo;
         resultado.MinutosSemLeitura = estados.MinutosSemLeitura;
-        resultado.Combinacoes = estados.Combinacoes.ToList();
+        var rotulos = RotulosPorTag(clienteId, lista);
+        resultado.Combinacoes = estados.Combinacoes
+            .Select(c => new EstadoObservadoRotulado
+            {
+                Valores = c.Valores.Select(v => new ValorEstadoRotulado
+                {
+                    Tag = v.Tag,
+                    Valor = v.Valor,
+                    Rotulo = rotulos.TryGetValue(v.Tag, out var r) ? r.Mapa.Encontrar(v.Valor, r.Tolerancia)?.Rotulo : null
+                }).ToList(),
+                Minutos = c.Minutos,
+                Percentual = c.Percentual
+            })
+            .ToList();
         return resultado;
     }
+
+    /// <summary>
+    /// T45.5: rótulos cadastrados (<c>RotulosEstados</c>) das
+    /// <paramref name="tags"/>, com a tolerância da linha. Comparação sem
+    /// caixa e sem espaços nas pontas; com mais de uma linha para a tag, vale
+    /// a ativa (como em <see cref="ListarTagsEstado"/>). Linha sem rótulos ou
+    /// com texto inválido no banco fica de fora (rótulo nulo). Só lê o banco.
+    /// </summary>
+    private Dictionary<string, (EstadosAnomalosMapa Mapa, double Tolerancia)> RotulosPorTag(
+        string clienteId,
+        IReadOnlyCollection<string> tags)
+    {
+        var resultado = new Dictionary<string, (EstadosAnomalosMapa, double)>(StringComparer.OrdinalIgnoreCase);
+        var pedidas = new HashSet<string>(tags, StringComparer.OrdinalIgnoreCase);
+        var linhas = _context.TagsEstadosEquipamentoIa
+            .AsNoTracking()
+            .Where(e => e.ClienteId == clienteId && e.RotulosEstados != null)
+            .Select(e => new { e.TagName, e.Ativo, e.RotulosEstados, e.ToleranciaEstado })
+            .ToList()
+            .Where(e => pedidas.Contains((e.TagName ?? "").Trim()))
+            .OrderByDescending(e => e.Ativo)
+            .ThenBy(e => e.TagName, StringComparer.Ordinal);
+        foreach (var e in linhas)
+        {
+            var tag = e.TagName.Trim();
+            var mapa = MapaRotulos(e.RotulosEstados);
+            if (mapa is not null && double.IsFinite(e.ToleranciaEstado) && e.ToleranciaEstado >= 0)
+                resultado.TryAdd(tag, (mapa, e.ToleranciaEstado));
+        }
+
+        return resultado;
+    }
+
+    /// <summary>T45.5: o texto de <c>RotulosEstados</c> lido; nulo se vazio ou inválido.</summary>
+    private static EstadosAnomalosMapa? MapaRotulos(string? texto) =>
+        !string.IsNullOrWhiteSpace(texto) && EstadosAnomalosMapa.TryParse(texto, out var mapa, out _)
+            ? mapa
+            : null;
 
     // ------------------------------------------------------------------
     // Tags de estado cadastradas (T45.4b)
@@ -390,7 +441,8 @@ public sealed class RelacaoTagsCalibracaoService
                 e.TagName,
                 e.Ativo,
                 e.EquipamentoIaId,
-                Equipamento = e.EquipamentoIa == null ? null : e.EquipamentoIa.Nome
+                Equipamento = e.EquipamentoIa == null ? null : e.EquipamentoIa.Nome,
+                e.RotulosEstados
             })
             .ToList();
         foreach (var e in estados.OrderBy(e => e.TagName, StringComparer.Ordinal))
@@ -408,6 +460,9 @@ public sealed class RelacaoTagsCalibracaoService
             item.EstadoEquipamentoAtivo = e.Ativo;
             item.EquipamentoIaId = e.EquipamentoIaId;
             item.Equipamento = e.Equipamento;
+            item.RotulosEstados = MapaRotulos(e.RotulosEstados)?.Estados
+                .Select(r => new RotuloEstado { Valor = r.Valor, Rotulo = r.Rotulo })
+                .ToList();
         }
 
         var regimes = _context.TagsRegimesOperacionaisIa

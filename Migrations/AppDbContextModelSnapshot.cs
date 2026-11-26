@@ -1276,6 +1276,9 @@ namespace IAApi.Migrations
                     b.Property<string>("Observacao")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("RotulosEstados")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("TagName")
                         .IsRequired()
                         .HasColumnType("TEXT");

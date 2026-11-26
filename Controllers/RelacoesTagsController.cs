@@ -134,7 +134,8 @@ public class RelacoesTagsController : ControllerBase
     [HttpGet("{clienteId}/estados")]
     // Endpoint: GET /api/relacoes-tags/{clienteId}/estados?tags=a,b&inicio=...&fim=...
     // Combinações de valores das tags de estado no período [inicio, fim),
-    // com minutos e percentual. 200; 400 com erro (pedido mal formado) ou
+    // com minutos e percentual; T45.5: cada valor com o rótulo do cadastro
+    // (RotulosEstados; nulo sem rótulo). 200; 400 com erro (pedido mal formado) ou
     // com bloqueios (período, tag proibida, Bridge sem pontos).
     public IActionResult Estados(
         string clienteId,
@@ -163,7 +164,8 @@ public class RelacoesTagsController : ControllerBase
     // Endpoint: GET /api/relacoes-tags/{clienteId}/tags-estado
     // T45.4b: tags de estado já cadastradas para o cliente
     // (TagsEstadosEquipamentoIa, com o equipamento, e as dos regimes
-    // operacionais). Só lê o banco; o Bridge não é chamado. 200.
+    // operacionais). T45.5: com os rótulos dos estados (rotulosEstados; nulo
+    // sem rótulos). Só lê o banco; o Bridge não é chamado. 200.
     public IActionResult TagsEstado(string clienteId)
     {
         if (string.IsNullOrWhiteSpace(clienteId))

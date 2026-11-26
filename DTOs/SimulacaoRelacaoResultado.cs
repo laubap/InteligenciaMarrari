@@ -227,11 +227,52 @@ public sealed class EstadosObservadosResultado
     /// <summary>Minutos do período em que falta leitura de alguma das tags.</summary>
     public int? MinutosSemLeitura { get; set; }
 
-    public List<EstadoObservado> Combinacoes { get; set; } = [];
+    /// <summary>T45.5: as combinações com o rótulo de cada valor (tipo próprio; ver <see cref="EstadoObservadoRotulado"/>).</summary>
+    public List<EstadoObservadoRotulado> Combinacoes { get; set; } = [];
 
     public List<AvisoTreinoPerfil> Bloqueios { get; set; } = [];
 
     public string? DetalheBridge { get; set; }
+}
+
+/// <summary>
+/// T45.5: valor de uma tag de estado numa combinação da rota
+/// <c>estados</c>, com o rótulo do cadastro (<c>RotulosEstados</c> da
+/// <c>TagsEstadosEquipamentoIa</c>). <see cref="Rotulo"/> é nulo quando a
+/// tag não tem rótulos cadastrados ou o valor não está entre eles. Tipo
+/// próprio para não mudar o <see cref="ValorEstado"/>, que também é a
+/// condição do pedido da prévia.
+/// </summary>
+public sealed class ValorEstadoRotulado
+{
+    public string Tag { get; set; } = "";
+
+    public double Valor { get; set; }
+
+    public string? Rotulo { get; set; }
+}
+
+/// <summary>
+/// T45.5: o <see cref="EstadoObservado"/> da rota <c>estados</c>, com o
+/// rótulo de cada valor. A prévia (<c>simular</c>) continua com o
+/// <see cref="EstadoObservado"/>, sem o campo.
+/// </summary>
+public sealed class EstadoObservadoRotulado
+{
+    public List<ValorEstadoRotulado> Valores { get; set; } = [];
+
+    public int Minutos { get; set; }
+
+    /// <summary>Percentual dos minutos do período.</summary>
+    public double Percentual { get; set; }
+}
+
+/// <summary>T45.5: um valor do estado e o seu rótulo no cadastro.</summary>
+public sealed class RotuloEstado
+{
+    public double Valor { get; set; }
+
+    public string Rotulo { get; set; } = "";
 }
 
 /// <summary>
@@ -273,6 +314,13 @@ public sealed class TagEstadoCadastrada
     public int? EquipamentoIaId { get; set; }
 
     public string? Equipamento { get; set; }
+
+    /// <summary>
+    /// T45.5: rótulos de todos os valores do estado (<c>RotulosEstados</c>),
+    /// na ordem cadastrada; nulo quando a linha não tem rótulos, quando a
+    /// tag só vem de regime ou quando o texto no banco é inválido.
+    /// </summary>
+    public List<RotuloEstado>? RotulosEstados { get; set; }
 
     /// <summary>Usada como tag de estado em algum regime operacional do cliente.</summary>
     public bool Regime { get; set; }

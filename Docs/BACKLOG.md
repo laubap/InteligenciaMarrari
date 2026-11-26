@@ -3068,7 +3068,7 @@ Nenhum detector de regra existe ainda (A2–A4). A parte 2 só leva o cadastro a
   - simulador, uma semente, uma injeção por falha; replay, não a IA real;
   - com as bombas e o nível diferentes, o preset 2b não repete exatamente o preset 2 de 18/11.
 
-### 45. (Produto + detecção, genérico por cadastro) Relação entre tags, configurável pelo cliente — ⏳ **PLANO aprovado em 2026-11-25 (ordem 45.1 → 45.2 → 45.5 → 45.3 → 45.4 → 45.6 → 45.7); feitas 45.1, 45.2 (+ 45.2b) e 45.5 em 25/11: aceite atendido, falha 21 detectada às +22 no replay; 45.3 (calibração e prévia pela API, sem gravar) e 45.4 (aplicar, versões e voltar) feitas em 25/11.** Faltam 45.6 e 45.7, cada uma com aprovação própria. A validação com outra rodada do preset 3 continua pendente (depois da demo)
+### 45. (Produto + detecção, genérico por cadastro) Relação entre tags, configurável pelo cliente — ⏳ **PLANO aprovado em 2026-11-25 (ordem 45.1 → 45.2 → 45.5 → 45.3 → 45.4 → 45.6 → 45.7); feitas 45.1, 45.2 (+ 45.2b) e 45.5 em 25/11: aceite atendido, falha 21 detectada às +22 no replay; 45.3 (calibração e prévia pela API, sem gravar) e 45.4 (aplicar, versões e voltar) feitas em 25/11.** Faltam 45.6 e 45.7, cada uma com aprovação própria. A validação com outra rodada do preset 3 continua pendente (depois da demo). **26/11: rótulos dos estados do equipamento (commit "T45.5", sem push; ver "45.5R" abaixo).**
 
 #### 45.P Plano de produto (2026-11-25, só plano)
 
@@ -3378,6 +3378,24 @@ Pedido pelo plano da tela (IAFront).
 - **Execução (Release):** suíte completa **2170/2170** (2161 + 9). `Compare-Replay.ps1 -Configuracao Release`: **0 diferenças em 12** (`dados/rc2_rodadas/20261125_165513`) e com `-HistoricoCausal` **0 em 12** (`20261125_170130`).
 - Banco real intocado; nenhuma chave da detecção mudou.
 - **Rollback:** reverter o commit "T45.4b".
+
+#### 45.5R Rótulos dos estados do equipamento (2026-11-26; commit "T45.5: rótulos dos estados do equipamento", sem push)
+
+Pedido pela tela: mostrar "Bomba B-01 = Operando" em vez de "= 2". **Nome:** o commit usa "T45.5" como pedido; esta seção é "45.5R" para não se confundir com a "45.5 Medição no replay".
+
+- **Cadastro:** coluna nova `TagEstadoEquipamentoIa.RotulosEstados` (texto opcional, `valor=rótulo;…`, mesma sintaxe e mesmo parser de `EstadosAnomalos`; nulo = sem rótulos). `EstadosAnomalos` não muda.
+  - **Migration `20261126145232_T45_5_RotulosEstados`** (gerada com `dotnet ef migrations add`, que não abre o banco): só `AddColumn` nulo; `Down` só tira a coluna. Snapshot: 3 linhas acrescentadas. Sem CHECK (no SQLite exigiria reconstruir a tabela).
+  - **Validação** (`RegrasTagValidacao`): sintaxe, valor repetido, tolerância que casa dois valores, e o mesmo valor com rótulo diferente do de `EstadosAnomalos` (a tela e a mensagem do detector mostrariam textos diferentes). Rótulos que não incluem o valor anômalo são aceitos.
+  - **Arquivo de regras e `cadastrar-regras`:** campo `rotulosEstados` aceito em `estadoEquipamento` (vazio = nulo; gravado na forma canônica); `--listar` mostra `Rotulos=…` só quando houver (descrição das outras linhas igual). O subcomando passa a exigir a migration T45_5 (mensagem clara, nada gravado), no padrão de A5 e T44.
+- **Rotas (só leitura do banco; Bridge não chamado para os rótulos):**
+  - `GET api/relacoes-tags/{clienteId}/tags-estado`: campo `rotulosEstados` (`[{ valor, rotulo }]`, ordem cadastrada) em cada tag; **nulo** sem rótulos, para tag só de regime ou com texto inválido no banco. Linha inativa também devolve os rótulos (são descritivos).
+  - `GET api/relacoes-tags/{clienteId}/estados`: cada valor das combinações ganha `rotulo` (casado com a `ToleranciaEstado` da linha; caixa e espaços ignorados na tag); **nulo** fora dos rótulos ou sem cadastro. Tipos próprios (`EstadoObservadoRotulado`, `ValorEstadoRotulado`, `RotuloEstado`) para **não mudar** o `ValorEstado` (condição do pedido) nem a prévia `simular`, que continua sem o campo (mesmo critério da 45.4b).
+- **Detecção:** não lê a coluna. O `PredictionContextLoader` projeta só `EstadosAnomalos`, `ToleranciaEstado` e o equipamento; teste com rótulos nulos, válidos, divergentes e inválidos dá a mesma regra, e num banco **sem** a migration a regra é lida como antes.
+- **PK2** (`config/regras/regras_PK2.json`): `rotulosEstados` da TAG42/TAG43 (`0=Parada;1=Partindo;2=Operando;3=Parando;4=Falha;5=Manutenção`) e da TAG45 (`0=Fechada;1=Abrindo;2=Aberta;3=Fechando;4=Falha`), do dicionário do CLP (`Docs/Simulador/Tags_CP300_SIM_ANOMALIAS.csv`, W41/W42/W44), com a origem na `observacao`. "Manutenção" com acento (o CSV grafa "Manutencao"). `estadosAnomalos` segue `4=Falha`. O arquivo agora difere da cópia histórica `dados/27_2/estado/regras_PK2.json` (não tocada); READMEs atualizados com o novo SHA-256.
+- **Testes novos: 39** (offline; SQLite em memória ou temporário, histórico falso; nomes fictícios, fora o teste que lê o JSON versionado do PK2): `RotulosEstadosTests` (27: validação, arquivo, PK2, `tags-estado`, `estados`, JSON das duas rotas, `simular` sem o campo), `RotulosEstadosMigrationTests` (9: última migration sem mudança pendente, `Up` sobre linha existente, `Down`/`Up`, detector igual com qualquer rótulo e sem a migration) e `CadastroRegrasTagTests` (3: simular/gravar/listar com rótulos, sem o campo grava nulo e a descrição não muda, banco sem a T45_5 recusado). Ajustados: `RelacaoTagsMigrationTests` (a T45 deixou de ser a última) e `RegrasTagMigrationTests` (coluna nova na lista).
+- **Execução (Release):** testes relacionados **414/414**; **suíte completa 2209/2209**; `Compare-Replay.ps1 -Configuracao Release` **0 diferenças em 12** (`dados/rc2_rodadas/20261126_120315`) e com `-HistoricoCausal` **0 em 12** (`20261126_120723`). Busca de `"TAGnn"` em `Services`, `src`, `Controllers`, `Models`, `Configuration`, `Data` e `DTOs` = **0**.
+- **Banco real intocado:** `ia_config.db*` com o mesmo SHA-256 antes e depois. **A migration não foi aplicada em nenhum banco.** Num banco sem ela, as rotas `tags-estado` e `estados` (que leem a coluna) falham; a detecção não (teste acima). Aplicar a T45_5 no banco local (o estado das migrations dele não foi conferido nesta sessão) é um passo à parte, com aprovação (como a tarefa 35).
+- **Rollback:** reverter o commit "T45.5". Num banco onde a migration tiver sido aplicada: `dotnet ef database update T45_RelacaoTags` (tira só a coluna).
 
 #### 45.C Conferência offline (2026-11-25; não aprovada como detector naquele momento)
 

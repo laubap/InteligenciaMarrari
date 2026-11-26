@@ -227,7 +227,7 @@ dotnet run --project tools/Cp300OfflineReplay -- cadastrar-regras --db <copia>\i
 # Tags proibidas: --appsettings <arquivo> (repetível, em camadas); sem a opção, appsettings.json + appsettings.Development.json
 ```
 
-**Cadastro do PK2 (versionado):** `config/regras/regras_PK2.json`, com a origem de cada seção e o que está "a confirmar no CLP" em `config/regras/README.md`. É o arquivo do `--regras` nas medições das tarefas 43 a 45 (cópia byte a byte de `dados/27_2/estado/regras_PK2.json`, que fica onde estava porque os registros das medições antigas apontam para ela). Ele tem a seção `relacoesTags`, então o `cadastrar-regras` o recusa inteiro (abaixo); para cadastrar num banco, use uma cópia sem essa seção.
+**Cadastro do PK2 (versionado):** `config/regras/regras_PK2.json`, com a origem de cada seção e o que está "a confirmar no CLP" em `config/regras/README.md`. É o arquivo do `--regras` nas medições das tarefas 43 a 45 (cópia byte a byte de `dados/27_2/estado/regras_PK2.json` até a T45.5, que acrescentou `rotulosEstados` só ao versionado; a cópia fica onde estava porque os registros das medições antigas apontam para ela). Ele tem a seção `relacoesTags`, então o `cadastrar-regras` o recusa inteiro (abaixo); para cadastrar num banco, use uma cópia sem essa seção.
 
 Formato do arquivo (comentários e vírgula final aceitos; campo desconhecido é recusado; `ativo` e `observacao` opcionais em qualquer entrada):
 
@@ -235,7 +235,8 @@ Formato do arquivo (comentários e vírgula final aceitos; campo desconhecido é
 {
   "cliente": "<id>",
   "contadorVida":      [ { "tag": "...", "avancoEsperadoPorMinuto": 60, "valorMaximo": 59999 } ],
-  "estadoEquipamento": [ { "tag": "...", "equipamento": "<EquipamentoIa.Nome>", "estadosAnomalos": "4=Falha;5=Manutenção" } ],
+  "estadoEquipamento": [ { "tag": "...", "equipamento": "<EquipamentoIa.Nome>", "estadosAnomalos": "4=Falha;5=Manutenção",
+                           "rotulosEstados": "0=Parada;2=Operando;4=Falha;5=Manutenção" } ],
   "faixaValida":       [ { "tag": "...", "minimo": 0, "maximo": 1000, "minimoIndicaFalha": true, "observacao": "a confirmar" } ],
   "valorCongelado":    [ { "tag": "...", "minimoMinutos": 15 } ],
   "somenteEvidenciaIndependente": [ { "tag": "..." } ],
@@ -244,6 +245,7 @@ Formato do arquivo (comentários e vírgula final aceitos; campo desconhecido é
 }
 ```
 
+- **`rotulosEstados` (T45.5, opcional, em `estadoEquipamento`):** rótulos de **todos** os valores do estado (`valor=rótulo;…`, mesma sintaxe de `estadosAnomalos`), para a tela mostrar "equipamento = rótulo" (rotas `api/relacoes-tags/{clienteId}/tags-estado` e `…/estados`). Coluna `TagsEstadosEquipamentoIa.RotulosEstados` (migration `T45_5_RotulosEstados`, exigida pelo subcomando); vazio = nulo; gravado na forma canônica. Recusado: sintaxe inválida, valor repetido, tolerância que casa dois valores e o mesmo valor com rótulo diferente do de `estadosAnomalos`. `estadosAnomalos` não muda e continua sendo a única coisa que o detector lê. `--listar` mostra `Rotulos=…` quando houver. Testes: `RotulosEstadosTests`, `RotulosEstadosMigrationTests` e `CadastroRegrasTagTests` (`Rotulos_*`).
 - **`balancoMassa` (BACKLOG 44, etapa 44.1):** balanço de massa de um reservatório (tabela `TagsBalancosMassaIa`, migration `T44_BalancoMassa`, exigida pelo subcomando). A `tag` é o nível (tem de estar em `TagsIaConfig`); `fluxos` lista as vazões como `tag=fator` (+ entrada, − saída; o módulo converte a unidade; gravado na forma canônica). Obrigatórios: `fluxos`, `coeficiente` (> 0, unidades de nível por unidade de vazão × minuto) e `toleranciaDeficit` (> 0, unidades de nível/min). Opcionais: `vies` (0), `saltoMaximoPorMinuto` (vazio = sem a regra; tem de ser maior que a tolerância), `janelaMinutos` e `persistenciaMinutos` (vazios = padrão da chave), `nivelMinimoAplicavel`/`nivelMaximoAplicavel` (vazios = sem limite) e `equipamento` (nome do `EquipamentoIa`, para a mensagem). As **vazões não precisam estar em `TagsIaConfig`** (só são lidas no histórico); grafia como no `cadastrar-regimes`: a de `TagsIaConfig` se estiver lá, senão `<cliente>.` quando o nível ganhou o prefixo e a vazão não tem `.`, senão como veio. A lista de tags proibidas vale para o nível e para cada vazão (no arquivo e pelo nome gravado). `--listar` mostra `balanco-massa`; `--desativar` e `--remover` incluem a tabela. Testes: `BalancoMassaMigrationTests`, `BalancoMassaValidacaoTests` e `CadastroRegrasTagTests` (`Balanco_*`).
 - **No replay (`--regras` + `--detector-balanco`, BACKLOG 44.2):** o balanço entra no banco em memória quando o nível está no replay; as vazões **não precisam estar em `--tags`**: vêm do histórico do CSV (`BuscarHistoricoPorPeriodo`, de `agora − (janela + persistência + 1)` min até `agora`, nunca depois da leitura). `--detector-balanco` liga `AnomalyDetection:BalancoMassa` só para o cliente do CSV (janela padrão 10 min, persistência padrão 3) e registra o `BalancoMassaDetector` depois do contador, nos dois ensembles. A linha `Regras (--regras)` ganha `, balanco de massa N (nivel: fluxos)` só quando N > 0. Sem a opção, a saída é igual byte a byte (`Balanco_RegrasSemAChave_SaidaIgualAoReplaySemRegras`). Vazão que é rótulo TAG60–TAG81 é recusada. Testes: `BalancoMassaDetectorTests`, `BalancoMassaLeituraTests`, `Cp300OfflineReplayBalancoTests`.
 

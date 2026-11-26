@@ -102,6 +102,9 @@ public static class CadastroRegrasTag
     /// <summary>BACKLOG 44: tabela TagsBalancosMassaIa.</summary>
     public const string MigracaoT44 = "_T44_BalancoMassa";
 
+    /// <summary>T45.5: coluna TagsEstadosEquipamentoIa.RotulosEstados.</summary>
+    public const string MigracaoT45_5 = "_T45_5_RotulosEstados";
+
     public static async Task<CadastroRegrasTagResultado> RunAsync(CadastroRegrasTagOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -146,6 +149,8 @@ public static class CadastroRegrasTag
             "O banco nao tem a migration T43_A5_SomenteEvidenciaIndependente (BACKLOG 43, A5). Nada foi feito.");
         CadastroBanco.ConferirMigracao(connection, MigracaoT44,
             "O banco nao tem a migration T44_BalancoMassa (BACKLOG 44). Nada foi feito.");
+        CadastroBanco.ConferirMigracao(connection, MigracaoT45_5,
+            "O banco nao tem a migration T45_5_RotulosEstados (BACKLOG 45, rotulos dos estados). Nada foi feito.");
 
         var dbOptions = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
         await using var db = new AppDbContext(dbOptions);
@@ -471,7 +476,8 @@ public static class CadastroRegrasTag
         regras.AddRange(linhas.EstadosEquipamento.Select(l => new RegraTagCadastrada(
             RegraTagCadastrada.EstadoEquipamento, l.ClienteId, l.TagName, l.Ativo,
             $"Equipamento={equipamentos.GetValueOrDefault(l.EquipamentoIaId) ?? "#" + I(l.EquipamentoIaId)} " +
-            $"Estados={l.EstadosAnomalos} TolEstado={N(l.ToleranciaEstado)}",
+            $"Estados={l.EstadosAnomalos} TolEstado={N(l.ToleranciaEstado)}" +
+            (l.RotulosEstados is null ? "" : $" Rotulos={l.RotulosEstados}"),
             l.Observacao)));
         regras.AddRange(linhas.FaixasValidas.Select(l => new RegraTagCadastrada(
             RegraTagCadastrada.FaixaValida, l.ClienteId, l.TagName, l.Ativo,
