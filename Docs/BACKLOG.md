@@ -1768,6 +1768,25 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
   - **[Confirmado no dado]** A oscilação existe nos dois presets. No preset 2 ela liga e desliga a B-02 7 vezes em 30 min, e a proteção de troca de estado da variante B descarta essas diferenças em todas as tags (inclusive TAG25/TAG33, que não têm condição). Isso corta a oscilação, como a R0 já tinha visto.
   - **Hipótese não testada (seria ajuste pós-teste):** proteção de troca de estado só nas tags com condição do equipamento. Exigiria validação com outra rodada do preset 2.
   - Nada implementado.
+- **Falha 12: detector de ritmo (26/11), NÃO passou** (só Python; `dados/27_2/ritmo12/resumo.md`):
+  - **Proveniência:** regra fixada antes de rodar (`regra.sha256`, 14:56) e medida uma vez, mas **desenhada depois** das tentativas anteriores da 12 (R0 e concordância) e **não cega ao período**: a faixa de atraso de 4 a 10 min contém os 6 min da onda do simulador.
+  - **Regra:**
+    - autocorrelação da diferença de 1 min (sem proteção de troca de estado) em janela de 30 min, nos transmissores de processo TAG22–39 do dicionário (16 tags; TAG22 e TAG35 fora pelo limite);
+    - força do ritmo A(P) para P de 4 a 10 min, com limite de 6 σ do normal por tag;
+    - alarme com ≥ 2 tags acima do limite com o mesmo período (±1 min) por 3 min.
+  - **Resultado:**
+    - **12 não detectada no preset 2 nem no 2b** (0 min de concordância; nenhuma tag passou do limite dentro da 12);
+    - **0 falsos** em 09–13/11 e nos presets 2/2b.
+  - **[Confirmado no dado]** **O ritmo de 5–6 min aparece** em quase todas as tags dentro da 12, nos dois presets.
+  - **[Confirmado no dado]** **A força não separa do normal.**
+    - A vai de ~0,1 no normal para 0,3–0,4 (mediana) na 12, com TAG25/TAG33 chegando a 0,5–0,58.
+    - O máximo no normal já é 0,43–0,47, e o limite de 6 σ fica acima do que a 12 produz.
+  - **[Inferência]** Uma falha de 30 min com 1 amostra/min não separa do normal:
+    - a janela de 30 min só fica inteira dentro da falha no último minuto;
+    - cada ciclo tem 6 pontos;
+    - o PID e o liga-desliga da B-02 deformam a onda.
+  - **Decisão da responsável (26/11): 12 encerrada para a demo** (limitação).
+  - **Próximo passo, pós-demo:** mais rodadas da 12, inclusive a injeção só de coleta de 27/11 (46.V), ou falhas mais longas, e validação sem conhecer os resultados antes de qualquer ajuste (janela mais longa, estimador sem viés ou multiplicador menor seriam ajuste pós-teste).
 
 #### 33.P1 Passo 1: o que foi feito (2026-11-16, sem commit)
 
@@ -3762,8 +3781,27 @@ Pedido pela tela: mostrar "Bomba B-01 = Operando" em vez de "= 2". **Nome:** o c
     - a 08 corta até 80 % da refrigeração; pode desarmar o motor a 150 °C (no preset 2 chegou a 141,7 °C sem desarmar);
     - na 09 do preset 6, a B-01 operou 50 de 70 min.
   - **Entre a 09 e a 08:** 30 min de folga. A 09 não aquece o enrolamento [código: só o `FSV[8]` entra no `ZAB`], então a P21 da 08 não é afetada. A cauda da 09 no mancal entra como (a).
+- **Acréscimo (26/11, decisão da responsável): injeção da 12 às ~15:30, só para coleta.** Não há regra a validar: o detector de ritmo não passou e a 12 está encerrada para a demo. É dado novo para o pós-demo. Parâmetros iguais aos do preset 2 (`SCN[132..139]`), do código do simulador (`dados/27_2/ritmo12/resumo.md`):
+
+  | Registro (tag) | Campo | **12** às ~15:30 |
+  |---|---|---|
+  | W03 (MFC) | código | **12** |
+  | W04 (MFT) | alvo | **0** (não é falha de bomba; o slot usa o `FSV[12]` comum) |
+  | W05 (MFI) | intensidade (‰) | **700** (consumo ±17,5 %, onda triangular de 6 min) |
+  | W06 (MFM) | modo | **0** (súbita) |
+  | W07 (MFR) | rampa (s) | **0** |
+  | W08 (MFD) | duração total (s) | **1800** (30 min; no fim, recuperação imediata) |
+  | W09 (MFX) | comando | **1**, por último |
+  | — | horário e fim previsto | ~15:30 → ~16:00. Âncora: fim real da 08 (TAG73 = 0) + ≥ 40 min |
+
+  - **Antes:** TAG73 = 0 ou um slot livre; nenhum preset ou cenário carregado no dia; anotar a bomba principal.
+  - **Na validação da 46.V:** o período avaliado do `validar_cega.py` (das 09:00 ao fim do CSV, fixado em 26/11) passa a incluir a 12. O script não muda (hash mantido).
+    - Alarmes da regra de temperatura **dentro** da 12 são relatados, não são falsos.
+    - Depois do fim dela, contam como falsos (a)/(b)/(c), como em qualquer outro minuto: é um teste a mais de falsos com a corrente oscilando.
 - **Depois:**
-  - exportar o CSV com 24 h antes da primeira injeção e até ≥ 30 min depois do fim da 08 (formato `ClienteId,TagName,DataHora,Valor`, com TAG27/28, TAG34–37, TAG42/43 e TAG61–73);
+  - **exportar o CSV com todas as tags TAG22–TAG46 e TAG61–TAG78**, de 26/11 09:00 (24 h antes da primeira injeção do dia, a 05) até ≥ 30 min depois do fim da 12, no formato `ClienteId,TagName,DataHora,Valor`.
+    - ~~Antes estavam só TAG27/28, TAG34–37, TAG42/43 e TAG61–73, até 30 min depois do fim da 08.~~
+    - A cauda depois da 12 importa: os falsos da concordância apareceram 6 min depois do fim dela.
   - `sha256sum -c validar.sha256` e então `python -I validar_cega.py <csv>` (`comandos.txt`).
 
 #### 46.F02 Falha 02 com a relação dinâmica (26/11; conferência em Python; não passou)
