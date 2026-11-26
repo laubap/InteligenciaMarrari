@@ -1672,6 +1672,9 @@ namespace IAApi.Migrations
                     b.Property<double>("Multiplicador")
                         .HasColumnType("REAL");
 
+                    b.Property<double?>("MultiplicadorDescontinuidade")
+                        .HasColumnType("REAL");
+
                     b.Property<string>("Nome")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -1694,6 +1697,9 @@ namespace IAApi.Migrations
                     b.Property<double?>("R2")
                         .HasColumnType("REAL");
 
+                    b.Property<string>("SentidoDescontinuidade")
+                        .HasColumnType("TEXT");
+
                     b.Property<double>("Sigma1Minuto")
                         .HasColumnType("REAL");
 
@@ -1703,6 +1709,9 @@ namespace IAApi.Migrations
                     b.Property<string>("TagName")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<double?>("TauMinutos")
+                        .HasColumnType("REAL");
 
                     b.Property<double>("ToleranciaDesvio")
                         .HasColumnType("REAL");
@@ -1769,6 +1778,9 @@ namespace IAApi.Migrations
                     b.Property<double>("Multiplicador")
                         .HasColumnType("REAL");
 
+                    b.Property<double?>("MultiplicadorDescontinuidade")
+                        .HasColumnType("REAL");
+
                     b.Property<string>("Nome")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -1798,6 +1810,9 @@ namespace IAApi.Migrations
                     b.Property<int>("RelacaoIaId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("SentidoDescontinuidade")
+                        .HasColumnType("TEXT");
+
                     b.Property<double>("Sigma1Minuto")
                         .HasColumnType("REAL");
 
@@ -1807,6 +1822,9 @@ namespace IAApi.Migrations
                     b.Property<string>("TagName")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<double?>("TauMinutos")
+                        .HasColumnType("REAL");
 
                     b.Property<double>("ToleranciaDesvio")
                         .HasColumnType("REAL");

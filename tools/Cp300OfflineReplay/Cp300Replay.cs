@@ -1278,6 +1278,17 @@ public static class Cp300Replay
         // BACKLOG 45: relacoes so no banco em memoria (o cadastrar-regras as recusa;
         // no banco real, so pela API). Nome da tag como no arquivo (= nome no CSV).
         var relacoes = new List<TagRelacaoIa>();
+        // BACKLOG 46 (T46.1): o cadastro ja aceita a relacao dinamica, mas o
+        // detector so a avalia a partir da T46.2. Ate la, recusa (em vez de
+        // avaliar como estatica, o que daria um resultado errado sem aviso).
+        var dinamicas = filtrado.Relacoes
+            .Where(r => r.Linha.TauMinutos is not null || r.Linha.SentidoDescontinuidade is not null)
+            .Select(r => $"{r.Linha.TagName}/{r.Linha.Nome}")
+            .ToList();
+        if (dinamicas.Count > 0)
+            throw new FormatException(
+                "Relacao dinamica (tauMinutos/sentidoDescontinuidade) ainda nao e avaliada pelo replay (vem na T46.2): " +
+                string.Join(", ", dinamicas) + ".");
         foreach (var (linha, equipamento) in filtrado.Relacoes)
         {
             if (equipamento is not null)

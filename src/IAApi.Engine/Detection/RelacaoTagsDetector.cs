@@ -1,5 +1,6 @@
 using System.Globalization;
 using IAApi.IntelligenceLab.Observability;
+using IAApi.Services.AnomalyDetection.RegrasTag;
 
 namespace IAApi.Services.AnomalyDetection;
 
@@ -143,7 +144,8 @@ public sealed class RelacaoTagsDetector : IDetectorDeRegraCadastrada
         var nome = string.IsNullOrWhiteSpace(regra.Equipamento)
             ? $"\"{regra.Nome}\""
             : $"\"{regra.Nome}\" ({regra.Equipamento})";
-        var entradas = string.Join(", ", regra.Entradas.Entradas.Select(e => e.Tag));
+        // BACKLOG 46: "tag^p" quando o expoente não é 1 (sem expoente, o texto de antes).
+        var entradas = string.Join(", ", regra.Entradas.Entradas.Select(e => e.Termo()));
         var cadastro = $"tolerância ±{Numero(regra.ToleranciaDesvio)}, janela de {decisiva.Janela} min, " +
                        $"{decisiva.Persistencia} avaliação(ões) seguida(s)";
         var lado = decisiva.Desvio > 0 ? "acima" : "abaixo";
@@ -247,6 +249,11 @@ public sealed class RelacaoTagsDetector : IDetectorDeRegraCadastrada
                     $"{atual.Faltando} fora da condição cadastrada ({regra.Condicao!.Formatar()}) em " +
                     $"{atual.Minuto:yyyy-MM-dd HH:mm}; relação dos últimos {janela} min não avaliada.",
                     DetectorDiagnosticReasonCodes.DetectorReturnedNotApplicable);
+            case SituacaoJanela.ForaDoDominio:
+                return NaoAvaliavel(
+                    $"Valor de {atual.Faltando} fora do domínio do expoente (valor negativo com expoente não inteiro) em " +
+                    $"{atual.Minuto:yyyy-MM-dd HH:mm}; relação dos últimos {janela} min não avaliada.",
+                    DetectorDiagnosticReasonCodes.DetectorReturnedNotApplicable);
         }
 
         var seguidas = 0;
@@ -275,7 +282,8 @@ public sealed class RelacaoTagsDetector : IDetectorDeRegraCadastrada
     {
         Ok,
         Faltando,
-        ForaDaCondicao
+        ForaDaCondicao,
+        ForaDoDominio
     }
 
     private readonly record struct AvaliacaoJanela(
@@ -317,6 +325,9 @@ public sealed class RelacaoTagsDetector : IDetectorDeRegraCadastrada
                 }
             }
 
+            if (ForaDoDominio(regra, series, m) is { } fora)
+                return new AvaliacaoJanela(SituacaoJanela.ForaDoDominio, 0, fora.Termo(), m);
+
             soma += real - Previsto(regra, series, m);
         }
 
@@ -333,11 +344,20 @@ public sealed class RelacaoTagsDetector : IDetectorDeRegraCadastrada
         {
             if (!series[entrada.Tag].TryGetValue(minuto, out var x))
                 return double.NaN;
-            previsto += entrada.Coeficiente * x;
+            // BACKLOG 46: coeficiente × entrada^expoente (expoente 1 = a própria entrada).
+            previsto += entrada.Coeficiente * entrada.Aplicar(x);
         }
 
         return previsto;
     }
+
+    /// <summary>BACKLOG 46: primeira entrada cujo valor fica fora do domínio do expoente no minuto.</summary>
+    private static EntradaRelacao? ForaDoDominio(
+        RegraRelacaoTags regra,
+        Dictionary<string, Dictionary<DateTime, double>> series,
+        DateTime minuto) =>
+        regra.Entradas.Entradas.FirstOrDefault(e =>
+            series[e.Tag].TryGetValue(minuto, out var x) && !double.IsFinite(e.Aplicar(x)));
 
     private static string Numero(double valor) =>
         valor.ToString("G", CultureInfo.InvariantCulture);

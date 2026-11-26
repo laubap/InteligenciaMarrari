@@ -52,6 +52,13 @@ public class TagRelacaoVersaoIa
 
     public string? SimulacaoId { get; set; }
 
+    // BACKLOG 46 (T46.1): relação dinâmica e descontinuidade.
+    public double? TauMinutos { get; set; }
+
+    public string? SentidoDescontinuidade { get; set; }
+
+    public double? MultiplicadorDescontinuidade { get; set; }
+
     // Sem FK (o equipamento pode ser apagado depois; a versão é histórico).
     public int? EquipamentoIaId { get; set; }
 
@@ -108,6 +115,9 @@ public class TagRelacaoVersaoIa
             Pontos = relacao.Pontos,
             R2 = relacao.R2,
             SimulacaoId = relacao.SimulacaoId,
+            TauMinutos = relacao.TauMinutos,
+            SentidoDescontinuidade = relacao.SentidoDescontinuidade,
+            MultiplicadorDescontinuidade = relacao.MultiplicadorDescontinuidade,
             EquipamentoIaId = relacao.EquipamentoIaId,
             Observacao = relacao.Observacao,
             DataCriacao = relacao.DataCriacao,
@@ -142,6 +152,9 @@ public class TagRelacaoVersaoIa
             Pontos = Pontos,
             R2 = R2,
             SimulacaoId = SimulacaoId,
+            TauMinutos = TauMinutos,
+            SentidoDescontinuidade = SentidoDescontinuidade,
+            MultiplicadorDescontinuidade = MultiplicadorDescontinuidade,
             EquipamentoIaId = EquipamentoIaId,
             Observacao = Observacao,
             DataCriacao = DataCriacao,

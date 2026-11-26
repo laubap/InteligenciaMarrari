@@ -16,9 +16,11 @@ namespace IAApi.Services.AnomalyDetection.RegrasTag;
 ///   "somenteEvidenciaIndependente": [ { "tag": "..." } ],  (BACKLOG 43, A5: TagsIaConfig)
 ///   "balancoMassa":      [ { "tag": "nível", "fluxos": "entrada=+1;saida=-1", "coeficiente": 0.5,
 ///                            "toleranciaDeficit": 1, "equipamento": "nome (opcional)" } ],  (BACKLOG 44)
-///   "relacoesTags":      [ { "tag": "prevista", "nome": "...", "entradas": "a=1.5;b=-0.2", "intercepto": 3,
+///   "relacoesTags":      [ { "tag": "prevista", "nome": "...", "entradas": "a=1.5;b^2=-0.2", "intercepto": 3,
 ///                            "sigma1Minuto": 2, "toleranciaDesvio": 12, "multiplicador": 6,
-///                            "condicaoEstado": "estado=2 (opcional)" } ]   (BACKLOG 45)
+///                            "condicaoEstado": "estado=2 (opcional)",
+///                            "tauMinutos": 45, "sentidoDescontinuidade": "queda",
+///                            "multiplicadorDescontinuidade": 8 } ]   (BACKLOG 45; expoente e os 3 últimos, opcionais: BACKLOG 46)
 /// }
 /// </code>
 /// Opcionais por entrada: <c>ativo</c> (padrão true) e <c>observacao</c>; os
@@ -265,6 +267,10 @@ public static class RegrasTagArquivo
                 PeriodoFim = e.PeriodoFim,
                 Pontos = e.Pontos,
                 R2 = e.R2,
+                // BACKLOG 46: sentido na forma canônica (minúsculas); vazio = nulo.
+                TauMinutos = e.TauMinutos,
+                SentidoDescontinuidade = Limpar(e.SentidoDescontinuidade)?.ToLowerInvariant(),
+                MultiplicadorDescontinuidade = e.MultiplicadorDescontinuidade,
                 Observacao = Limpar(e.Observacao)
             };
             if (completo)
@@ -459,6 +465,11 @@ internal sealed class RelacaoTagsDto : RegrasTagEntradaDto
     public int? Pontos { get; set; }
     public double? R2 { get; set; }
     public string? Equipamento { get; set; }
+
+    // BACKLOG 46 (T46.1), opcionais.
+    public double? TauMinutos { get; set; }
+    public string? SentidoDescontinuidade { get; set; }
+    public double? MultiplicadorDescontinuidade { get; set; }
 }
 
 internal sealed class BalancoMassaDto : RegrasTagEntradaDto

@@ -3661,6 +3661,42 @@ Pedido pela tela: mostrar "Bomba B-01 = Operando" em vez de "= 2". **Nome:** o c
   - **E4** na manhã de 30/11, **só se a 46.V passar**;
   - **45.7** (com a R5b da 45.6) na tarde de 30/11.
 
+#### 46.1 (E1) Cadastro: o que foi feito (2026-11-26; commit "T46.1", sem push)
+
+- **Migration `20261126171245_T46_RelacaoDinamica`** (gerada com `dotnet ef migrations add`, que não abre o banco): só `AddColumn` nulo de `TauMinutos` (REAL), `SentidoDescontinuidade` (TEXT) e `MultiplicadorDescontinuidade` (REAL) em `TagsRelacoesIa` e `TagsRelacoesVersoesIa`; `Down` tira só as colunas. Snapshot: 18 linhas acrescentadas.
+  - **Sem CHECK**, como na T45.5: no SQLite, um CHECK novo obrigaria a reconstruir a tabela. A validação fica no código.
+  - **Não aplicada em nenhum banco** (`ia_config.db*` com o mesmo SHA-256 antes e depois).
+- **Modelos:**
+  - `TagRelacaoIa` com as 3 colunas e `SentidoDescontinuidadeRelacao` (`queda`, `subida`, `ambos`);
+  - `TagRelacaoVersaoIa` copia e restaura as 3 (`CopiarDe`/`ParaRelacao`; o teste por reflexão cobre).
+- **Validação** (`RegrasTagValidacao`):
+  - τ entre 1 e 2000;
+  - sentido entre os três valores e só com τ (decisão (b));
+  - multiplicador da descontinuidade finito, > 0 e só com o sentido.
+- **Expoente** (`EntradasRelacaoMapa`): `tag^p=coef`, p de 0,5 a 3 (decisão (a)).
+  - O `ListaTagNumero` (comum com o balanço da T44) não mudou: o `^p` é separado depois.
+  - Forma canônica sem `^1`; a mesma tag com expoentes diferentes é aceita; a mesma tag com o mesmo expoente é recusada.
+  - Sem `^`, mensagens e forma canônica iguais às de antes.
+  - `EntradaRelacao` ganhou `Expoente` (padrão 1), `Aplicar` (expoente 1 devolve o próprio valor) e `Termo`.
+- **Detector estático** (`RelacaoTagsDetector`): o previsto usa `coef × entrada^p`, e a mensagem mostra `tag^p`; sem expoente, conta e texto iguais aos de antes.
+  - Valor negativo com expoente não inteiro ⇒ não aplicável, com motivo (`DetectorReturnedNotApplicable`).
+  - τ e descontinuidade ainda **não** são avaliados (T46.2). O `PredictionContextLoader` não foi tocado: um banco sem a T46 continua lendo as relações.
+- **Arquivo de regras:** `tauMinutos`, `sentidoDescontinuidade` (gravado em minúsculas; vazio = nulo) e `multiplicadorDescontinuidade` na seção `relacoesTags`.
+  - **O replay recusa** relação com τ ou sentido até a T46.2 (código 2), para não avaliá-la como estática sem aviso.
+  - README §2.7 atualizado.
+- **Testes novos: 46** (offline; SQLite em memória, CSV sintético; nomes fictícios):
+  - `RelacaoDinamicaCadastroTests`: expoente, validação, arquivo;
+  - `RelacaoDinamicaMigrationTests` (4): última migration sem mudança pendente, `Up` sobre linhas existentes, gravar e ler, sem CHECK novo, `Down`/`Up`;
+  - `RelacaoTagsDetectorTests` (3): `^1` igual, `^2` no previsto e na mensagem, fora do domínio;
+  - `Cp300OfflineReplayTests` (3): `^1` com saída igual byte a byte; relação dinâmica recusada.
+  - **Ajustados:** `RotulosEstadosMigrationTests` (a T45_5 deixou de ser a última), `RelacaoTagsMigrationTests` (colunas da T45 conferidas parando na T45) e o teste de ida e volta da versão (com as colunas novas).
+  - **Mutações temporárias**, com os arquivos restaurados e conferidos: previsto sem o expoente ⇒ 1 falha; sentido sem τ aceito ⇒ 2 falham.
+- **Execução (Release):**
+  - **suíte completa 2255/2255**;
+  - `Compare-Replay.ps1 -Configuracao Release` **0 diferenças em 12** (`dados/rc2_rodadas/20261126_142748`) e com `-HistoricoCausal` **0 em 12** (`20261126_143310`);
+  - busca de `"TAGnn"` em `Services`, `src`, `Controllers`, `Models`, `Configuration`, `Data`, `DTOs` e `Migrations` = **0**.
+- **Rollback:** reverter o commit "T46.1". Num banco onde a migration tiver sido aplicada: `dotnet ef database update T45_5_RotulosEstados` (tira só as colunas).
+
 #### 46.V Validação cega com injeção manual (27/11; protocolo e script gravados em 26/11, antes do dado)
 
 - **Objetivo:** validar sem conhecer os resultados o modelo com corrente e a regra de queda, já fixados (`medir_queda.py`, hash de 26/11 em `queda.sha256`), com uma injeção manual da 09 e uma da 08.

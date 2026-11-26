@@ -330,6 +330,9 @@ public class RelacaoTagsValidacaoTests
             l.Pontos = 383;
             l.R2 = 0.99;
             l.SimulacaoId = "sim-1";
+            l.TauMinutos = 44.8;                                        // BACKLOG 46
+            l.SentidoDescontinuidade = SentidoDescontinuidadeRelacao.Queda;
+            l.MultiplicadorDescontinuidade = 8;
             l.EquipamentoIaId = 3;
             l.Observacao = "obs";
             l.DataCriacao = new DateTime(2026, 11, 25, 1, 2, 3);

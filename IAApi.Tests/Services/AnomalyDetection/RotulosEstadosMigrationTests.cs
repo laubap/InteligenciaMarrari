@@ -21,15 +21,17 @@ public class RotulosEstadosMigrationTests
     private const string Cliente = "C1";
 
     [Fact]
-    public void T45_5_EhAUltima_VemLogoDepoisDaT45_ESemMudancaPendente()
+    public void T45_5_VemLogoDepoisDaT45_ESemMudancaPendente()
     {
         using var connection = M.AbrirConexao();
         using var context = M.CriarContexto(connection);
 
         var migracoes = context.Database.GetMigrations().ToList();
 
-        Assert.EndsWith("_" + MigracaoT45_5, migracoes[^1]);
-        Assert.Equal(MigracaoT45, migracoes[^2]);
+        // T46.1 (26/11): a T46_RelacaoDinamica veio depois da T45_5.
+        var t45_5 = migracoes.FindIndex(m => m.EndsWith("_" + MigracaoT45_5, StringComparison.Ordinal));
+        Assert.True(t45_5 > 0);
+        Assert.Equal(MigracaoT45, migracoes[t45_5 - 1]);
         Assert.Equal("_" + MigracaoT45_5, IAApi.Cp300OfflineReplay.CadastroRegrasTag.MigracaoT45_5);
         Assert.False(context.Database.HasPendingModelChanges());
     }

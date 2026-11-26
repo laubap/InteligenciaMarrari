@@ -36,7 +36,8 @@ public class RelacaoTagsMigrationTests
         using var connection = M.AbrirConexao();
         using var context = M.CriarContexto(connection);
 
-        context.Database.Migrate();
+        // Só até a T45: a T46 (26/11) acrescenta colunas (RelacaoDinamicaMigrationTests).
+        context.GetService<IMigrator>().Migrate("20261125163107_" + MigracaoT45);
 
         Assert.True(M.TabelaExiste(connection, Tabela));
         Assert.True(M.TabelaExiste(connection, TabelaVersoes));

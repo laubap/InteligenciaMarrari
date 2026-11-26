@@ -117,6 +117,41 @@ public sealed partial class Cp300OfflineReplayTests
         Assert.DoesNotContain(", relacao entre tags", log.ToString());
     }
 
+    [Fact]
+    public async Task Relacao_Expoente1Explicito_SaidaIgualBytePorByte()
+    {
+        // BACKLOG 46 (T46.1): "TAG33^1" é a mesma entrada que "TAG33" (forma canônica sem expoente 1).
+        var input = WriteCsvRelacao();
+        var semExpoente = Path.Combine(_root, "relacao-sem-expoente.csv");
+        var comExpoente = Path.Combine(_root, "relacao-expoente-1.csv");
+
+        await Cp300Replay.RunAsync(Options(input, semExpoente, tags: ["TAG25"]) with
+        {
+            RegrasPath = Escrever("regras-relacao-e0.json", RegrasRelacao), DetectorRelacao = true
+        });
+        await Cp300Replay.RunAsync(Options(input, comExpoente, tags: ["TAG25"]) with
+        {
+            RegrasPath = Escrever("regras-relacao-e1.json", RegrasRelacao.Replace("TAG33=4", "TAG33^1=4")), DetectorRelacao = true
+        });
+
+        Assert.Equal(File.ReadAllBytes(semExpoente), File.ReadAllBytes(comExpoente));
+    }
+
+    [Theory]
+    [InlineData("\"tauMinutos\": 30,")]
+    [InlineData("\"tauMinutos\": 30, \"sentidoDescontinuidade\": \"queda\",")]
+    public async Task Relacao_Dinamica_RecusadaAteAT46_2(string campos)
+    {
+        // BACKLOG 46 (T46.1): o cadastro aceita τ e o sentido, mas o detector só os avalia a partir da T46.2.
+        var input = WriteCsvRelacao();
+        var regras = Escrever("regras-relacao-tau.json", RegrasRelacao.Replace("\"intercepto\": 10,", "\"intercepto\": 10, " + campos));
+
+        var ex = await Assert.ThrowsAsync<FormatException>(() => Cp300Replay.RunAsync(
+            Options(input, Path.Combine(_root, "relacao-tau.csv"), tags: ["TAG25"]) with { RegrasPath = regras, DetectorRelacao = true }));
+
+        Assert.Contains("Relacao dinamica (tauMinutos/sentidoDescontinuidade) ainda nao e avaliada pelo replay (vem na T46.2): TAG25/Vazão pela potência.", ex.Message);
+    }
+
     /// <summary>
     /// Regra da relacao recalculada no teste: desvio medio das janelas de 10
     /// minutos que terminam em i, i-1 e i-2, todas com as tags presentes e na

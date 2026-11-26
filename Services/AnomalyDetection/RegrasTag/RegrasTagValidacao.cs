@@ -201,6 +201,11 @@ public static class RegrasTagValidacao
 
     public const int TamanhoMaximoNome = 100;
 
+    /// <summary>BACKLOG 46: limites de <see cref="TagRelacaoIa.TauMinutos"/> (a grade da conferência).</summary>
+    public const double TauMinimoMinutos = 1;
+
+    public const double TauMaximoMinutos = 2000;
+
     /// <summary>
     /// BACKLOG 45: relação entre tags (tag = prevista; entradas em
     /// <c>Entradas</c>; condição opcional em <c>CondicaoEstado</c>).
@@ -245,6 +250,24 @@ public static class RegrasTagValidacao
             erros.Add("ToleranciaDesvio deve ser finita e > 0.");
         if (!Positivo(linha.Multiplicador))
             erros.Add("Multiplicador deve ser finito e > 0.");
+
+        // BACKLOG 46 (T46.1): relação dinâmica e descontinuidade (todas opcionais).
+        if (linha.TauMinutos is { } tau && !(double.IsFinite(tau) && tau >= TauMinimoMinutos && tau <= TauMaximoMinutos))
+            erros.Add($"TauMinutos deve estar entre {TauMinimoMinutos} e {TauMaximoMinutos} (ou vazio: relação estática).");
+        if (linha.SentidoDescontinuidade is not null)
+        {
+            if (!SentidoDescontinuidadeRelacao.EhValido(linha.SentidoDescontinuidade))
+                erros.Add("SentidoDescontinuidade deve ser 'queda', 'subida' ou 'ambos' (ou vazio: regra desligada).");
+            if (linha.TauMinutos is null)
+                erros.Add("SentidoDescontinuidade exige TauMinutos (a descontinuidade só vale na relação dinâmica).");
+        }
+        if (linha.MultiplicadorDescontinuidade is { } multiplicadorDescontinuidade)
+        {
+            if (!Positivo(multiplicadorDescontinuidade))
+                erros.Add("MultiplicadorDescontinuidade deve ser finito e > 0 (ou vazio: padrão da chave).");
+            if (linha.SentidoDescontinuidade is null)
+                erros.Add("MultiplicadorDescontinuidade exige SentidoDescontinuidade.");
+        }
 
         if (linha.JanelaMinutos is { } janela && (janela < 1 || janela > MinutosMaximos))
             erros.Add($"JanelaMinutos deve estar entre 1 e {MinutosMaximos}, ou vazia (padrão).");

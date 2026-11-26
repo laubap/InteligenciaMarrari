@@ -563,6 +563,50 @@ public class RelacaoTagsDetectorTests
     // Auxiliares
     // ------------------------------------------------------------------
 
+    // ------------------------------------------------------------------
+    // BACKLOG 46 (T46.1): expoente na entrada
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void Expoente1Explicito_IgualASemExpoente()
+    {
+        var sem = Detector().Detectar(Entrada(Desvios(30, ultimos: (12, 5))));
+        var com = Detector().Detectar(Entrada(Desvios(30, ultimos: (12, 5)), Relacao(entradas: "ENTRA.A^1=2;ENTRA.B=-0.5")));
+
+        Assert.Equal(sem.Explicacao, com.Explicacao);
+        Assert.Equal(sem.Metricas, com.Metricas);
+    }
+
+    [Fact]
+    public void Expoente2_PrevistoUsaOQuadrado_EMensagemMostraOExpoente()
+    {
+        // Minuto 29: 10 + 0,01 × 129² − 0,5 × 54 = 149,41; a prevista real fica em 241 (fora da tolerância 3).
+        var resultado = Detector().Detectar(Entrada(Desvios(30), Relacao(entradas: "ENTRA.A^2=0.01;ENTRA.B=-0.5")));
+
+        Assert.True(resultado.Aplicavel);
+        Assert.True(resultado.EhAnomalia);
+        Assert.Equal(10 + 0.01 * (129.0 * 129.0) - 0.5 * 54, resultado.Metricas["previsto"], 9);
+        Assert.Contains("acima do previsto por ENTRA.A^2, ENTRA.B nos últimos 5 min", resultado.Explicacao);
+    }
+
+    [Fact]
+    public void ExpoenteNaoInteiro_ComEntradaNegativa_NaoAvaliavelComMotivo()
+    {
+        var input = Entrada(Desvios(30), Relacao(entradas: "ENTRA.A^0.5=2;ENTRA.B=-0.5"));
+        var regra = input.Regras!.Relacoes[0];
+        var series = regra.Series!.ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase);
+        series["ENTRA.A"] = series["ENTRA.A"]
+            .Select((p, i) => i == 27 ? new HistoricoDetectorPoint { DataHora = p.DataHora, Valor = -1 } : p)
+            .ToList();
+        input.Regras = input.Regras with { Relacoes = [regra with { Series = series }] };
+
+        var resultado = Detector().Detectar(input);
+
+        Assert.False(resultado.Aplicavel);
+        Assert.Equal(DetectorDiagnosticReasonCodes.DetectorReturnedNotApplicable, resultado.NonApplicabilityReasonCode);
+        Assert.Contains("Valor de ENTRA.A^0.5 fora do domínio do expoente", resultado.Explicacao);
+    }
+
     private static RelacaoTagsDetector Detector() =>
         new(new RelacaoTagsOptions { Habilitado = true, ClientesHabilitados = [Cliente] });
 
