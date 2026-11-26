@@ -4,6 +4,7 @@
 
 - **Origem:** cópia byte a byte de `dados/27_2/estado/regras_PK2.json` (pasta `dados/`, fora do git), feita em 26/11/2026. SHA-256 com fim de linha LF, como está no git: `25230838835f0592988d53ca6fa1c1c4654a71179414ae6341ccd91eeaf3845d`. Com `core.autocrlf = true`, o arquivo pode sair com CRLF no checkout, e então o hash no disco muda.
 - **T45.5 (26/11/2026):** acrescentado `rotulosEstados` nas TAG42/43/45 (seção `estadoEquipamento`). Desde então este arquivo **difere** da cópia em `dados/27_2/estado/`. SHA-256 com LF: `c8b70db59ca53890c4f1625ff700db8aff439a0389a15d141a05bdb863552001`.
+- **T46.3a (26/11/2026):** acrescentadas à `relacoesTags` as 4 relações dinâmicas de temperatura (TAG34/TAG36 ← TAG27², TAG35/TAG37 ← TAG28², com τ e descontinuidade por queda), com os valores da conferência da tarefa 46. Cópia anterior: `dados/27_2/t46_3a/regras_PK2_antes_T46_3a.json` (o arquivo da T45.5). SHA-256 com LF: `e728ce2e5bc6e3d00f560497b567c5ba56a6a451e7d8984f043b75aa2c20cbd5`.
 - **Daqui em diante, edite este arquivo.** A cópia em `dados/27_2/estado/` fica como estava, porque os registros das medições antigas (`dados/27_2/*/comandos*.txt`) apontam para ela.
 - **Comentários dentro do JSON:** os caminhos relativos (por exemplo `../relacao/regras_PK2_antes_45.json`) são da pasta original, `dados/27_2/estado/`.
 - **Tudo vem do simulador:** nada foi validado em planta. Os documentos do CLP citados estão em `Docs/Simulador/`.
@@ -18,6 +19,7 @@
 | `somenteEvidenciaIndependente` | TAG34–TAG37 | Decisão da responsável (24/11): essas tags são avaliadas só por valor congelado e faixa válida. BACKLOG 43, A5. | decisão de produto |
 | `balancoMassa` | TAG22 (nível; entra TAG26, sai TAG25) | O coeficiente vem da física do programa do CLP (reservatório de 50 m³ na escala 0–1000; 1/30) e foi conferido no período normal de 12/11 15:00 a 13/11 15:00. Tolerância de 6 σ e salto de 8 σ, calculados nesse período. Valores aprovados em 25/11. BACKLOG 44. | **a confirmar na planta**; `nivelMaximoAplicavel` vazio **a confirmar no CLP** |
 | `relacoesTags` | TAG25 (prevista por TAG33 e TAG24, uma linha por estado das bombas) | `regras_fixadas.json` da conferência de 25/11 (família A). Na demo, a relação é criada pela tela (`api/relacoes-tags`). BACKLOG 45. | **exemplo só para o replay** |
+| `relacoesTags` (T46.3a) | TAG34 e TAG36 (previstas pela TAG27²), TAG35 e TAG37 (pela TAG28²); relação dinâmica com τ e descontinuidade por queda | Conferência da tarefa 46 (`dados/27_2/temperatura_carga/aprendido_P1P2.json`, `aprender.py`, períodos normais P1 09/11 12:30–10/11 12:30 e P2 12/11 15:00–13/11 15:00): coef = b/100 (o script usa a corrente em A); tolerância de 6 σ das médias de 10 min; σ do passo de 1 min e queda de 8 σ pelo `medir_queda.py`. Os mesmos valores do teste da T46.2. BACKLOG 46. | **exemplo só para o replay**; a regra de queda foi escolhida depois de ver o reinício do simulador: **validação cega pendente (46.V)** |
 
 ## O que está "a confirmar no CLP"
 

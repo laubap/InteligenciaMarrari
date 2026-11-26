@@ -3804,6 +3804,25 @@ Feita antes da validação cega, por pedido da responsável (26/11). Só dá a c
 - Detecção sem mudança (nenhum arquivo do detector, do carregador ou do replay mudou); nenhuma chave nova; banco real intocado.
 - **Rollback:** reverter o commit "T46.4" (sem migration nem configuração nova).
 
+#### 46.3a (E3, parte 1) Relações de temperatura no cadastro do PK2 e medição nas janelas conhecidas (2026-11-26; commit "T46.3a", sem push; `dados/27_2/t46_3a/resumo.md`)
+
+A parte 2 (dados da validação cega, 46.V) é em 27/11. Nada foi ajustado.
+
+- **Cadastro:** 4 relações dinâmicas acrescentadas à `relacoesTags` do `config/regras/regras_PK2.json` (SHA-256 com LF `e728ce2e…20cbd5`): TAG34/TAG36 ← TAG27², TAG35/TAG37 ← TAG28², com τ, coeficientes (b/100), σ1, tolerância e descontinuidade por queda (× 8) da conferência (`aprendido_P1P2.json`, `medir_queda.py`; os mesmos valores do teste da T46.2), e a origem na `observacao`.
+  - Versão anterior em `dados/27_2/t46_3a/regras_PK2_antes_T46_3a.json` (`c8b70db5…552001`, a da T45.5). `config/regras/README.md` atualizado.
+  - Só para o replay: o `cadastrar-regras` continua recusando a seção; ao vivo, só pela API e depois da 46.V.
+- **Método (o da T45):** as linhas gravadas da `r20b` (6 janelas) e da `p2b`, trocando só a saída e o `--regras`; todas as regras ligadas, com regime combinado e histórico causal; placar e `placar-comparar` contra a base.
+  - A 1ª tentativa foi recusada pelo próprio cadastro (`observacao` > 500 caracteres; nenhum CSV gerado). O texto foi encurtado sem mudar valores, e a medição rodou uma vez.
+- **Resultado:**
+  - **08:** preset 2 **detectada às +12 (19:36, TAG35)**, antes não detectada; preset 2b **não detectada** (0 alarmes, como na conferência).
+  - **09:** **não detectada.** A relação da TAG36 alarma desde 16:04, dentro da falha 10 e 4 min antes da 09 (16:08), e a P21 exclui a TAG36. São 74 min dentro da falha 10 (coincidências do preset 6: 7 → 81); a 10 continua em +7 pela TAG29.
+  - **Falsos fora a mais: 2, os dois (a) cauda com dado anormal** (TAG35 18/11 20:04 e TAG36 11/11 17:18, 1 min depois do fim da falha); **(b) reinício 0; (c) outro 0.** Totais: 09–13/11 **358 → 359**, preset 2 **58 → 59**, 2b **47 → 47**.
+  - Decisão 9: TAG35 (preset 2) e TAG36 (09–13/11) recusadas só pelo minuto de cauda.
+  - **Outras detecções sem mudança:** mesmos eventos, horários e tags; 0 minutos perdidos; 0 ganhos fora da TAG34–37; linhas dos outros detectores idênticas em todas as janelas.
+  - Alarmes da relação = coluna `modelo` da conferência nas 7 janelas (29, 0, 0, 0, 75, 0, 0).
+- **Testes:** os que leem o arquivo versionado e o replay (`RotulosEstados`, `Cp300OfflineReplay`, `RelacaoDinamica`, `RegrasTag`): **389/389**. Nenhum código mudou.
+- **Rollback:** reverter o commit "T46.3a" (volta o arquivo da T45.5).
+
 #### 46.V Validação cega com injeção manual (27/11; protocolo e script gravados em 26/11, antes do dado)
 
 - **Objetivo:** validar sem conhecer os resultados o modelo com corrente e a regra de queda, já fixados (`medir_queda.py`, hash de 26/11 em `queda.sha256`), com uma injeção manual da 09 e uma da 08.

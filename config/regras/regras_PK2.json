@@ -105,6 +105,27 @@
     { "tag": "TAG25", "nome": "Vazão pela potência e pressão (B-01 e B-02)", "entradas": "TAG33=5.937005;TAG24=0.164196", "intercepto": -105.948833,
       "sigma1Minuto": 13.6404, "toleranciaDesvio": 65.3601, "multiplicador": 6, "condicaoEstado": "TAG42=2;TAG43=2",
       "periodoInicio": "2026-11-12T15:00:00", "periodoFim": "2026-11-13T15:00:00", "pontos": 595, "r2": 0.9562,
-      "observacao": "Exemplo para o replay (na demo, criada pela tela). Calibrada em operacao normal 12/11 15:00-13/11 15:00 (regras_fixadas.json da conferencia de 25/11, A/ambas, SHA-256 e32df0a7...c721): minimos quadrados nos 595 min da condicao; tolerancia = 6 sigma robusto do desvio de 10 min (10.8934); fixada antes de olhar as falhas." }
+      "observacao": "Exemplo para o replay (na demo, criada pela tela). Calibrada em operacao normal 12/11 15:00-13/11 15:00 (regras_fixadas.json da conferencia de 25/11, A/ambas, SHA-256 e32df0a7...c721): minimos quadrados nos 595 min da condicao; tolerancia = 6 sigma robusto do desvio de 10 min (10.8934); fixada antes de olhar as falhas." },
+    // BACKLOG 46 (T46.3a, 26/11): relacao dinamica temperatura x corrente do motor (resposta lenta, tau), com a
+    // regra de descontinuidade por queda. Valores da conferencia (../temperatura_carga/aprendido_P1P2.json e
+    // medir_queda.py), os mesmos do teste da T46.2 (../t46_2/regras_teste_T46_2.json); nada ajustado ao placar.
+    // So para o replay (o cadastrar-regras recusa a secao); ao vivo, so pela API e depois da validacao cega (46.V).
+    // Copia anterior: ../t46_3a/regras_PK2_antes_T46_3a.json.
+    { "tag": "TAG34", "nome": "Temperatura do enrolamento pela corrente do motor (resposta lenta)", "entradas": "TAG27^2=0.008787141371789884",
+      "intercepto": 231.63635571827626, "sigma1Minuto": 2.1227027788862483, "toleranciaDesvio": 181.99061411081342, "multiplicador": 6,
+      "tauMinutos": 44.78643859881629, "sentidoDescontinuidade": "queda", "multiplicadorDescontinuidade": 8,
+      "observacao": "Conferencia T46 (aprender.py, aprendido_P1P2.json; P1 09/11 12:30-10/11 12:30 + P2 12/11 15:00-13/11 15:00): coef = b/100 (Eq = a + b*(I/10)^2); tau por grade; tolerancia 6 sigma das medias de 10 min; sigma1 do passo de 1 min em P1+P2 (medir_queda.py); queda com 8 sigma1. Regra de queda escolhida depois de ver o reinicio do simulador: validacao cega pendente (46.V)." },
+    { "tag": "TAG36", "nome": "Temperatura do mancal pela corrente do motor (resposta lenta)", "entradas": "TAG27^2=0.003618933350446272",
+      "intercepto": 219.88316515187657, "sigma1Minuto": 1.7153910416517775, "toleranciaDesvio": 99.408740370638, "multiplicador": 6,
+      "tauMinutos": 65.09728661437995, "sentidoDescontinuidade": "queda", "multiplicadorDescontinuidade": 8,
+      "observacao": "Conferencia T46 (aprender.py, aprendido_P1P2.json; P1 09/11 12:30-10/11 12:30 + P2 12/11 15:00-13/11 15:00): coef = b/100 (Eq = a + b*(I/10)^2); tau por grade; tolerancia 6 sigma das medias de 10 min; sigma1 do passo de 1 min em P1+P2 (medir_queda.py); queda com 8 sigma1. Regra de queda escolhida depois de ver o reinicio do simulador: validacao cega pendente (46.V)." },
+    { "tag": "TAG35", "nome": "Temperatura do enrolamento pela corrente do motor (resposta lenta)", "entradas": "TAG28^2=0.007794479652672083",
+      "intercepto": 249.53768612273248, "sigma1Minuto": 2.5951299097022567, "toleranciaDesvio": 311.5880520328584, "multiplicador": 6,
+      "tauMinutos": 30.529728996362934, "sentidoDescontinuidade": "queda", "multiplicadorDescontinuidade": 8,
+      "observacao": "Conferencia T46 (aprender.py, aprendido_P1P2.json; P1 09/11 12:30-10/11 12:30 + P2 12/11 15:00-13/11 15:00): coef = b/100 (Eq = a + b*(I/10)^2); tau por grade; tolerancia 6 sigma das medias de 10 min; sigma1 do passo de 1 min em P1+P2 (medir_queda.py); queda com 8 sigma1. Regra de queda escolhida depois de ver o reinicio do simulador: validacao cega pendente (46.V)." },
+    { "tag": "TAG37", "nome": "Temperatura do mancal pela corrente do motor (resposta lenta)", "entradas": "TAG28^2=0.0029101268429736486",
+      "intercepto": 231.9932118780121, "sigma1Minuto": 1.7616038496092663, "toleranciaDesvio": 167.7966100609695, "multiplicador": 6,
+      "tauMinutos": 34.90349826002238, "sentidoDescontinuidade": "queda", "multiplicadorDescontinuidade": 8,
+      "observacao": "Conferencia T46 (aprender.py, aprendido_P1P2.json; P1 09/11 12:30-10/11 12:30 + P2 12/11 15:00-13/11 15:00): coef = b/100 (Eq = a + b*(I/10)^2); tau por grade; tolerancia 6 sigma das medias de 10 min; sigma1 do passo de 1 min em P1+P2 (medir_queda.py); queda com 8 sigma1. Regra de queda escolhida depois de ver o reinicio do simulador: validacao cega pendente (46.V)." }
   ]
 }
