@@ -1750,6 +1750,11 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
 - **Causa provável (inferência, código do simulador + dados):** com amostra de 1 min, o ruído do transmissor da TAG27 é ~13 % da variância normal das diferenças; ×8,2 no sensor (800 ‰) vira ~×3 na medida. Na 12, a oscilação do consumo liga e desliga a B-02 a cada 3–6 min, e tratar as trocas de estado corta a própria oscilação.
 - **Um detector ou dois:** um só serviria às duas (a mesma medida reage às duas; a autocorrelação das diferenças não distingue ruído de oscilação), mas a separação é insuficiente.
 - **Decisão da responsável (25/11): parar, como a 33.R previa.** Nada implementado; `RuidoExcessivoOptions` continua sem uso. Próximos passos registrados em `Docs/COBERTURA_FALHAS_CP300.md`: falha 22 = coletar a tag mais rápido que 1 min (mudança de PSi4/Bridge, fora deste repositório); falha 12 = hipótese de concordância entre tags (TAG25 + TAG33), não medida. Qualquer retomada exige validação cega com outra semente dos presets 2 e 3.
+- **Falha 22: próximo passo, depois da demo (decisão da responsável, 26/11):**
+  - **[Código e metadados da DLL, só leitura]** O PSi4 grava 1 valor por minuto (`TagProperties.DbMode = EveryMinute` nas 52 tags do dicionário). O contrato `IPowerService` não tem histórico mais fino que 1 min nem carimbo da origem (`Entities.Tag` = nome + valor). O Bridge repassa os registros 1 para 1 (`Program.cs` do Bridge, linhas 538–588).
+  - **Plano (b):** um laço no Bridge lê o valor corrente das tags escolhidas a cada 1 s, guarda as amostras num buffer em memória e as expõe por um endpoint novo (aditivo; o contrato atual não muda).
+  - **Pré-requisito ainda não verificado:** a função de minuto corrente do PSi4 devolve o valor vivo dentro do minuto. Isso exige um teste com o PSi4, com autorização e com a equipe.
+  - Depois disso, coletar a TAG27 por segundo numa rodada do preset 3 e repetir a conferência da 33.R0.
 
 #### 33.P1 Passo 1: o que foi feito (2026-11-16, sem commit)
 
@@ -3068,7 +3073,7 @@ Nenhum detector de regra existe ainda (A2–A4). A parte 2 só leva o cadastro a
   - simulador, uma semente, uma injeção por falha; replay, não a IA real;
   - com as bombas e o nível diferentes, o preset 2b não repete exatamente o preset 2 de 18/11.
 
-### 45. (Produto + detecção, genérico por cadastro) Relação entre tags, configurável pelo cliente — ⏳ **PLANO aprovado em 2026-11-25 (ordem 45.1 → 45.2 → 45.5 → 45.3 → 45.4 → 45.6 → 45.7); feitas 45.1, 45.2 (+ 45.2b) e 45.5 em 25/11: aceite atendido, falha 21 detectada às +22 no replay; 45.3 (calibração e prévia pela API, sem gravar) e 45.4 (aplicar, versões e voltar) feitas em 25/11.** Faltam 45.6 e 45.7, cada uma com aprovação própria. A validação com outra rodada do preset 3 continua pendente (depois da demo). **26/11: rótulos dos estados do equipamento (commit "T45.5", sem push; ver "45.5R" abaixo).**
+### 45. (Produto + detecção, genérico por cadastro) Relação entre tags, configurável pelo cliente — ⏳ **PLANO aprovado em 2026-11-25 (ordem 45.1 → 45.2 → 45.5 → 45.3 → 45.4 → 45.6 → 45.7); feitas 45.1, 45.2 (+ 45.2b) e 45.5 em 25/11: aceite atendido, falha 21 detectada às +22 no replay; 45.3 (calibração e prévia pela API, sem gravar) e 45.4 (aplicar, versões e voltar) feitas em 25/11.** Faltam 45.6 e 45.7, cada uma com aprovação própria. A validação com outra rodada do preset 3 continua pendente (depois da demo). **26/11: rótulos dos estados do equipamento (commit "T45.5", sem push; ver "45.5R" abaixo).** **26/11: extensão planejada (relação dinâmica: τ opcional, entrada com expoente, descontinuidade com sentido configurável) na tarefa 46, plano 46.P; pós-demo, sem código.**
 
 #### 45.P Plano de produto (2026-11-25, só plano)
 
@@ -3419,7 +3424,7 @@ Pedido pela tela: mostrar "Bomba B-01 = Operando" em vez de "= 2". **Nome:** o c
   - **06 (vazamento no recalque, preset 2): insuficiente, pela física.** Pico ≤ 0,40 na regra fixada e ≤ 0,47 em todas as variantes. O vazamento fica depois do FT-01, então a água perdida é medida como demanda (TAG25 ↑). A bomba vê mais vazão, e frequência, corrente e potência sobem como a curva da bomba manda. Nenhuma relação entre as tags medidas quebra (simulador, MAQ 26: o vazamento entra como consumo da rede).
 - **Decisão da responsável (25/11): não implementar agora.** 02 e 06 ficam registradas como limitação. A 21 fica a validar com **outra rodada do preset 3 depois da demo**, medindo a folga normal (0,998 na regra fixada) e o efeito da P21 (cauda da falha 20). Nada implementado; nenhum código, banco ou replay tocado.
 
-### 46. (Produto + detecção, genérico por cadastro; pós-demo) Comportamento físico da tag — 📝 **REGISTRADA em 2026-11-26 (só registro, sem código); depois da demo, com aprovação própria em cada parte; 26/11: modelo lento por estado conferido em duas rodadas e não aprovado; relação dinâmica com a corrente (hipótese da carga) conferida e não aprovada (+24 falsos, todos de cauda ou do degrau do simulador); 08 e 09 encerradas para a demo depois das três tentativas; confirmação com a regra de salto da T44 não passou (0 falsos de outro tipo, mas a 08 é perdida e a 09 atrasa); regra de descontinuidade só por queda também não passou (08 detectada, (b) e (c) zerados, mas a 09 é excluída pela P21); plano da extensão da 45 não feito**
+### 46. (Produto + detecção, genérico por cadastro; pós-demo) Comportamento físico da tag — 📝 **REGISTRADA em 2026-11-26 (só registro, sem código); depois da demo, com aprovação própria em cada parte; 26/11: modelo lento por estado conferido em duas rodadas e não aprovado; relação dinâmica com a corrente (hipótese da carga) conferida e não aprovada (+24 falsos, todos de cauda ou do degrau do simulador); 08 e 09 encerradas para a demo depois das três tentativas; confirmação com a regra de salto da T44 não passou (0 falsos de outro tipo, mas a 08 é perdida e a 09 atrasa); regra de descontinuidade só por queda também não passou (08 detectada, (b) e (c) zerados, mas a 09 é excluída pela P21); decisão da responsável (26/11): 08 aceita como detectada com a regra de queda, 09 não detectada; plano da extensão da relação entre tags feito (46.P, sem código, pós-demo)**
 - **Origem:** falhas 08 e 09 não detectadas por inércia térmica (43.A5). A média não separa o aquecimento da falha do transitório térmico normal, e o regime por estado não descreve uma tag que demora a chegar ao equilíbrio (43.A5a: TAG34 em 454 logo depois da troca 450 → 380, contra média de 363 da chave). A TAG23 na tarefa 42 (fechada) mostrou o mesmo problema com nível e vazão.
 - **Partes:**
   1. **Campo de comportamento por tag:** `rápido`, `lento`, `acumulador`, `estado` ou `contador`, configurável pela tela. Hoje existe o `TagContextoIa.TipoRepresentacao` (`contador`, `digital`); antes de criar campo novo, avaliar se ele pode ser estendido (regra do CLAUDE.md).
@@ -3500,7 +3505,109 @@ Pedido pela tela: mostrar "Bomba B-01 = Operando" em vez de "= 2". **Nome:** o c
     - **[Inferência]** Esse alarme é o descompasso da recuperação depois do reinício, não o sinal da 09, que só cresce a partir de ~16:20. Sem a regra, o previsto ficava em ~390 e coincidia por acaso com o patamar de volta.
   - **Resultado:** não passa. O plano da extensão da 45 **não foi feito**. É o mais perto do aceite até agora (08, (b) e (c) atendidos); a 09 cai por outro efeito do mesmo reinício do simulador. Nada foi ajustado depois de rodar. **08 e 09 seguem encerradas para a demo.**
   - **Ponto em aberto para a responsável (só registro):** o reinício do preset não é só um degrau no dado. Depois dele, o simulador reaquece com uma dinâmica bem mais rápida (τ ≈ 12 min [estimativa], contra 65 do modelo). Confirmar no simulador o que o reinício faz e se os minutos até a volta ao patamar devem entrar no placar.
-- **Próximo passo (pós-demo, com aprovação própria):** partir da relação dinâmica com a corrente. Ela caberia na relação entre tags (tarefa 45) como τ opcional, calibrado na prévia, mas isso não foi detalhado porque o aceite não passou.
+- **Decisão da responsável (26/11), depois da regra de queda:**
+  - **08 aceita como detectada** com a relação dinâmica e a regra de descontinuidade por queda: +12 no preset 2 (TAG35), (b) = 0, (c) = 0. A cauda (a) de 1 min depois do fim é ressalva, como na A1.1. No 2b continua sem sinal no dado (limitação).
+  - **09 não detectada:** a exclusão pela P21 vem da recuperação depois do reinício do simulador, não de falso de outro tipo.
+  - **A regra foi desenhada depois de ver o reinício.** A aceitação vale para esta conferência em Python. Antes de ligar em produção, é preciso validar sem conhecer os resultados, com outra rodada do preset 2 (ver 46.P).
+  - Registrado em `Docs/COBERTURA_FALHAS_CP300.md` (linhas 08 e 09).
+  - **Na IA nada muda até implementar:** a TAG34–37 segue só com evidência independente.
+- **Próximo passo (pós-demo, com aprovação própria em cada etapa):** a extensão da relação entre tags, plano **46.P** abaixo.
+
+#### 46.P Plano da extensão da relação entre tags: relação dinâmica (2026-11-26; só plano, sem código; pós-demo)
+
+- **Objetivo:** levar para o produto, de forma genérica, por cadastro, o que a conferência aceitou para a 08: previsto com inércia de 1ª ordem, entrada com expoente e regra de descontinuidade. Tudo como **extensão da tarefa 45** (`TagsRelacoesIa`, `RelacaoTagsDetector`, calibração e prévia): sem detector, tabela nem tela novos (regra do CLAUDE.md de reaproveitar o que existe).
+- **Modelo (o mesmo da conferência; `dados/27_2/temperatura_carga/regra.py` e `medir_queda.py`):**
+  - Eq(m) = intercepto + Σ coef·entrada(m)^p, com o expoente p por entrada (padrão 1);
+  - **com τ:** P(m) = P(m−1) + [Eq(m) − P(m−1)] / τ. **Sem τ (nulo):** P(m) = Eq(m), que é a relação de hoje, por um caminho de código sem nenhuma mudança. Com τ = 1 as duas contas coincidem, mas a relação estática continua com τ nulo;
+  - desvio, janela, persistência, tolerância (6 σ das médias de W min) e a regra do último minuto da 45.2b: **sem mudança**. São iguais aos da conferência (`medias`/`alarmes`);
+  - **passo de 1 min:** e(m) = [y(m) − y(m−1)] − [Eq(m) − y(m−1)] / τ. Com τ = 1, e(m) é o resíduo de 1 min de hoje. Por isso o `Sigma1Minuto` existente passa a guardar o σ robusto desse passo, sem coluna nova e com o mesmo significado na relação estática;
+  - **descontinuidade:** e(m) além de `MultiplicadorDescontinuidade` × `Sigma1Minuto` (padrão 8) **no sentido cadastrado** (`queda`: e < −limite; `subida`: e > +limite; `ambos`: |e| > limite).
+    - O previsto recomeça no real em m, e a relação fica não aplicável de m a m + `BloqueioMinutos` − 1 (padrão 10).
+    - O alarme exige as `PersistenciaMinutos` avaliações seguidas aplicáveis, como na conferência.
+    - Sentido nulo = regra desligada.
+- **Cadastro (migration só aditiva `T46_RelacaoDinamica`; as mesmas colunas também em `TagsRelacoesVersoesIa`):**
+  - `TauMinutos` (double nulo; com valor, entre 1 e 2000);
+  - `SentidoDescontinuidade` (texto nulo: `queda`, `subida` ou `ambos`; validado no código, como a `Origem`);
+  - `MultiplicadorDescontinuidade` (double nulo = padrão da opção).
+  - O bloqueio fica só na opção `AnomalyDetection:RelacaoTags:Descontinuidade:BloqueioMinutos` (10), sem coluna. Ver decisão (c).
+  - **Expoente** no texto de `Entradas`, sem coluna nova: `TAG27^2=0.00879;TAG28=1.5`. Forma canônica sem `^1`, e `tag=coef` continua igual.
+    - O parser fica no `EntradasRelacaoMapa`; o `ListaTagNumero` e o balanço não mudam (testes da T44 sem mudança).
+    - Expoente finito em [0,5; 3] (proposta). Expoente não inteiro com entrada negativa ⇒ minuto não avaliável, com mensagem.
+    - A chave de repetição passa a ser tag + expoente: `TAG27=…;TAG27^2=…` é permitido, `TAG27^2` duas vezes é recusado. Ver decisão (a).
+  - Validação (`RegrasTagValidacao`): sentido sem τ é permitido? Ver decisão (b); multiplicador > 0; τ e expoente nos intervalos.
+  - Arquivo do replay: `tauMinutos`, `sentidoDescontinuidade` e `multiplicadorDescontinuidade` na seção `relacoesTags`. O `cadastrar-regras` continua recusando.
+- **Execução:**
+  - **Sem estado entre ciclos (aquecimento):** o previsto começa no real no 1º minuto do trecho buscado. O trecho vai de `agora − (aquecimento + janela + persistência)` até `agora`, com aquecimento = ⌈`AquecimentoTaus` × τ⌉ (padrão 5 τ: a diferença inicial cai para e⁻⁵ ≈ 0,7 %), limitado a `AquecimentoMaximoMinutos` (padrão 1440).
+    - Com o τ da conferência (31–65 min), são 155–325 min por avaliação.
+    - Minuto faltando ⇒ recomeça no real, como na conferência.
+    - O estado não fica na memória da API, então API e replay dão o mesmo resultado e um reinício da API não muda nada.
+  - **`SeriesRegrasService`:** com τ, o trecho das entradas e da condição cresce para incluir o aquecimento. **A conferir na 46.2:** se o histórico da prevista que chega ao detector (`input.Historico`) cobre o aquecimento. Se não cobrir, buscar também a prevista no mesmo serviço, de forma causal.
+  - **`RelacaoTagsDetector`:** com τ nulo, o caminho de hoje fica intacto. Com τ, simula o previsto no trecho, marca as descontinuidades e avalia as janelas com o mesmo `AvaliarJanela`, mas sobre o previsto simulado.
+  - Motivo de não aplicável na descontinuidade: `DetectorReturnedNotApplicable` (código existente; ver decisão (d)).
+- **Mensagem (só com o cadastro e as leituras):**
+  - confirmada: "Relação "X" (equipamento) fora do normal: TAG36 ficou em média 120 acima do previsto por TAG27² com resposta lenta (τ 65 min) nos últimos 10 min, em 3 avaliações seguidas (tolerância ±99,4…). Possível erro de medição de uma das tags ou mudança no processo.";
+  - descontinuidade: "Descontinuidade em TAG36 às 15:08: variação de −168 em 1 min, além do limite de 13,7 que a relação permite (sentido: queda). Previsto recomeçado no valor real; relação não aplicável até 15:17.";
+  - métricas novas: `tauMinutos`, `minutosAquecimento`, `limiteDescontinuidade`, `minutosDesdeDescontinuidade` e `passoAtual`.
+- **Calibração na prévia (`CalibracaoRelacaoTags`, rota `simular` sem mudança de contrato para quem não manda os campos novos):**
+  - pedido com `tau`: nulo (estática, como hoje), número (fixo) ou `"auto"`; `sentidoDescontinuidade`; e entradas com expoente;
+  - **τ automático:** grade geométrica de 2 a 2000 min (48 valores) e refino de ±25 % (21 valores). Para cada τ, intercepto e coeficientes por mínimos quadrados lineares (o previsto é linear nos parâmetros com τ fixo). Escolhe o τ de menor RMS, como no `aprender.py`;
+  - σ das médias, tolerância de 6 σ e `Sigma1Minuto` (σ robusto do passo) no próprio período; limite = multiplicador × `Sigma1Minuto`;
+  - a prévia ganha, na `serie`, `previsto` (dinâmico), `passo` e `descontinuidade`, e no `candidato`, `tauMinutos`, `limiteDescontinuidade` e `minutosAquecimento`;
+  - **avisos novos** (limites a aprovar):
+    - `tau_na_borda` (τ no extremo da grade);
+    - `tau_instavel` (τ da 1ª e da 2ª metade do período com razão > 2; a B-02 da conferência teve 2,5–4,2× sem falsos, por isso é só aviso);
+    - `descontinuidades_no_periodo` (o período de calibração deveria ter 0);
+    - `aquecimento_longo` (aquecimento limitado pelo máximo);
+  - **bloqueios novos:** τ fixo fora de [1, 2000]; expoente fora do intervalo; período menor que aquecimento + `MinutosMinimos`;
+  - um só período por calibração, como hoje. A conferência usou dois (P1+P2). Calibração com vários períodos fica como extensão futura, se a validação pedir.
+  - `aplicar`, versões, `restaurar-anterior`, `ativar` e `desativar`: só copiam as colunas novas, sem regra nova.
+- **Tela (IAFront, "Relações entre tags", 45.6):**
+  - no passo ② (entradas), expoente por entrada (padrão 1) e "resposta lenta": sem / automática / fixa (τ em min);
+  - "descontinuidade do dado": desligada / queda / subida / ambos, com ajuda: "escolha o sentido em que o processo não consegue variar tão rápido; uma falha que varia rápido nesse sentido fica escondida";
+  - na prévia, o gráfico real × previsto dinâmico com as descontinuidades marcadas (as `faixas` existentes) e os avisos novos.
+- **Etapas (cada uma com aprovação própria; depois da 45.6/45.7 ou junto, a decidir):**
+
+  | Etapa | O que | Sessões |
+  |---|---|---|
+  | 46.1 | Migration T46 (3 colunas × 2 tabelas), modelo, validação, expoente no `EntradasRelacaoMapa`, seção do arquivo e leitura no replay | 1 |
+  | 46.2 | Detector dinâmico (aquecimento, descontinuidade, mensagem), `SeriesRegrasService` com o aquecimento, replay | 1,5 |
+  | 46.3 | Calibração do τ na prévia, avisos e bloqueios; colunas novas no aplicar e nas versões | 1 |
+  | 46.4 | Medição no replay: janelas da T44 + presets 2 e 2b, placar | 0,5 |
+  | 46.5 | Tela (expoente, resposta lenta, sentido, gráfico) | 1 |
+  | 46.6 | Backup e T46 no `ia_config.db` (padrão D3c); ensaio pela tela | 0,5 |
+
+  **Tamanho: ~5,5 sessões (médio).** Não cabe antes da demo.
+- **Aceites:**
+  - **46.1:** migration `Up`/`Down` e `EnsureCreated`; `Entradas` sem `^` com a mesma forma canônica e as mesmas mensagens de hoje; testes da 45.1 e da T44 sem mudança; busca de `"TAGnn"` = 0.
+  - **46.2:**
+    - τ nulo ⇒ `Compare-Replay` 0 em 12 + 12 e testes da 45 sem mudança;
+    - com as relações do `aprendido_P1P2.json` (coef = b/100 por causa do A×10, expoente 2, τ e intercepto iguais, `queda`), o previsto do replay depois do aquecimento fica a ≤ 1 % da tolerância do previsto do `medir_queda.py`, e as confirmações são as mesmas minuto a minuto (diferenças listadas e explicadas pelo aquecimento);
+    - mutação temporária (sentido ignorado; descontinuidade sem recomeço) ⇒ testes falham.
+  - **46.3:** com o histórico falso servindo o CSV, a, b e τ iguais aos do `aprendido_P2.json` (o aprendizado de um período só; diferença relativa ≤ 1e-6); nunca grava; bloqueios sem buscar no Bridge.
+  - **46.4:**
+    - 08 detectada no preset 2 (+12, TAG35);
+    - 0 falsos (b) e 0 (c) em 09–13/11, preset 2 e 2b; a cauda (a) como ressalva;
+    - a 21 da 45.5 continua detectada (+22) e os falsos da `r20b` não sobem fora das tags novas;
+    - **validação sem conhecer os resultados**, com outra rodada do preset 2 (outra semente), antes de ligar a chave para qualquer cliente. É condição, porque a regra de descontinuidade foi desenhada depois de ver o reinício.
+  - **46.5:** `npm run build` e `npm run lint`; roteiro manual no modo de dados falsos.
+  - Comum: suíte completa.
+- **Decisões para a responsável:**
+  - (a) expoente: intervalo [0,5; 3] e permitir a mesma tag com expoentes diferentes (polinômio)?
+  - (b) descontinuidade só com τ, ou também na relação estática?
+  - (c) bloqueio por linha ou só na opção?
+  - (d) motivo de não aplicável: o código existente (recomendado; diagnóstico sem mudança de contrato) ou um código novo `DataDiscontinuity`?
+  - (e) limites dos avisos novos;
+  - (f) ordem em relação à 45.6/45.7.
+- **Riscos:**
+  - **Validação:** simulador, uma semente, uma injeção, e a regra de descontinuidade escolhida depois de ver o reinício (sobreajuste possível). Por isso, a validação com outra rodada é condição da 46.4.
+  - **Sentido errado esconde falhas:** uma falha que varia rápido no sentido cadastrado vira descontinuidade. Foi o que aconteceu com o salto simétrico na 08. A tela avisa, mas a escolha é do cliente.
+  - **Depois de uma descontinuidade, o processo pode ter outra dinâmica:** foi o caso da 09, em que o simulador reaquece mais rápido que o τ. O recomeço no real não resolve isso.
+  - **Cauda (a):** o alarme continua no 1º minuto depois do fim marcado.
+  - **τ instável entre períodos** (B-02: 2,5–4,2×): só aviso.
+  - **Entrada com falha:** uma falha na própria corrente muda o previsto. Na 22 não houve alarme; outras falhas da corrente não foram medidas.
+  - **Custo:** o aquecimento busca 155–325 min de 2–4 tags por avaliação. Pequeno com o Bridge da tarefa 39 [inferência]; medir no ensaio.
+  - **Atribuição:** o alarme cai na tag prevista (temperatura), mas a causa pode estar na entrada.
+- **Rollback:** τ e sentido nulos ⇒ relação de hoje; chave `AnomalyDetection:RelacaoTags`; migration só aditiva; reverter as etapas; `desativar` pela tela.
 - **Muda a detecção:** só depois de implementada e aprovada, com a chave ligada.
 
 ---
