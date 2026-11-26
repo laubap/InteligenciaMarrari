@@ -2709,7 +2709,7 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
 - **Muda a detecção:** sim, só no minuto da troca de estado. Exige aprovação e uma nova medição ao vivo.
 - **Rollback previsto:** reverter o commit.
 
-### 42. (Regime, PK2) Cadastrar regime TAG23=TAG42+TAG43 (mapa 2:2;*:0) no banco real — planejar roteiro em fases; reconfirmar com preset 2 de 24 h — ⏳ **ABERTA (registrada em 2026-11-23; regime aprovado pela responsável no estudo offline; nada cadastrado)**
+### 42. (Regime, PK2) Cadastrar regime TAG23=TAG42+TAG43 (mapa 2:2;*:0) no banco real — planejar roteiro em fases; reconfirmar com preset 2 de 24 h — ❌ **FECHADA COMO NÃO APLICADA (26/11, decisão da responsável): recusada pela decisão 9 nos dois presets 2, com falsos marginais de nível e vazão; nada cadastrado. Revisar junto com o "normal aprovado por estado" depois da demo** (registrada em 2026-11-23)
 - **Origem:** pendência "TAG23 sem regime" da RC-12. A TAG23 dava 17 dos 45 falsos estáveis do preset 5 (`PLANO_REGIME_COMBINADO.md` §8.3).
 - **Estudo offline (23/11, replay):**
   - método da 27.2: perfil do banco (Q3), `--historico-causal`, regra P21, `placar-comparar` com a `combr` como base, `combr` nas outras tags;
@@ -2733,11 +2733,20 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
   - **nível e vazão:** a TAG23 acompanha o nível do reservatório (TAG22) e a vazão (TAG25), que variam de forma contínua. Os falsos que sobram (~metade) são pressão alta com nível alto de madrugada e pressão baixa com nível baixo e consumo de 900 ‰. Um regime por estado não acompanha o nível;
   - **tarefa 41:** no minuto da troca de estado das bombas, a API usa o estado anterior; a TAG23 passa a ter o mesmo efeito;
   - validação só no simulador e no replay.
-- **A fazer (com aprovação própria):**
-  - reconfirmar com o preset 2 medido com 24 h de histórico;
-  - planejar um roteiro em fases, como o `ROTEIRO_RC12.md`: API parada, backup, ensaio numa cópia e cadastro no original. O `cadastrar-regimes` recusa um cliente que já tem regime cadastrado; definir no roteiro como acrescentar uma linha;
-  - medir ao vivo depois do cadastro.
-- **Muda a detecção:** sim, só na TAG23, depois do cadastro. **Rollback previsto:** desativar ou remover a linha da TAG23.
+- **Reconfirmação com o preset 2 de 24 h (26/11, replay offline, base completa das tarefas 43–45; `dados/27_2/preset2b/resumo.md`):**
+
+  | | Preset 2 de 18/11 (`ctl` → `ctl23`) | Preset 2b de 25/11 (`p2b` → `p2b23`) |
+  |---|---|---|
+  | Falsos fora da TAG23 | 0 → 2 (15:06 e 15:09; notas 60,1 e 61,4) | 0 → 4 (14:10, 14:11, 17:06, 17:07; notas 62,6 a 65,3) |
+  | Falha 03 | +9 → +9 | +9 → **+4** |
+  | Detecções perdidas | 0 | 0 |
+  | Decisão 9 | TAG23 **recusada** (base 0) | TAG23 **recusada** (base 0) |
+
+  - Os 2 falsos marginais da medição de 24/11 (`presets_2e4`, só `combr`) continuam, nos mesmos minutos, também com a base completa.
+  - Os 4 novos são de nível e vazão (ressalva acima): 14:10–14:11, com a TAG23 alta e o nível alto (TAG22 755), 1–2 min depois do fim da 04; 17:06–17:07, com a TAG23 baixa e o nível caindo (TAG22 511 → 463).
+  - O regime só mudou linhas da TAG23 (0 minutos 1 → 0) e nunca caiu no perfil global (453 de 453 min no regime).
+- **Decisão da responsável (26/11): fechar como não aplicada.** Nada cadastrado; o roteiro em fases e a medição ao vivo não serão feitos. Revisar junto com o "normal aprovado por estado" depois da demo.
+- **Muda a detecção:** não (nada cadastrado).
 
 ### 43. (Detecção, genérico por cadastro) Grupo A da cobertura CP300: valor congelado, contador de vida, estado do equipamento, faixa válida e TAG34–37 — ⏳ **ABERTA; plano aprovado em 2026-11-24 (decisões abaixo); prazo 30/11; feitos A1.1, G0 e A3; feitas e aprovadas a A4 e a A2 (24/11); A5 sem e com regime medidas e não aprovadas (24/11); opção "só evidência independente" com código pronto e medição s20 pendente (24/11)**
 - **Origem:** `Docs/COBERTURA_FALHAS_CP300.md` ("Caminhos mais curtos"): falhas 01, 05, 08, 09, 11, 20, 23, 25, 30, 32 e 33. Continua a tarefa **33** (passo 3 = A1.1 abaixo).
@@ -2935,7 +2944,7 @@ Nenhum detector de regra existe ainda (A2–A4). A parte 2 só leva o cadastro a
   - **Em execução:** `cadastrar-regras --desativar` ou as chaves de regra desligadas.
   - **No código:** reverter o commit "T43 A5". A migration é só aditiva.
 
-### 44. (Detecção, genérico por cadastro) Balanço de massa do reservatório (falha 07) — ⏳ **ABERTA; plano aprovado em 2026-11-25 (decisões abaixo); prazo 30/11; etapas 44.1 e 44.2 sem commit; `calibrar-balanco` depois de 30/11**
+### 44. (Detecção, genérico por cadastro) Balanço de massa do reservatório (falha 07) — ⏳ **ABERTA; plano aprovado em 2026-11-25 (decisões abaixo); prazo 30/11; etapas 44.1 e 44.2 sem commit; `calibrar-balanco` depois de 30/11; 26/11: 07 parcial (não detectada com o nível baixo no preset 2b), nada muda no balanço; janela mais longa depois da demo**
 - **Origem:** `Docs/COBERTURA_FALHAS_CP300.md`, falha 07 ("Balanço de massa: ΔTAG22 contra (TAG26 − TAG25)"). Mesmos requisitos da tarefa **43**: genérico, nada baseado no simulador, gabarito só no placar, nenhum `"TAGnn"` no código, chave desligada por padrão, evidência independente com decisão por "OU".
 - **Ideia:** a variação do nível tem de bater com entrada − saída. Quando o nível cai mais rápido do que o balanço explica, por um tempo seguido, é anomalia (unilateral: sobra de nível não alarma).
 - **Conferência offline (25/11; scripts em `dados/27_2/balanco/conferencia/`; sem a IAApi; simulador):**
@@ -2965,10 +2974,18 @@ Nenhum detector de regra existe ainda (A2–A4). A parte 2 só leva o cadastro a
   | 44.1 | Migration, modelo, validação, leitor do JSON (`balancoMassa`) e `cadastrar-regras` | ✅ **25/11, commit `9f1d582`** (ver "44.1" abaixo) |
   | 44.2 | Detector, busca das vazões no `PredictionService` (com o `HistoricoCausal`), `--detector-balanco` no replay e testes | ✅ **25/11, commit `90cda7d`**: suíte **1912/1912** (+50); `Compare-Replay` 0 em 12 (`20261125_120338`) e com `-HistoricoCausal` 0 em 12 (`20261125_120748`); mutação (sem a regra de salto) ⇒ 3 testes falham |
   | 44.3 | Medição (6 janelas + preset 2) e placar | ✅ **25/11, aceite atendido** (`dados/27_2/balanco/resumo.md`): 07 às **+9** (TAG22, 21:23); falsos 358 → 358 e 58 → 58; 06 sem mudança; 28 confirmações = conferência; P21 ok; `s20n` = `s20` byte a byte |
+  | 44.3b | Preset 2b (25/11, nível baixo) | ⚠️ **26/11: 07 não detectada** (ver "Preset 2b" abaixo) → cobertura da 07 **parcial**; nada muda no balanço |
   | 44.4 (depois de 30/11) | `calibrar-balanco` | — |
+  | 44.5 (depois da demo) | Avaliar uma janela mais longa para vazamento menor que ~9 m³/h | — |
 
 - **Aceites:** falha 07 detectada (esperado +9 na TAG22); falsos fora 09–13/11 358 → 358 e preset 2 58 → 58; 06 sem mudança; 0 minutos 1 → 0; confirmações = as 28 da conferência; `Compare-Replay.ps1` com 0 diferenças com a chave desligada (12 + 12); suíte completa; busca de `"TAGnn"` = 0.
-- **Riscos:** menor vazamento detectável ~9 m³/h com W = 10 (a mesma falha com o nível baixo pode não ser detectada); cauda de até W min; extravasor e erro de medidor também quebram o balanço; P21 pode excluir a TAG22 na 07 se a média alarmar nela nos 20 min antes; simulador, uma semente, uma injeção.
+- **Preset 2b (26/11; replay offline da base completa, `dados/27_2/preset2b/resumo.md` e `balanco_07.out`): 07 parcial.**
+  - **Nível alto, detectada:** no preset 2 de 18/11, com a TAG22 em 654–792, a 07 é detectada às +9. O déficit de 10 min fica entre −3,1 e −4,7.
+  - **Nível baixo, não detectada:** no preset 2b, com a TAG22 em 454–474, o déficit fica em torno de **−2,8**, contra a tolerância de **2,95**. Há 3 avaliações seguidas só de +24 a +26, então só 1 confirmação (17:46, +26), que o placar mostra como sinal breve.
+  - A conta offline com o cadastro dá os mesmos minutos do replay.
+  - O risco previsto abaixo se confirmou. Que a causa seja o nível baixo é hipótese, não verificada no simulador.
+  - **Decisão da responsável (26/11):** nada muda no balanço. Fica registrado como **parcial**, com a limitação de vazamento menor que ~9 m³/h. Próximo passo (44.5): avaliar uma janela mais longa, depois da demo.
+- **Riscos:** menor vazamento detectável ~9 m³/h com W = 10 (a mesma falha com o nível baixo pode não ser detectada; **confirmado no preset 2b, 26/11**); cauda de até W min; extravasor e erro de medidor também quebram o balanço; P21 pode excluir a TAG22 na 07 se a média alarmar nela nos 20 min antes; simulador, uma semente, uma injeção.
 - **Rollback:** chave em `false`; `cadastrar-regras --desativar`; no código, reverter as etapas (migration só aditiva).
 
 #### 44.1 Cadastro: o que foi feito (2026-11-25, sem commit)
@@ -2983,6 +3000,32 @@ Nenhum detector de regra existe ainda (A2–A4). A parte 2 só leva o cadastro a
 - **Execução (Release):** relacionados **227/227**; **suíte completa 1862/1862** (1803 + 59); `Compare-Replay.ps1 -Configuracao Release -SemBuild` **0 diferenças em 12** (`dados/rc2_rodadas/20261125_113813`) e com `-HistoricoCausal` **0 em 12** (`20261125_114242`); busca de `"TAGnn"` nos arquivos novos e alterados = 0.
 - **Nada lê a tabela na detecção;** nenhum cadastro do PK2 gravado; banco real intocado.
 - **Rollback:** apagar `TagBalancoMassaIa.cs`, `FluxosBalancoMapa.cs`, a migration T44 (+ `Designer`) e os 2 arquivos de teste novos; reverter `AppDbContext.cs`, `AppDbContextModelSnapshot.cs`, `RegrasTagValidacao.cs`, `RegrasTagArquivo.cs`, `CadastroRegrasTag.cs`, `Cp300Replay.cs`, `README.md`, `CadastroRegrasTagTests.cs` e `SomenteEvidenciaLeituraTests.cs`.
+
+#### 43–45.P2b Medição do preset 2b (2026-11-26; replay offline, sem código nem banco)
+
+- **Dados:** `dados/cp300_preset2b_24h.csv`, preset 2 rodado de novo em 25/11 (TAG76 = 1 de **11:00 a 18:29**) com 24 h limpas antes. Faltam só 2 min (08:19 e 10:53), antes do replay. Histórico de 1.438 pontos por tag na janela móvel (o preset 2 de 18/11 tinha 493).
+- **Método:** a rodada `r20b` da 45.5 (base completa: `combr` + congelado, estado, faixa, contador, só regras na TAG34–37, balanço e relação), com o `config/regras/regras_PK2.json`, e o mesmo binário Release (`--no-build`). **Controle:** a mesma base no preset 2 de 18/11 saiu idêntica byte a byte ao `relacao/preset2_r20b.csv`. Saídas em `dados/27_2/preset2b/`.
+- **O simulador inverteu as bombas:** a 01 caiu na B-02, e as falhas 03, 04, 06 e 08 têm a B-01 como alvo. **A detecção funcionou na outra bomba.**
+
+  | Falha | Preset 2b | Preset 2 de 18/11 |
+  |---|---|---|
+  | 01 | **+0, TAG43** (estado, mesmo cadastro) | +0, TAG42 |
+  | 03 | +9, TAG23 | +9, TAG23 |
+  | 04 | **+17, TAG27** | +25, TAG27 |
+  | 06, 08, 12 | não | não |
+  | 07 | **não** (balanço com 1 confirmação, +26; ver tarefa 44) | +9, TAG22 |
+  | Eventos | **3 de 7** | 4 de 7 |
+  | Falsos fora | **47** (TAG26 29, TAG27 4, TAG31 4, TAG32 3, TAG28 2, TAG29 2, TAG30 2, TAG24 1) | 58 |
+
+  - As regras deram 0 falsos fora.
+  - A relação confirma na 03 (+27) e na 04 (+36), depois da detecção atual, como no preset 2 de 18/11.
+  - A 08 agora cai na TAG34 (só regras) e não é pega: é a limitação de inércia térmica da 43.A5.
+- **Decisões da responsável (26/11):**
+  - a 07 fica **parcial** e nada muda no balanço (tarefa 44);
+  - a TAG23 = TAG42 + TAG43 fica **fechada como não aplicada** (tarefa 42).
+- **Limitações:**
+  - simulador, uma semente, uma injeção por falha; replay, não a IA real;
+  - com as bombas e o nível diferentes, o preset 2b não repete exatamente o preset 2 de 18/11.
 
 ### 45. (Produto + detecção, genérico por cadastro) Relação entre tags, configurável pelo cliente — ⏳ **PLANO aprovado em 2026-11-25 (ordem 45.1 → 45.2 → 45.5 → 45.3 → 45.4 → 45.6 → 45.7); feitas 45.1, 45.2 (+ 45.2b) e 45.5 em 25/11: aceite atendido, falha 21 detectada às +22 no replay; 45.3 (calibração e prévia pela API, sem gravar) e 45.4 (aplicar, versões e voltar) feitas em 25/11.** Faltam 45.6 e 45.7, cada uma com aprovação própria. A validação com outra rodada do preset 3 continua pendente (depois da demo)
 
