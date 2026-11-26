@@ -3697,6 +3697,34 @@ Pedido pela tela: mostrar "Bomba B-01 = Operando" em vez de "= 2". **Nome:** o c
   - busca de `"TAGnn"` em `Services`, `src`, `Controllers`, `Models`, `Configuration`, `Data`, `DTOs` e `Migrations` = **0**.
 - **Rollback:** reverter o commit "T46.1". Num banco onde a migration tiver sido aplicada: `dotnet ef database update T45_5_RotulosEstados` (tira só as colunas).
 
+#### 46.2 (E2) Detector da relação dinâmica: o que foi feito (2026-11-26; commit "T46.2", sem push)
+
+- **Detector** (`RelacaoTagsDetector`): com `TauMinutos`, caminho dinâmico. Sem τ, o caminho da 45 fica sem mudança.
+  - **Sem memória entre ciclos:** o previsto começa no real no início do trecho, 5 τ antes das janelas (`AquecimentoTaus` = 5, `AquecimentoMaximoMinutos` = 1440). Depois anda `1/τ` até o equilíbrio `Intercepto + Σ coef × entrada^p`.
+  - Minuto sem alguma tag, fora da condição ou fora do domínio do expoente ⇒ o previsto recomeça no real no minuto válido seguinte.
+  - **Descontinuidade** (sentido `queda`, `subida` ou `ambos`): passo de 1 min `e = [y(m) − y(m−1)] − [Eq(m) − y(m−1)] / τ` além de `multiplicador × Sigma1Minuto` (padrão 8) ⇒ o previsto recomeça no real.
+    - A relação fica não aplicável por `BloqueioDescontinuidadeMinutos` (10); a confirmação exige as avaliações seguidas aplicáveis, como na conferência.
+  - Desvio, tolerância, persistência e último minuto (45.2b): iguais aos da estática.
+  - A classificação de dado faltando, fora da condição e fora do domínio na janela atual é a mesma da estática.
+  - **Mensagens:**
+    - alarme: "… acima do previsto por TAG^2 com resposta lenta (τ 20 min) nos últimos 10 min …";
+    - descontinuidade: "Descontinuidade em X às HH:MM: variação de −50 em 1 min além do limite de 3 que a relação permite (sentido: queda). Previsto recomeçado no valor real; relação não aplicável até HH:MM.";
+    - previsto recomeçado dentro da janela (início do histórico ou minuto faltando).
+  - **Métricas só da dinâmica:** `tauMinutos`, `minutosAquecimento`, `limiteDescontinuidade` e `passoAtual`.
+- **Carregador** (`PredictionContextLoader`): lê `TauMinutos`, `SentidoDescontinuidade` e `MultiplicadorDescontinuidade` e calcula o limite (multiplicador da linha ou da chave × `Sigma1Minuto`).
+  - Linha dinâmica incoerente (sentido sem τ, sentido inválido, τ fora de [1, 2000], multiplicador sem sentido) ⇒ só ela fica de fora, com log.
+  - **Banco com a T45 e sem a T46:** a consulta falha no banco (`DbException`) e cai na leitura da T45, com as relações estáticas e as outras regras da tag preservadas (teste).
+- **Séries** (`SeriesRegrasService`): com τ, o trecho das entradas e da condição inclui o aquecimento + 1 min.
+- **Replay:** a recusa provisória da T46.1 saiu; relações dinâmicas são gravadas e avaliadas. README §2.7.
+- **Aceite:**
+  - **sem τ:** `Compare-Replay` **0 em 12** (`dados/rc2_rodadas/20261126_150627`) e com `-HistoricoCausal` **0 em 12** (`20261126_151028`). **Medições da T45 idênticas:** as 6 janelas da `r20b` e a `p2b`, reexecutadas pelas linhas gravadas, com **CSV igual byte a byte em 7 de 7** (`dados/27_2/t46_2/regressao_t45.out`);
+  - **reprodução da conferência em Python:** replay só com a TAG34–37, as 4 relações de temperatura num arquivo de teste (`dados/27_2/t46_2/regras_teste_T46_2.json`: `TAG27^2`/`TAG28^2`, coef = b/100, intercepto, τ, σ1 do passo e tolerância do `aprendido_P1P2.json`, `queda`, 8) e as mesmas 7 janelas. Alarme da relação igual à coluna `modelo` do `medir_queda_minutos.csv` em **12.108 de 12.108 minutos-tag (0 diferenças; 104 alarmes nos dois)** (`comparar.out`);
+  - **suíte completa 2274/2274** (19 testes novos em `RelacaoDinamicaDetectorTests`; o teste do replay que esperava a recusa passou a conferir a aceitação);
+  - busca de `"TAGnn"` = 0; `ia_config.db*` com o mesmo SHA-256 antes e depois.
+- **Mutações temporárias**, com o arquivo restaurado e conferido (`cmp`): sentido ignorado ⇒ 2 falham; descontinuidade sem recomeço do previsto ⇒ 1 falha.
+- **Ainda não feito (E3, 27/11 à tarde):** as 4 relações no `config/regras/regras_PK2.json` e a medição com o placar, junto com os dados da validação cega (46.V).
+- **Rollback:** reverter o commit "T46.2" volta ao estado da T46.1 (cadastro aceito; replay recusa relações dinâmicas; detector só estático). Relação sem τ não muda em nada em nenhum dos dois.
+
 #### 46.V Validação cega com injeção manual (27/11; protocolo e script gravados em 26/11, antes do dado)
 
 - **Objetivo:** validar sem conhecer os resultados o modelo com corrente e a regra de queda, já fixados (`medir_queda.py`, hash de 26/11 em `queda.sha256`), com uma injeção manual da 09 e uma da 08.

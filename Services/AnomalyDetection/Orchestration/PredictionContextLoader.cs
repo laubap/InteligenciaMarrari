@@ -178,16 +178,7 @@ public sealed class PredictionContextLoader
             var relacoes = new List<RegraRelacaoTags>();
             if (_regras.RelacaoTagsPara(clienteId))
             {
-                var linhas = _context.TagsRelacoesIa.AsNoTracking()
-                    .Where(x => x.ClienteId == clienteId && x.TagName == tagName && x.Ativo)
-                    .OrderBy(x => x.Id)
-                    .Select(x => new
-                    {
-                        x.Nome, x.Entradas, x.Intercepto, x.ToleranciaDesvio, x.CondicaoEstado,
-                        x.JanelaMinutos, x.PersistenciaMinutos,
-                        Equipamento = x.EquipamentoIa != null ? x.EquipamentoIa.Nome : null
-                    })
-                    .ToList();
+                var linhas = LerRelacoes(clienteId, tagName);
                 foreach (var linha in linhas)
                 {
                     CondicaoEstadoMapa? condicao = null;
@@ -196,7 +187,8 @@ public sealed class PredictionContextLoader
                          !CondicaoEstadoMapa.TryParse(linha.CondicaoEstado, out condicao, out _)) ||
                         !(double.IsFinite(linha.ToleranciaDesvio) && linha.ToleranciaDesvio > 0) ||
                         !double.IsFinite(linha.Intercepto) ||
-                        linha.JanelaMinutos is < 1 || linha.PersistenciaMinutos is < 1)
+                        linha.JanelaMinutos is < 1 || linha.PersistenciaMinutos is < 1 ||
+                        !DinamicaValida(linha))
                     {
                         Console.WriteLine(
                             $"RELACAO ENTRE TAGS NAO APLICADA (linha invalida) Cliente={clienteId} Tag={tagName} Relacao={linha.Nome}");
@@ -205,7 +197,16 @@ public sealed class PredictionContextLoader
 
                     var regra = new RegraRelacaoTags(
                         linha.Nome, entradas!, linha.Intercepto, linha.ToleranciaDesvio, condicao,
-                        linha.JanelaMinutos, linha.PersistenciaMinutos, linha.Equipamento);
+                        linha.JanelaMinutos, linha.PersistenciaMinutos, linha.Equipamento)
+                    {
+                        // BACKLOG 46 (T46.2): nulos na relação estática (caminho da 45 sem mudança).
+                        TauMinutos = linha.TauMinutos,
+                        SentidoDescontinuidade = linha.SentidoDescontinuidade,
+                        LimiteDescontinuidade = linha.SentidoDescontinuidade is null
+                            ? null
+                            : (linha.MultiplicadorDescontinuidade ?? _regras.RelacaoTags.MultiplicadorDescontinuidadePadrao) *
+                              linha.Sigma1Minuto
+                    };
                     var proibida = regra.TagsAuxiliares.FirstOrDefault(t => _regras.TagProibida(clienteId, t));
                     if (proibida is not null)
                     {
@@ -234,6 +235,69 @@ public sealed class PredictionContextLoader
             return null;
         }
     }
+
+    /// <summary>
+    /// BACKLOG 45/46: linhas ativas da relação da tag prevista, em ordem de Id.
+    /// Lê as colunas da T46 (relação dinâmica); num banco com a T45 e sem a
+    /// T46, a consulta falha no banco e cai na leitura da T45 (todas as
+    /// relações estáticas, como antes), sem derrubar as outras regras da tag.
+    /// </summary>
+    private List<LinhaRelacaoLida> LerRelacoes(string clienteId, string tagName)
+    {
+        var consulta = _context.TagsRelacoesIa.AsNoTracking()
+            .Where(x => x.ClienteId == clienteId && x.TagName == tagName && x.Ativo)
+            .OrderBy(x => x.Id);
+        try
+        {
+            return consulta
+                .Select(x => new LinhaRelacaoLida(
+                    x.Nome, x.Entradas, x.Intercepto, x.Sigma1Minuto, x.ToleranciaDesvio, x.CondicaoEstado,
+                    x.JanelaMinutos, x.PersistenciaMinutos, x.EquipamentoIa != null ? x.EquipamentoIa.Nome : null,
+                    x.TauMinutos, x.SentidoDescontinuidade, x.MultiplicadorDescontinuidade))
+                .ToList();
+        }
+        catch (System.Data.Common.DbException ex)
+        {
+            Console.WriteLine(
+                $"RELACAO ENTRE TAGS: COLUNAS DA T46 NAO LIDAS (relacoes lidas como estaticas) Cliente={clienteId} Tag={tagName} Erro={ex.Message}");
+            return consulta
+                .Select(x => new LinhaRelacaoLida(
+                    x.Nome, x.Entradas, x.Intercepto, x.Sigma1Minuto, x.ToleranciaDesvio, x.CondicaoEstado,
+                    x.JanelaMinutos, x.PersistenciaMinutos, x.EquipamentoIa != null ? x.EquipamentoIa.Nome : null,
+                    null, null, null))
+                .ToList();
+        }
+    }
+
+    /// <summary>BACKLOG 46: τ, sentido e limite coerentes (a linha inválida fica de fora).</summary>
+    private static bool DinamicaValida(LinhaRelacaoLida linha)
+    {
+        if (linha.TauMinutos is null)
+            return linha.SentidoDescontinuidade is null;
+        if (!(double.IsFinite(linha.TauMinutos.Value) &&
+              linha.TauMinutos.Value >= RegrasTagValidacao.TauMinimoMinutos &&
+              linha.TauMinutos.Value <= RegrasTagValidacao.TauMaximoMinutos))
+            return false;
+        if (linha.SentidoDescontinuidade is null)
+            return linha.MultiplicadorDescontinuidade is null;
+        var multiplicadorOk = linha.MultiplicadorDescontinuidade is not { } m || (double.IsFinite(m) && m > 0);
+        return SentidoDescontinuidadeRelacao.EhValido(linha.SentidoDescontinuidade) &&
+               double.IsFinite(linha.Sigma1Minuto) && linha.Sigma1Minuto > 0 && multiplicadorOk;
+    }
+
+    private sealed record LinhaRelacaoLida(
+        string Nome,
+        string Entradas,
+        double Intercepto,
+        double Sigma1Minuto,
+        double ToleranciaDesvio,
+        string? CondicaoEstado,
+        int? JanelaMinutos,
+        int? PersistenciaMinutos,
+        string? Equipamento,
+        double? TauMinutos,
+        string? SentidoDescontinuidade,
+        double? MultiplicadorDescontinuidade);
 }
 
 public sealed record PredictionOperationalContextLoadResult(

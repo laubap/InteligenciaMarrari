@@ -140,16 +140,18 @@ public sealed partial class Cp300OfflineReplayTests
     [Theory]
     [InlineData("\"tauMinutos\": 30,")]
     [InlineData("\"tauMinutos\": 30, \"sentidoDescontinuidade\": \"queda\",")]
-    public async Task Relacao_Dinamica_RecusadaAteAT46_2(string campos)
+    public async Task Relacao_Dinamica_AceitaEAvaliadaPeloReplay(string campos)
     {
-        // BACKLOG 46 (T46.1): o cadastro aceita τ e o sentido, mas o detector só os avalia a partir da T46.2.
+        // BACKLOG 46 (T46.2): a relação com τ (e descontinuidade) é gravada e avaliada pelo detector.
         var input = WriteCsvRelacao();
         var regras = Escrever("regras-relacao-tau.json", RegrasRelacao.Replace("\"intercepto\": 10,", "\"intercepto\": 10, " + campos));
+        var saida = Path.Combine(_root, "relacao-tau.csv");
+        var log = new StringWriter();
 
-        var ex = await Assert.ThrowsAsync<FormatException>(() => Cp300Replay.RunAsync(
-            Options(input, Path.Combine(_root, "relacao-tau.csv"), tags: ["TAG25"]) with { RegrasPath = regras, DetectorRelacao = true }));
+        await Cp300Replay.RunAsync(Options(input, saida, tags: ["TAG25"]) with { RegrasPath = regras, DetectorRelacao = true, Log = log });
 
-        Assert.Contains("Relacao dinamica (tauMinutos/sentidoDescontinuidade) ainda nao e avaliada pelo replay (vem na T46.2): TAG25/Vazão pela potência.", ex.Message);
+        Assert.Contains(", relacao entre tags 1", log.ToString());
+        Assert.Contains(File.ReadLines(saida), l => l.Contains("Relação entre tags", StringComparison.Ordinal));
     }
 
     /// <summary>

@@ -233,8 +233,40 @@ public sealed class RelacaoTagsOptions :
     /// </summary>
     public double ToleranciaCondicao { get; set; } = 0.001;
 
+    /// <summary>
+    /// BACKLOG 46 (T46.2): relação dinâmica, sem memória entre ciclos. O
+    /// previsto começa no valor real <c>AquecimentoTaus × τ</c> minutos antes
+    /// das janelas avaliadas (5 τ: a diferença inicial cai para e⁻⁵ ≈ 0,7 %).
+    /// </summary>
+    public double AquecimentoTaus { get; set; } = 5;
+
+    /// <summary>Limite do aquecimento, em minutos (τ grande não busca mais que isto).</summary>
+    public int AquecimentoMaximoMinutos { get; set; } = 1440;
+
+    /// <summary>Multiplicador de <c>Sigma1Minuto</c> da descontinuidade, quando a linha não define.</summary>
+    public double MultiplicadorDescontinuidadePadrao { get; set; } = 8;
+
+    /// <summary>Minutos em que a relação fica não aplicável a partir de uma descontinuidade.</summary>
+    public int BloqueioDescontinuidadeMinutos { get; set; } = 10;
+
+    /// <summary>Minutos de aquecimento do previsto para um τ (pelo menos 1, no máximo o limite).</summary>
+    public int MinutosAquecimento(double tauMinutos) =>
+        (int)Math.Min(AquecimentoMaximoMinutos, Math.Max(1, Math.Ceiling(AquecimentoTaus * tauMinutos)));
+
     public override IEnumerable<string> ValidarParametros()
     {
+        if (!double.IsFinite(AquecimentoTaus) || AquecimentoTaus < 1 || AquecimentoTaus > 20)
+            yield return "RelacaoTags.AquecimentoTaus deve estar entre 1 e 20.";
+
+        if (AquecimentoMaximoMinutos < 1 || AquecimentoMaximoMinutos > 10080)
+            yield return "RelacaoTags.AquecimentoMaximoMinutos deve estar entre 1 e 10080.";
+
+        if (!double.IsFinite(MultiplicadorDescontinuidadePadrao) || MultiplicadorDescontinuidadePadrao <= 0)
+            yield return "RelacaoTags.MultiplicadorDescontinuidadePadrao deve ser finito e > 0.";
+
+        if (BloqueioDescontinuidadeMinutos < 1 || BloqueioDescontinuidadeMinutos > 1440)
+            yield return "RelacaoTags.BloqueioDescontinuidadeMinutos deve estar entre 1 e 1440.";
+
         if (JanelaMinutosPadrao < 1 || JanelaMinutosPadrao > 1440)
             yield return "RelacaoTags.JanelaMinutosPadrao deve estar entre 1 e 1440.";
 

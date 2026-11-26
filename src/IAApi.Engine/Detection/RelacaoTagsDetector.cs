@@ -140,12 +140,23 @@ public sealed class RelacaoTagsDetector : IDetectorDeRegraCadastrada
             ["relacoesConfirmadas"] = aplicaveis.Count(a => a.Confirmada),
             ["relacaoConfirmada"] = confirmado ? 1 : 0
         };
+        // BACKLOG 46 (T46.2): métricas só da relação dinâmica (a estática não muda).
+        if (decisiva.Tau is { } tauDecisiva)
+        {
+            metricas["tauMinutos"] = tauDecisiva;
+            metricas["minutosAquecimento"] = decisiva.MinutosAquecimento;
+            if (regra.LimiteDescontinuidade is { } limite)
+                metricas["limiteDescontinuidade"] = limite;
+            if (decisiva.PassoAtual is { } passo)
+                metricas["passoAtual"] = passo;
+        }
 
         var nome = string.IsNullOrWhiteSpace(regra.Equipamento)
             ? $"\"{regra.Nome}\""
             : $"\"{regra.Nome}\" ({regra.Equipamento})";
         // BACKLOG 46: "tag^p" quando o expoente não é 1 (sem expoente, o texto de antes).
-        var entradas = string.Join(", ", regra.Entradas.Entradas.Select(e => e.Termo()));
+        var entradas = string.Join(", ", regra.Entradas.Entradas.Select(e => e.Termo())) +
+                       (regra.TauMinutos is { } tauTexto ? $" com resposta lenta (τ {Numero(Math.Round(tauTexto, 2))} min)" : "");
         var cadastro = $"tolerância ±{Numero(regra.ToleranciaDesvio)}, janela de {decisiva.Janela} min, " +
                        $"{decisiva.Persistencia} avaliação(ões) seguida(s)";
         var lado = decisiva.Desvio > 0 ? "acima" : "abaixo";
@@ -190,7 +201,13 @@ public sealed class RelacaoTagsDetector : IDetectorDeRegraCadastrada
         int Seguidas,
         bool UltimoMinutoFora,
         string Explicacao,
-        string? Motivo);
+        string? Motivo)
+    {
+        // BACKLOG 46 (T46.2): só na relação dinâmica.
+        public double? Tau { get; init; }
+        public int MinutosAquecimento { get; init; }
+        public double? PassoAtual { get; init; }
+    }
 
     private AvaliacaoRelacao Avaliar(
         RegraRelacaoTags regra,
@@ -256,6 +273,11 @@ public sealed class RelacaoTagsDetector : IDetectorDeRegraCadastrada
                     DetectorDiagnosticReasonCodes.DetectorReturnedNotApplicable);
         }
 
+        // BACKLOG 46 (T46.2): relação dinâmica (a janela atual já tem todas as
+        // tags, a condição e o domínio; daqui em diante o previsto tem memória).
+        if (regra.TauMinutos is { } tau)
+            return AvaliarDinamica(regra, t, prevista, series, tagPrevista, janela, persistencia, tau, NaoAvaliavel);
+
         var seguidas = 0;
         for (var k = 0; k < persistencia; k++)
         {
@@ -276,6 +298,172 @@ public sealed class RelacaoTagsDetector : IDetectorDeRegraCadastrada
         return new AvaliacaoRelacao(
             regra, true, seguidas >= persistencia && ultimoMinutoFora, atual.Desvio, previstoAtual, janela, persistencia,
             seguidas, ultimoMinutoFora, "", null);
+    }
+
+    /// <summary>
+    /// BACKLOG 46 (T46.2): relação dinâmica, sem memória entre ciclos. O
+    /// previsto começa no valor real no início do trecho (aquecimento de
+    /// <c>AquecimentoTaus × τ</c> minutos antes das janelas) e, a cada minuto,
+    /// anda <c>1/τ</c> do caminho até o equilíbrio
+    /// (<c>Intercepto + Σ coeficiente × entrada^p</c>). Minuto sem alguma tag,
+    /// fora da condição ou fora do domínio ⇒ o previsto recomeça no real no
+    /// minuto válido seguinte (esse minuto não tem resíduo).
+    /// Descontinuidade (com o sentido cadastrado): passo de 1 min
+    /// <c>e = [y(m) − y(m−1)] − [Eq(m) − y(m−1)] / τ</c> além do limite ⇒ o
+    /// previsto recomeça no real em m e a relação fica não aplicável por
+    /// <c>BloqueioDescontinuidadeMinutos</c>; a confirmação exige as
+    /// <c>PersistenciaMinutos</c> avaliações seguidas aplicáveis.
+    /// Desvio, tolerância, persistência e último minuto: como na relação estática.
+    /// </summary>
+    private AvaliacaoRelacao AvaliarDinamica(
+        RegraRelacaoTags regra,
+        DateTime t,
+        Dictionary<DateTime, double> prevista,
+        Dictionary<string, Dictionary<DateTime, double>> series,
+        string tagPrevista,
+        int janela,
+        int persistencia,
+        double tau,
+        Func<string, string, AvaliacaoRelacao> naoAvaliavel)
+    {
+        var aquecimento = _options.MinutosAquecimento(tau);
+        var inicio = t - (aquecimento + janela + persistencia) * Minuto;
+        var bloqueio = _options.BloqueioDescontinuidadeMinutos;
+
+        var residuos = new Dictionary<DateTime, double>();
+        var descontinuidades = new List<(DateTime Minuto, double Passo)>();
+        double? previsto = null;
+        DateTime? recomeco = null;
+        double? passoAtual = null;
+        for (var m = inicio; m <= t; m += Minuto)
+        {
+            if (!prevista.TryGetValue(m, out var y) || !MinutoValido(regra, series, m))
+            {
+                previsto = null;
+                continue;
+            }
+
+            var equilibrio = Previsto(regra, series, m);
+            double? passo = prevista.TryGetValue(m - Minuto, out var anterior)
+                ? (y - anterior) - (equilibrio - anterior) / tau
+                : null;
+            if (m == t)
+                passoAtual = passo;
+            if (passo is { } e && EhDescontinuidade(regra, e))
+            {
+                descontinuidades.Add((m, e));
+                previsto = y;
+                recomeco = m;
+                continue;
+            }
+
+            if (previsto is null)
+            {
+                previsto = y;
+                recomeco = m;
+                continue;
+            }
+
+            previsto += (equilibrio - previsto.Value) / tau;
+            residuos[m] = y - previsto.Value;
+        }
+
+        // Descontinuidade nos últimos (bloqueio + persistência − 1) minutos ⇒ não aplicável.
+        var limiteBloqueio = t - (bloqueio + persistencia - 2) * Minuto;
+        if (descontinuidades.LastOrDefault(d => d.Minuto >= limiteBloqueio) is { Minuto: var dm, Passo: var dp } &&
+            dm != default)
+        {
+            var ate = dm + (bloqueio + persistencia - 2) * Minuto;
+            return naoAvaliavel(
+                $"Descontinuidade em {tagPrevista} às {dm:HH:mm}: variação de {Numero(Math.Round(dp, 2))} em 1 min além do " +
+                $"limite de {Numero(Math.Round(regra.LimiteDescontinuidade!.Value, 2))} que a relação permite " +
+                $"(sentido: {regra.SentidoDescontinuidade}). Previsto recomeçado no valor real; relação não aplicável " +
+                $"até {ate:HH:mm}.",
+                DetectorDiagnosticReasonCodes.DetectorReturnedNotApplicable);
+        }
+
+        double? Desvio(DateTime fim)
+        {
+            var soma = 0.0;
+            for (var m = fim - (janela - 1) * Minuto; m <= fim; m += Minuto)
+            {
+                if (!residuos.TryGetValue(m, out var r))
+                    return null;
+                soma += r;
+            }
+
+            return soma / janela;
+        }
+
+        if (Desvio(t) is not { } desvio)
+        {
+            var semHistorico = !prevista.Keys.Any(m => m < (recomeco ?? t));
+            return naoAvaliavel(
+                $"Previsto da relação recomeçado no valor real em {recomeco:yyyy-MM-dd HH:mm} " +
+                (semHistorico ? "(início do histórico)" : "(minuto faltando ou fora da condição antes)") +
+                $"; relação dos últimos {janela} min não avaliada.",
+                semHistorico
+                    ? DetectorDiagnosticReasonCodes.InsufficientHistory
+                    : DetectorDiagnosticReasonCodes.NoContiguousHistory);
+        }
+
+        var seguidas = 0;
+        for (var k = 0; k < persistencia; k++)
+        {
+            if (Desvio(t - k * Minuto) is not { } d || !(Math.Abs(d) > regra.ToleranciaDesvio))
+                break;
+            seguidas++;
+        }
+
+        var residuoAtual = residuos[t];
+        var ultimoMinutoFora = Math.Abs(residuoAtual) > regra.ToleranciaDesvio && residuoAtual > 0 == desvio > 0;
+        var primeiro = prevista.Keys.Where(m => m >= inicio).DefaultIfEmpty(t).Min();
+        return new AvaliacaoRelacao(
+            regra, true, seguidas >= persistencia && ultimoMinutoFora, desvio, previsto!.Value, janela, persistencia,
+            seguidas, ultimoMinutoFora, "", null)
+        {
+            Tau = tau,
+            // Minutos simulados antes das janelas (= o aquecimento quando o histórico cobre o trecho).
+            MinutosAquecimento = (int)Math.Round((t - primeiro).TotalMinutes) - janela - persistencia,
+            PassoAtual = passoAtual
+        };
+    }
+
+    /// <summary>BACKLOG 46: todas as entradas presentes, condição verdadeira e valores no domínio do expoente.</summary>
+    private bool MinutoValido(
+        RegraRelacaoTags regra,
+        Dictionary<string, Dictionary<DateTime, double>> series,
+        DateTime m)
+    {
+        foreach (var entrada in regra.Entradas.Entradas)
+        {
+            if (!series[entrada.Tag].TryGetValue(m, out var x) || !double.IsFinite(entrada.Aplicar(x)))
+                return false;
+        }
+
+        if (regra.Condicao is { } condicao)
+        {
+            foreach (var c in condicao.Condicoes)
+            {
+                if (!series[c.Tag].TryGetValue(m, out var estado) || Math.Abs(estado - c.Valor) > _options.ToleranciaCondicao)
+                    return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool EhDescontinuidade(RegraRelacaoTags regra, double passo)
+    {
+        if (regra.SentidoDescontinuidade is not { } sentido || regra.LimiteDescontinuidade is not { } limite)
+            return false;
+        return sentido switch
+        {
+            "queda" => passo < -limite,
+            "subida" => passo > limite,
+            "ambos" => Math.Abs(passo) > limite,
+            _ => false
+        };
     }
 
     private enum SituacaoJanela

@@ -80,6 +80,18 @@ public sealed record RegraRelacaoTags(
 
     /// <summary>Motivo de as séries não estarem disponíveis (busca falhou).</summary>
     public string? FalhaSeries { get; init; }
+
+    /// <summary>
+    /// BACKLOG 46 (T46.2): constante de tempo em minutos. Nula = relação
+    /// estática (o caminho da BACKLOG 45, sem nenhuma mudança).
+    /// </summary>
+    public double? TauMinutos { get; init; }
+
+    /// <summary>BACKLOG 46: sentido da descontinuidade (<c>queda</c>, <c>subida</c>, <c>ambos</c>); nulo = desligada.</summary>
+    public string? SentidoDescontinuidade { get; init; }
+
+    /// <summary>BACKLOG 46: limite do passo de 1 min, na unidade da prevista (multiplicador × Sigma1Minuto).</summary>
+    public double? LimiteDescontinuidade { get; init; }
 }
 
 /// <summary>

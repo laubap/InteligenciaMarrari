@@ -104,9 +104,12 @@ public sealed class SeriesRegrasService
         string tagName,
         DateTime agora)
     {
+        // BACKLOG 46 (T46.2): relação dinâmica busca também o aquecimento do
+        // previsto (e 1 minuto antes, para o passo do primeiro minuto).
         var minutos = regras.Relacoes.Max(r =>
             (r.JanelaMinutos ?? _padroesRelacao.JanelaMinutosPadrao) +
-            (r.PersistenciaMinutos ?? _padroesRelacao.PersistenciaMinutosPadrao));
+            (r.PersistenciaMinutos ?? _padroesRelacao.PersistenciaMinutosPadrao) +
+            (r.TauMinutos is { } tau ? _padroesRelacao.MinutosAquecimento(tau) + 1 : 0));
         var inicio = agora.AddMinutes(-minutos);
         var tags = regras.Relacoes.SelectMany(r => r.TagsAuxiliares).Distinct(StringComparer.OrdinalIgnoreCase);
 
