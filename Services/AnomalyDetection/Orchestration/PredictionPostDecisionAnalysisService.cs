@@ -65,7 +65,8 @@ public sealed class PredictionPostDecisionAnalysisService
             bool multivariatePromotionApplied,
             MultivariateDecisionEvidence?
                 multivariateOperationalEvidence,
-            PredictionRawHistorySnapshot? rawHistorySnapshot = null)
+            PredictionRawHistorySnapshot? rawHistorySnapshot = null,
+            DetectorResult? resultadoDetector = null)
     {
         var analiseRelacionadas =
             await PerformanceDiagnostics.MeasureAsync(
@@ -149,7 +150,12 @@ public sealed class PredictionPostDecisionAnalysisService
                     contexto,
                     riscoProcesso,
                     multivariateOperationalEvidence)
-                : PredictionResponseFormatter.MontarMensagemCliente(
+                : PredictionResponseFormatter.MontarMensagemRegraConfirmada(
+                    request,
+                    contexto,
+                    ehAnomalia,
+                    resultadoDetector?.DetalhesDetectores)
+                  ?? PredictionResponseFormatter.MontarMensagemCliente(
                     request,
                     contexto,
                     ehAnomalia,

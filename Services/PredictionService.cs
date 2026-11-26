@@ -293,7 +293,8 @@ public class PredictionService
                         resultadoInterpretacao,
                         multivariatePromotionApplied,
                         multivariateOperationalEvidence,
-                        preparation.RawHistorySnapshot));
+                        preparation.RawHistorySnapshot,
+                        resultadoDetector));
 
                 cancellationToken.ThrowIfCancellationRequested();
 

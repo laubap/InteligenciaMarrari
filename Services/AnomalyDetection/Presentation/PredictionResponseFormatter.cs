@@ -87,6 +87,64 @@ public static class PredictionResponseFormatter
             "operacional da tag.";
     }
 
+    /// <summary>
+    /// BACKLOG 43 (G1): quando a leitura é anomalia e algum detector de
+    /// evidência independente (estado, faixa, contador, congelado, balanço,
+    /// relação) confirmou, a mensagem passa a ser
+    /// <c>{descrição da tag}: {frase da regra}</c>, com as ações recomendadas
+    /// do <see cref="TagContextoIa"/> no fim, quando houver. A frase é a
+    /// <c>Explicacao</c> que o próprio detector monta só com o cadastro.
+    /// Devolve <c>null</c> quando nenhuma regra confirmou (o chamador usa a
+    /// mensagem de hoje). Só texto: não muda a decisão nem o contrato.
+    /// </summary>
+    public static string? MontarMensagemRegraConfirmada(
+        AnomaliaRequest request,
+        TagContextoIa? contexto,
+        bool ehAnomalia,
+        IEnumerable<DetectorDebugItem>? detalhesDetectores)
+    {
+        if (!ehAnomalia || detalhesDetectores is null)
+        {
+            return null;
+        }
+
+        var frases =
+            detalhesDetectores
+                .Where(x =>
+                    x.EvidenceRole == DetectorEvidenceRole.IndependentEvidence &&
+                    x.Aplicavel &&
+                    x.VotouAnomalia &&
+                    !string.IsNullOrWhiteSpace(x.Explicacao))
+                .Select(x => x.Explicacao.Trim())
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+
+        if (frases.Count == 0)
+        {
+            return null;
+        }
+
+        var descricaoTag =
+            !string.IsNullOrWhiteSpace(
+                contexto?.Descricao)
+                ? contexto.Descricao.Trim()
+                : request.TagName;
+
+        var mensagem =
+            $"{descricaoTag}: {string.Join(" ", frases)}";
+
+        var acoes =
+            LerLista(contexto?.AcoesRecomendadas);
+
+        if (acoes.Count > 0)
+        {
+            mensagem +=
+                $" Ações recomendadas: {string.Join("; ", acoes)}.";
+        }
+
+        return mensagem;
+    }
+
     public static List<string> LerLista(
         string? json)
     {
