@@ -130,7 +130,10 @@ Roda na mesma cópia (`$W\ensaio`), com as chaves ligadas, depois da A8. A A9 tr
 
 Roda na cópia, com as chaves ligadas e a tela aberta em "Anomalias". A injeção é feita **pelo operador, no simulador**, com autorização no dia. A IAApi nunca escreve no CLP.
 
-- [ ] Falha escolhida no dia, entre as **detectadas** de [DEMO_COBERTURA_22.md](DEMO_COBERTURA_22.md): `____`. Tempo esperado pela tabela: `+___ min`.
+- [ ] **Candidata principal: 10 (desbalanceamento) em rampa de 40 min**, como no preset 6 (bomba principal, 900 ‰). Tempo esperado: **+7** (no preset 6, com a falha a 161 ‰; seção "A IA percebe antes" de [DEMO_COBERTURA_22.md](DEMO_COBERTURA_22.md)).
+- [ ] No primeiro alarme da 10, conferir: **severidade baixa** no gabarito (TAG63/67/71 do slot ocupado; anotar: `____ ‰`, esperado bem abaixo de 1000) e **valores dentro da faixa** (nenhum alarme de faixa válida nem bomba em Falha; o alarme vem da média).
+- [ ] **Reserva: 01 (parada inesperada), +0.** Quando usar: [PLANO_B_DEMO.md](PLANO_B_DEMO.md), item 4.
+- [ ] Falha injetada no dia: `____`. Tempo esperado pela tabela: `+___ min`.
 - [ ] Antes de injetar: nenhuma outra falha ou preset em curso (TAG73 = 0) e simulador em operação normal há pelo menos 20 min. Parâmetros de injeção: os do preset em que a falha aparece; a tabela de registros está no protocolo 46.V do BACKLOG.
 - [ ] **Hora da injeção:** `__:__` (no relógio e no gabarito: TAG73 = 1).
 - [ ] **Hora do primeiro alarme na tela:** `__:__` (tag `____`, regra ou média `____`). Atraso: `___ min`, contra `+___` na tabela.

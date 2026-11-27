@@ -59,6 +59,26 @@ Versão de 27/11/2026. Resume `Docs/COBERTURA_FALHAS_CP300.md` e as tarefas 43 a
 - **Falha de comunicação percebida em 1 minuto** pelo contador de vida do CLP.
 - **Tudo por cadastro:** nenhuma tag fixa no código. Outro cliente usa as mesmas regras só cadastrando os equipamentos.
 
+## A IA percebe antes
+
+**Em 7 das 19 detecções, a IA alarmou com a falha ainda entre 16 % e 56 % da força máxima, com o equipamento operando e todos os valores dentro da faixa — quando um alarme tradicional por limite de faixa não teria disparado.**
+
+| Falha | Onde | Rampa | Tempo até detectar | Força da falha no alarme | Como a IA percebeu |
+|---|---|---|---|---|---|
+| 03 Filtro de sucção entupindo | Preset 2 (18/11) | 30 min | +9 | 284 ‰ | média estatística |
+| 03 Filtro de sucção entupindo | Preset 2b (25/11) | 30 min | +9 | 284 ‰ | média estatística |
+| 04 Desgaste do rotor | Preset 2 (18/11) | 40 min | +25 | 445 ‰ | média por estado das bombas |
+| 04 Desgaste do rotor | Preset 2b (25/11) | 40 min | +17 | 305 ‰ | média por estado das bombas |
+| 10 Desbalanceamento da bomba | Preset 6 (11/11) | 40 min | +7 | **161 ‰** | média por estado das bombas |
+| 09 Falta de lubrificação no mancal | Injeção manual (27/11) | 40 min | +29 | 558 ‰ | média por estado das bombas (vibração) |
+| 21 Medidor de vazão desviando | Preset 3 (13/11) | 40 min | +22 | 335 ‰ | relação entre tags |
+
+- **19 detecções** = falhas detectadas nos replays dos presets 2, 2b, 3 e 6 (configuração completa, T46.3a) e na medição de 27/11. A mesma falha conta uma vez por rodada.
+- **Força da falha:** severidade marcada pelo simulador no minuto do primeiro alarme; 1000 ‰ = força máxima. As 7 estavam na rampa, ainda subindo.
+- **Dentro da faixa:** nenhuma regra de faixa válida disparou. A faixa cadastrada é a escala de fábrica dos instrumentos (`config/regras/regras_PK2.json`). Os limites de alarme de processo do CLP (vibração alta, corrente alta) não foram conferidos.
+- **Ressalva:** simulador, não planta real; uma rodada por falha em cada janela (a 10 só no preset 6). No simulador, **nenhuma falha em rampa chegou a trip**, nem até 60 min depois do fim. Por isso não dá para dizer "X minutos antes do trip", só "com a falha ainda fraca e o equipamento operando".
+- **No preset 6, a 09 ficou fora pela P21:** as duas tags dela (vibração e temperatura do mancal da B-01) já estavam em alarme nos 20 min antes, durante a 10, que começou antes na mesma bomba. A contagem não atribui um alarme que já vinha de antes; não conta como falha de detecção.
+
 ## Alarmes falsos
 
 | Medição | O que é | Alarmes falsos |
