@@ -118,6 +118,7 @@ Roda na mesma cópia (`$W\ensaio`), com as chaves ligadas, depois da A8. A A9 tr
 | 3. Relacionar | "Configuração" → "Relações entre tags" (`/configuracao/relacoes-tags`) → nova; entradas, condição (opcional) e período; ver a prévia (R², folga, aplicabilidade); "Aplicar" | `POST $U/relacoes-tags/simular` e `/aplicar` → 200; a relação fica ativa em `GET $U/relacoes-tags/PK2`, e `GET $U/regras-tags/PK2` mostra a tag como `prevista` |
 | 4. Ver a IA vigiando | "Tags" com a tag na lista e as "Regras desta tag"; "Anomalias", se houver alarme | a tag aparece em `Predição finalizada cliente PK2` no log a cada ciclo; anomalias em `GET $U/anomalias?clienteId=PK2&desde=…` |
 
+- [ ] Conferir com dados reais: sino só com avisos do PK2, um por episódio; Ver detalhes abre o episódio; gráfico "Momento da anomalia" marca a hora certa numa anomalia com mais de 6 h (IAFront eb60684).
 - [ ] Anotar o tempo de cada etapa e o que a tela mostrou de diferente do esperado: `________`
 - [ ] **No fim:** desligar no `.env.local` as travas que **não** serão usadas na demo (apagar a linha ou deixar ≠ `1`) e, se for continuar, rodar `Parar-Demo` e `Subir-Demo` de novo. Travas que ficam ligadas para a demo: `________`
 
