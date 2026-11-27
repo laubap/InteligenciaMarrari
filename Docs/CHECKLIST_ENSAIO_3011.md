@@ -24,6 +24,9 @@ $U = 'http://localhost:5145/api'   # porta do Subir-Demo (a mesma do roteiro)
 - [ ] Fase A1: API parada (`Stop-IAApi.ps1`), portas 5145/7295 livres e `ia_config.db*` sem uso.
 - [ ] Fase A2: **cópia de segurança em `$B`** (`ia_config.db*` + `SHA256SUMS.txt`), com hashes iguais aos do original. Anote o hash do `ia_config.db` original: `____________`
 - [ ] Fases A3 e A4: cópia de trabalho em **`$W\ensaio\ia_config.db`**, com 34 → 40 migrations e o original intocado.
+- [ ] Banco na migration 40 (a API não aplica migrations ao subir).
+- [ ] Não usar `..\iniciar-ia.bat` (obsoleto: sobe outra worktree e outro banco).
+- [ ] LLM: LM Studio no ar, ou `Llm:Habilitado=false` (decisão depois da investigação).
 
 ## 2. Subir
 
