@@ -21,6 +21,10 @@
          Production), -SemHistoricoCausal/-SemRegimeCombinado desligam,
          -HistoricoCausal/-RegimeCombinado forcam, e os pares contraditorios sao
          recusados antes de criar qualquer arquivo.
+         LLM: com Llm__Habilitado=false na sessao (como o Subir-Demo deixa), o
+         config.json registra "false" e o processo recebe a variavel; sem a
+         variavel (Subir-Demo -ComLlm), registra "appsettings" e o processo nao
+         a recebe.
 
     Nao ha infraestrutura de teste para scripts no repositorio (nem Pester em uso);
     por isso este arquivo e um script simples, com codigo de saida 0 (passou) ou
@@ -137,7 +141,7 @@ else {
         '@echo off',
         'echo FAKE_DOTNET args=%*',
         'echo FAKE_CWD=%CD%',
-        'set | findstr /B /C:"Logging__" /C:"IAAPI_" /C:"AnomalyDetection__" /C:"ASPNETCORE_"',
+        'set | findstr /B /C:"Logging__" /C:"IAAPI_" /C:"AnomalyDetection__" /C:"ASPNETCORE_" /C:"Llm__"',
         'ping -n 6 127.0.0.1 >nul'   # fica vivo ~5 s (o script confere o processo apos 2 s)
     )
     Set-Content -LiteralPath (Join-Path $fakeDir 'dotnet.cmd') -Value $cmdFalso -Encoding ASCII
@@ -356,6 +360,35 @@ else {
         Confere ($rK.Codigo -ne 0) '-PastaBanco sem ia_config.db: o script recusa'
         Confere ($rK.Saida -match 'nao tem ia_config.db') '-PastaBanco sem ia_config.db: mensagem de recusa esperada'
         Confere (-not (Test-Path -LiteralPath $pastaK)) '-PastaBanco sem ia_config.db: nenhuma pasta/arquivo criado'
+
+        # 3l. LLM: o script nao define Llm__Habilitado; registra o valor herdado da sessao ou "appsettings".
+        $llmOriginal = [Environment]::GetEnvironmentVariable('Llm__Habilitado', 'Process')
+        foreach ($caso in @(
+                [pscustomobject]@{ Nome = 'Llm__Habilitado=false na sessao (Subir-Demo)'; Valor = 'false'; Esperado = 'false' },
+                [pscustomobject]@{ Nome = 'sem Llm__Habilitado na sessao (Subir-Demo -ComLlm)'; Valor = $null; Esperado = 'appsettings' })) {
+            $pastaL = Join-Path $tmp ('logsL_' + $caso.Esperado)
+            try {
+                [Environment]::SetEnvironmentVariable('Llm__Habilitado', $caso.Valor, 'Process')
+                $rL = Invoke-ScriptComDotnetFalso $pastaL @()
+            }
+            finally {
+                [Environment]::SetEnvironmentVariable('Llm__Habilitado', $llmOriginal, 'Process')
+            }
+            Confere ($rL.Codigo -eq 0) ('{0}: o script termina com codigo 0' -f $caso.Nome)
+            $lidoL = Read-VariaveisDoLog $pastaL
+            try {
+                $cfgL = Get-Content -LiteralPath (Get-ChildItem -LiteralPath $pastaL -Filter 'iaapi_*.config.json' | Select-Object -First 1).FullName -Raw | ConvertFrom-Json
+                Confere ($cfgL.Llm__Habilitado -eq $caso.Esperado) ('{0}: config.json Llm__Habilitado = "{1}"' -f $caso.Nome, $caso.Esperado)
+                Confere ($lidoL.Registro.Llm__Habilitado -eq $caso.Esperado) ('{0}: pid.json Llm__Habilitado = "{1}"' -f $caso.Nome, $caso.Esperado)
+                Confere ($null -eq $cfgL.Variaveis.PSObject.Properties['Llm__Habilitado']) ('{0}: o script nao define a variavel (fora de Variaveis)' -f $caso.Nome)
+                if ($null -ne $caso.Valor) {
+                    Confere ($lidoL.Mapa['Llm__Habilitado'] -eq $caso.Valor) ('{0}: o processo recebe Llm__Habilitado={1}' -f $caso.Nome, $caso.Valor)
+                } else {
+                    Confere (-not $lidoL.Mapa.ContainsKey('Llm__Habilitado')) ('{0}: o processo nao recebe Llm__Habilitado (vale o appsettings)' -f $caso.Nome)
+                }
+            }
+            finally { Stop-ProcessoFalso $lidoL.Pid }
+        }
     }
     finally {
         [Environment]::SetEnvironmentVariable('PATH', $pathOriginal, 'Process')
