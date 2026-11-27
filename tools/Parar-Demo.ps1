@@ -23,8 +23,11 @@
          -EsperaBridgeSegundos. Se nao sair, encerra a forca (a menos que
          -SemForcarBridge). Depois fecha a janela. Um Bridge que a demo
          reusou (-ReusarBridge) nao e encerrado.
-      4. Confere as portas 5001, 5145 (ou a da demo) e 5174 e apaga o
-         demo.pid.json se tudo da demo parou.
+      4. Confere as portas 5001, 5145 (ou a da demo) e 5174.
+      5. Se a demo subiu contra uma copia (Subir-Demo -Banco), recalcula o
+         SHA-256 dos ia_config.db* originais e compara com o de antes da
+         subida (IGUAL/DIFERENTE), ja com a API parada.
+      6. Apaga o demo.pid.json se tudo da demo parou.
 
     Sem demo.pid.json (demo nao subiu pelo script), so a IAApi e parada (pelo
     iaapi.pid.json); o Bridge e o IAFront ficam como estao.
@@ -164,6 +167,26 @@ exit 0
     return $p.ExitCode
 }
 
+# SHA-256 com compartilhamento total (as mesmas funcoes do Subir-Demo).
+function Get-HashCompartilhado([string]$Caminho) {
+    try {
+        $fs = [IO.File]::Open($Caminho, [IO.FileMode]::Open, [IO.FileAccess]::Read,
+            ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+        try {
+            $sha = [Security.Cryptography.SHA256]::Create()
+            try { return (-join ($sha.ComputeHash($fs) | ForEach-Object { $_.ToString('X2') })) }
+            finally { $sha.Dispose() }
+        } finally { $fs.Dispose() }
+    } catch {
+        return ('ERRO: ' + $_.Exception.Message)
+    }
+}
+
+function Get-HashesBanco([string]$Pasta) {
+    return @(Get-ChildItem -LiteralPath $Pasta -Filter 'ia_config.db*' -File | Sort-Object Name |
+        ForEach-Object { [pscustomobject]@{ Arquivo = $_.Name; Hash = (Get-HashCompartilhado $_.FullName) } })
+}
+
 # ---------------------------------------------------------------- registro
 
 $repoDoScript = Split-Path -Parent $PSScriptRoot
@@ -280,6 +303,31 @@ foreach ($porta in @($PortaFront, $portaApi, $PortaBridge)) {
 }
 if ((Get-Campo $bridge 'Reusado') -and (Get-OcupantePorta $PortaBridge)) {
     Write-Host '  (a 5001 e do Bridge reusado, que nao e encerrado por este script)'
+}
+
+$banco = Get-Campo $reg 'Banco'
+if ($banco -and (Get-Campo $banco 'Copia')) {
+    Write-Passo '5. Banco original (a demo usou uma copia)'
+    $pastaOriginal = Get-Campo $banco 'PastaOriginal'
+    Write-Host ("  Copia usada: {0}" -f (Get-Campo $banco 'Caminho'))
+    Write-Host ("  SHA-256 dos originais em {0}:" -f $pastaOriginal)
+    $antes = @(Get-Campo $banco 'HashOriginalAntes')
+    $agora = @(Get-HashesBanco $pastaOriginal)
+    $nomes = @(@($antes | ForEach-Object { $_.Arquivo }) + @($agora | ForEach-Object { $_.Arquivo }) | Sort-Object -Unique)
+    $difOriginal = 0
+    foreach ($nome in $nomes) {
+        $a = @($antes | Where-Object { $_.Arquivo -eq $nome } | ForEach-Object { $_.Hash }) | Select-Object -First 1
+        $d = @($agora | Where-Object { $_.Arquivo -eq $nome } | ForEach-Object { $_.Hash }) | Select-Object -First 1
+        $sit = $(if (-not $a) { 'NOVO' } elseif (-not $d) { 'SUMIU' }
+                 elseif ($a -like 'ERRO*' -or $d -like 'ERRO*') { 'ERRO DE LEITURA' }
+                 elseif ($a -eq $d) { 'IGUAL' } else { 'DIFERENTE' })
+        if ($sit -ne 'IGUAL') { $difOriginal++ }
+        Write-Host ("    {0}: {1}" -f $nome, $sit) -ForegroundColor $(if ($sit -eq 'IGUAL') { 'Gray' } else { 'Red' })
+        Write-Host ("      antes: {0}" -f $(if ($a) { $a } else { '-' }))
+        Write-Host ("      agora: {0}" -f $(if ($d) { $d } else { '-' }))
+    }
+    if ($difOriginal -gt 0) { Write-Warning 'O ORIGINAL MUDOU (ou nao pode ser lido) durante a demo com a copia. Investigue antes de seguir o roteiro.' }
+    elseif ($nomes.Count -gt 0) { Write-Host '  Original intocado.' }
 }
 
 if ($WhatIfPreference) { exit 0 }

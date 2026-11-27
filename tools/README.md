@@ -77,7 +77,7 @@ As duas chaves de detecção e as duas variáveis `IAAPI_*` são **sempre** defi
 - **Só em Development:** o PERF_DIAG só liga com o ambiente `Development`. Com `-PerfDiag` e outro `-Ambiente`, o script **recusa subir** antes de criar qualquer arquivo, para não rodar uma sessão de medição sem medição.
 - **Filtro de log:** as linhas saem em `Information`, na categoria `IAApi.Services.Diagnostics.PerformanceDiagnostics`. O `appsettings*.json` atual (`Default: Information`) já deixa passar.
 
-Outros parâmetros: `-Configuracao Debug|Release`, `-PastaLogs`. Ajuda completa: `Get-Help .\tools\Start-IAApiComLog.ps1 -Full`.
+Outros parâmetros: `-Configuracao Debug|Release`, `-PastaLogs`, `-PastaBanco <pasta com o ia_config.db>` (cópia do ensaio: diretório de trabalho nessa pasta e `--contentRoot` no repositório). Ajuda completa: `Get-Help .\tools\Start-IAApiComLog.ps1 -Full`.
 
 ### Arquivos gerados (`dados\`, ignorado pelo git)
 
@@ -122,6 +122,7 @@ Get-Content (Get-Content .\dados\logs\iaapi.pid.json | ConvertFrom-Json).Log -Wa
 .\tools\Subir-Demo.ps1                     # Bridge (5001), IAApi Development + chaves do roteiro (5145), IAFront (5174)
 .\tools\Subir-Demo.ps1 -SemBuild -ReusarBridge
 .\tools\Subir-Demo.ps1 -SemChavesRegras    # IAApi sem as 6 chaves de regra
+.\tools\Subir-Demo.ps1 -Banco "$W\ensaio\ia_config.db" -SemChavesRegras   # ensaio 45.7 contra a cópia (fase A5)
 .\tools\Parar-Demo.ps1 -WhatIf             # mostra o que faria
 .\tools\Parar-Demo.ps1                     # IAFront, IAApi (pelo Stop-IAApi) e Bridge, nessa ordem
 ```
@@ -129,5 +130,6 @@ Get-Content (Get-Content .\dados\logs\iaapi.pid.json | ConvertFrom-Json).Log -Wa
 - Lições da RC-12: Bridge e API em janelas próprias do PowerShell, fora do VS Code; sem LiveMonitor, Dump ou programas pesados. O `Subir-Demo` confere portas livres, avisa sobre LiveMonitor, VS Code extra, Dump, DB Browser e pouca memória, e só sobe a API depois que o Bridge responde (`GET /` e `GET /valor-atual`, só leitura).
 - A IAApi sobe pelo `Start-IAApiComLog.ps1`, chamado de dentro da janela "Demo - IAApi (log)", que define as chaves como variáveis de ambiente só naquele processo (fase A7 do [roteiro](../Docs/ROTEIRO_T43_T46.md)) e depois mostra o log ao vivo. **Fechar essa janela não para a API**: use o `Parar-Demo` ou o `Stop-IAApi`.
 - O resumo final lê `GET /api/regras-tags/PK2` (campos `ligada`). A rota só lista tags com regra cadastrada: sem cadastro ou sem as migrations T43–T46, volta vazia. `ValorCongelado` só aparece em tag com linha própria, e `RelacaoTags` não tem `ligada`.
+- **`-Banco` (cópia do ensaio):** o banco é `Data Source=ia_config.db`, relativo ao diretório de trabalho e fixo no código. Por isso o arquivo tem de se chamar `ia_config.db`, numa pasta própria. A API roda nessa pasta, com `--contentRoot` no repositório, pelo novo `Start-IAApiComLog -PastaBanco`. O resumo mostra o banco em uso, a última escrita da cópia (antes/agora) e o SHA-256 dos `ia_config.db*` originais antes da subida e no resumo (IGUAL/DIFERENTE). O `Parar-Demo` compara de novo com a API parada. `Models\` e `ModelsML\` continuam os do repositório. Que o `--contentRoot` baste para os `appsettings` fica a confirmar na primeira subida, como na fase A5.
 - Registro em `dados\logs\demo.pid.json`. O `Parar-Demo` só encerra o que confere com ele (PID, hora de início e nome). Um Bridge reusado (`-ReusarBridge`) não é encerrado. O Bridge recebe Ctrl+C (fecha a conexão com o PSi4) e só é encerrado à força se não sair em 20 s.
 - Ajuda completa: `Get-Help .\tools\Subir-Demo.ps1 -Full`.

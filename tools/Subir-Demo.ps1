@@ -43,8 +43,21 @@
       5. IAFront na janela "Demo - IAFront", com IAAPI_URL = -UrlApi e
          VITE_CLIENTE_ID = -Cliente (so naquele processo; sobrepoe o
          .env.local). Espera http://127.0.0.1:5174/ responder.
-      6. Resumo: cada servico no ar ou nao, e as chaves pela rota
-         GET /api/regras-tags/<Cliente> (campos "ligada" de cada regra).
+      6. Resumo: cada servico no ar ou nao, o banco em uso e as chaves pela
+         rota GET /api/regras-tags/<Cliente> (campos "ligada" de cada regra).
+
+    Banco (-Banco, ensaio da 45.7 contra a copia, como na fase A do roteiro):
+      - o banco e "Data Source=ia_config.db", relativo ao diretorio de
+        trabalho e fixo no codigo. Por isso -Banco tem de apontar para um
+        arquivo chamado ia_config.db, numa pasta propria (a copia feita com
+        os ia_config.db* do roteiro). A API roda nessa pasta, com
+        --contentRoot no repositorio (Start-IAApiComLog -PastaBanco);
+      - sem -Banco (ou apontando para o do repositorio): o banco de sempre;
+      - com copia: o SHA-256 dos ia_config.db* ORIGINAIS (pasta da IAApi) e
+        calculado antes de subir e de novo no resumo (IGUAL/DIFERENTE), e a
+        ultima escrita da copia e mostrada (antes/agora; mudar e o indicio de
+        que a API grava na copia). O Parar-Demo compara de novo no fim;
+      - Models\ e ModelsML\ (ContentRootPath) continuam os do repositorio.
 
     Registro: dados\logs\demo.pid.json (PID e hora de inicio de cada janela e
     do Bridge), gravado a cada passo, para o Parar-Demo encerrar so o que esta
@@ -81,6 +94,10 @@
 
 .PARAMETER PastaIAFront
     Projeto do IAFront. Padrao: <PastaIAMarrari>\IAFront.
+
+.PARAMETER Banco
+    Caminho do ia_config.db a usar (copia do ensaio). O arquivo tem de se
+    chamar ia_config.db. Padrao: o ia_config.db do repositorio da IAApi.
 
 .PARAMETER UrlApi
     Endereco da IAApi (repassado ao Start-IAApiComLog e ao proxy do IAFront).
@@ -127,6 +144,11 @@
 
 .EXAMPLE
     .\tools\Subir-Demo.ps1 -SemChavesRegras
+
+.EXAMPLE
+    .\tools\Subir-Demo.ps1 -Banco "$W\ensaio\ia_config.db" -SemChavesRegras
+
+    Ensaio da 45.7 (fase A5: chaves desligadas) contra a copia.
 #>
 [CmdletBinding()]
 param(
@@ -135,6 +157,7 @@ param(
     [string]$ExeBridge,
     [string]$PastaIAApi,
     [string]$PastaIAFront,
+    [string]$Banco,
     [string]$UrlApi = 'http://localhost:5145',
     [string]$Cliente = 'PK2',
     [string]$TagTesteBridge,
@@ -268,6 +291,70 @@ function Get-TextoJanela($Parte) {
     return 'nao aberta'
 }
 
+# SHA-256 de um arquivo aberto com compartilhamento total (o SQLite pode estar com ele aberto).
+function Get-HashCompartilhado([string]$Caminho) {
+    try {
+        $fs = [IO.File]::Open($Caminho, [IO.FileMode]::Open, [IO.FileAccess]::Read,
+            ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+        try {
+            $sha = [Security.Cryptography.SHA256]::Create()
+            try { return (-join ($sha.ComputeHash($fs) | ForEach-Object { $_.ToString('X2') })) }
+            finally { $sha.Dispose() }
+        } finally { $fs.Dispose() }
+    } catch {
+        return ('ERRO: ' + $_.Exception.Message)
+    }
+}
+
+# Hash de cada ia_config.db* da pasta (o mesmo filtro do roteiro).
+function Get-HashesBanco([string]$Pasta) {
+    return @(Get-ChildItem -LiteralPath $Pasta -Filter 'ia_config.db*' -File | Sort-Object Name |
+        ForEach-Object { [pscustomobject]@{ Arquivo = $_.Name; Hash = (Get-HashCompartilhado $_.FullName) } })
+}
+
+# Compara os hashes de antes com os de agora: IGUAL, DIFERENTE, NOVO, SUMIU ou ERRO.
+function Show-ComparacaoHashes($Antes, $Agora) {
+    $nomes = @(@($Antes | ForEach-Object { $_.Arquivo }) + @($Agora | ForEach-Object { $_.Arquivo }) | Sort-Object -Unique)
+    $diferentes = 0
+    foreach ($nome in $nomes) {
+        $a = @($Antes | Where-Object { $_.Arquivo -eq $nome } | ForEach-Object { $_.Hash }) | Select-Object -First 1
+        $d = @($Agora | Where-Object { $_.Arquivo -eq $nome } | ForEach-Object { $_.Hash }) | Select-Object -First 1
+        $sit = $(if (-not $a) { 'NOVO' } elseif (-not $d) { 'SUMIU' }
+                 elseif ($a -like 'ERRO*' -or $d -like 'ERRO*') { 'ERRO DE LEITURA' }
+                 elseif ($a -eq $d) { 'IGUAL' } else { 'DIFERENTE' })
+        if ($sit -ne 'IGUAL') { $diferentes++ }
+        $cor = $(if ($sit -eq 'IGUAL') { 'Gray' } else { 'Red' })
+        Write-Host ("    {0}: {1}" -f $nome, $sit) -ForegroundColor $cor
+        Write-Host ("      antes: {0}" -f $(if ($a) { $a } else { '-' }))
+        Write-Host ("      agora: {0}" -f $(if ($d) { $d } else { '-' }))
+    }
+    if ($nomes.Count -eq 0) { Write-Host '    (nenhum ia_config.db* na pasta original)' }
+    return $diferentes
+}
+
+function Show-Banco {
+    $b = $script:registro.Banco
+    if (-not $b.Copia) {
+        Write-Host ("Banco em uso: {0} (o de sempre)" -f $b.Caminho)
+    } else {
+        Write-Host ("Banco em uso: {0} (COPIA)" -f $b.Caminho) -ForegroundColor Yellow
+        $escritaAgora = (Get-Item -LiteralPath $b.Caminho).LastWriteTime.ToString('yyyy-MM-dd HH:mm:ss')
+        Write-Host ("  Ultima escrita da copia: antes {0}; agora {1}{2}" -f $b.CopiaUltimaEscritaAntes, $escritaAgora,
+            $(if ($escritaAgora -ne $b.CopiaUltimaEscritaAntes) { ' (mudou: a API esta gravando na copia)' }
+              else { ' (sem mudanca ainda; o primeiro ciclo pode demorar)' }))
+        Write-Host ("  SHA-256 dos originais em {0}:" -f $b.PastaOriginal)
+        $dif = Show-ComparacaoHashes $b.HashOriginalAntes (Get-HashesBanco $b.PastaOriginal)
+        if ($dif -gt 0) { Write-Warning 'O ORIGINAL MUDOU ou nao pode ser lido. Pare a demo (tools\Parar-Demo.ps1) e investigue antes de seguir.' }
+    }
+    if (Test-Path -LiteralPath $arquivoPidApi) {
+        $regApi = Get-Content -LiteralPath $arquivoPidApi -Raw | ConvertFrom-Json
+        $bancoApi = Get-Campo $regApi 'Banco'
+        if ($bancoApi -and -not [string]::Equals($bancoApi, $b.Caminho, [StringComparison]::OrdinalIgnoreCase)) {
+            Write-Warning ("O iaapi.pid.json registra outro banco: {0}" -f $bancoApi)
+        }
+    }
+}
+
 function Save-Registro {
     $script:registro.Atualizado = (Get-Date).ToString('o')
     Set-Content -LiteralPath $arquivoDemo -Value ($script:registro | ConvertTo-Json -Depth 4) -Encoding UTF8
@@ -287,6 +374,8 @@ function Show-Resumo {
         Situacao = $(if ($codFront -eq 200) { 'NO AR' } elseif ($codFront) { "RESPONDE $codFront" } else { 'FORA' }); Janela = Get-TextoJanela $script:registro.Front }
     $linhas | Format-Table -AutoSize | Out-Host
 
+    Show-Banco
+    Write-Host ''
     Write-Host ("Chaves pedidas nesta subida: {0}" -f $(if ($SemChavesRegras) { 'nenhuma (-SemChavesRegras)' }
         else { ($ChavesRegras -join ', ') + " = true para $Cliente" }))
 
@@ -364,6 +453,40 @@ $arquivoDemo = Join-Path $pastaLogs 'demo.pid.json'
 $arquivoPidApi = Join-Path $pastaLogs 'iaapi.pid.json'
 $arquivoStatusApi = Join-Path $pastaLogs 'demo_api.status.txt'
 
+# Banco: o de sempre (repositorio) ou a copia do ensaio (-Banco).
+$pastaOriginal = (Resolve-Path -LiteralPath $PastaIAApi).ProviderPath.TrimEnd('\')
+$bancoCopia = $false
+$avisoBanco = $null
+if ($Banco) {
+    if (-not (Test-Path -LiteralPath $Banco -PathType Leaf)) { throw "-Banco '$Banco' nao existe. Nao subi nada." }
+    $bancoArquivo = (Resolve-Path -LiteralPath $Banco).ProviderPath
+    if ([IO.Path]::GetFileName($bancoArquivo) -ne 'ia_config.db') {
+        throw ("-Banco tem de ser um arquivo chamado ia_config.db (o nome e fixo no codigo: Data Source=ia_config.db); " +
+            "recebido '{0}'. Copie os ia_config.db* para uma pasta propria. Nao subi nada." -f $bancoArquivo)
+    }
+    $pastaBanco = (Split-Path -Parent $bancoArquivo).TrimEnd('\')
+    $bancoCopia = -not [string]::Equals($pastaBanco, $pastaOriginal, [StringComparison]::OrdinalIgnoreCase)
+} else {
+    $pastaBanco = $pastaOriginal
+    $bancoArquivo = Join-Path $pastaOriginal 'ia_config.db'
+}
+$hashOriginalAntes = @()
+$escritaCopiaAntes = $null
+if ($bancoCopia) {
+    $hashOriginalAntes = @(Get-HashesBanco $pastaOriginal)
+    $escritaCopiaAntes = (Get-Item -LiteralPath $bancoArquivo).LastWriteTime.ToString('yyyy-MM-dd HH:mm:ss')
+    Write-Host ("Banco:   {0} (COPIA; ultima escrita {1})" -f $bancoArquivo, $escritaCopiaAntes) -ForegroundColor Yellow
+    Write-Host ("  SHA-256 dos originais em {0}, antes de subir:" -f $pastaOriginal)
+    $hashOriginalAntes | ForEach-Object { Write-Host ("    {0}: {1}" -f $_.Arquivo, $_.Hash) }
+    if ($hashOriginalAntes.Count -eq 0) {
+        $avisoBanco = "Nenhum ia_config.db* em $pastaOriginal : nao ha original para comparar."
+    } elseif (@($hashOriginalAntes | Where-Object { $_.Hash -like 'ERRO*' }).Count -gt 0) {
+        $avisoBanco = 'Nao consegui ler o SHA-256 de algum ia_config.db* original: a comparacao do resumo fica sem base.'
+    }
+} else {
+    Write-Host ("Banco:   {0} (o de sempre)" -f $bancoArquivo)
+}
+
 if (Test-Path -LiteralPath $arquivoDemo) {
     $anterior = Get-Content -LiteralPath $arquivoDemo -Raw | ConvertFrom-Json
     $vivos = @()
@@ -406,6 +529,7 @@ if ($ReusarBridge -and -not $usarBridgeAberto) { Write-Host '  -ReusarBridge: ne
 
 Write-Passo '2. LiveMonitor, VS Code, outros programas e memoria'
 $avisos = @()
+if ($avisoBanco) { $avisos += $avisoBanco }
 
 $nodeLive = @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue |
     Where-Object { $_.CommandLine -like '*IAApi.LiveMonitor*' })
@@ -455,6 +579,10 @@ $script:registro = [ordered]@{
     UrlApi   = $UrlApi
     Cliente  = $Cliente
     ChavesRegras = $(if ($SemChavesRegras) { @() } else { $ChavesRegras })
+    Banco    = [ordered]@{
+        Caminho = $bancoArquivo; Copia = $bancoCopia; PastaOriginal = $pastaOriginal
+        HashOriginalAntes = $hashOriginalAntes; CopiaUltimaEscritaAntes = $escritaCopiaAntes
+    }
     Bridge   = [ordered]@{ Reusado = $usarBridgeAberto; Janela = $null; Processo = $null; Exe = $ExeBridge }
     Api      = [ordered]@{ Janela = $null }
     Front    = [ordered]@{ Janela = $null }
@@ -533,6 +661,7 @@ Write-Host 'Chaves de regra ligadas so nesta janela: $($ChavesRegras -join ', ')
 "@
 }
 $argSemBuild = $(if ($SemBuild) { ' -SemBuild' } else { '' })
+if ($bancoCopia) { $argSemBuild += ' -PastaBanco ' + (ConvertTo-Literal $pastaBanco) }
 $cmdApi = @"
 `$Host.UI.RawUI.WindowTitle = 'Demo - IAApi (log)'
 `$env:MSBUILDDISABLENODEREUSE = '1'

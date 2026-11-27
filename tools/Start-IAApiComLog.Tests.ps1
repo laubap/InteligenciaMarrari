@@ -136,6 +136,7 @@ else {
     $cmdFalso = @(
         '@echo off',
         'echo FAKE_DOTNET args=%*',
+        'echo FAKE_CWD=%CD%',
         'set | findstr /B /C:"Logging__" /C:"IAAPI_" /C:"AnomalyDetection__" /C:"ASPNETCORE_"',
         'ping -n 6 127.0.0.1 >nul'   # fica vivo ~5 s (o script confere o processo apos 2 s)
     )
@@ -207,6 +208,10 @@ else {
             Confere ($m['AnomalyDetection__RegimeCombinado__Habilitado'] -eq 'true') 'padrao (Development): RegimeCombinado = true (appsettings.Development.json)'
             # Nao pode haver filtro global: so a categoria do SQL do EF muda; o resto segue o appsettings.
             Confere (-not $m.ContainsKey('Logging__LogLevel__Default')) 'padrao: nao mexe em Logging:LogLevel:Default (o appsettings continua valendo)'
+            # Banco de sempre: diretorio de trabalho na raiz e sem --contentRoot.
+            Confere ([string]::Equals($m['FAKE_CWD'], $raizRepo.TrimEnd('\'), [StringComparison]::OrdinalIgnoreCase)) 'padrao: diretorio de trabalho = raiz do repositorio (banco de sempre)'
+            Confere (-not ($m['FAKE_DOTNET args'] -match 'contentRoot')) 'padrao: sem --contentRoot'
+            Confere ($lidoA.Registro.BancoCopia -eq $false) 'pid.json (padrao): BancoCopia = false'
 
             # config.json: registra os mesmos valores e o estado das chaves.
             $cfgA = Get-Content -LiteralPath (Get-ChildItem -LiteralPath $pastaA -Filter 'iaapi_*.config.json' | Select-Object -First 1).FullName -Raw | ConvertFrom-Json
@@ -327,6 +332,30 @@ else {
             Confere ($rI.Saida -match 'Regime combinado ligado fora de Development') '-RegimeCombinado em Production: aviso da lista TAG60-TAG81'
         }
         finally { Stop-ProcessoFalso $lidoI.Pid }
+
+        # 3j. -PastaBanco (copia do ensaio 45.7): diretorio de trabalho na copia e --contentRoot na raiz.
+        #     A "copia" e um arquivo vazio numa pasta temporaria; o dotnet falso nao abre o banco.
+        $pastaCopia = Join-Path $tmp 'copia banco'
+        New-Item -ItemType Directory -Path $pastaCopia -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $pastaCopia 'ia_config.db') -Value '' -Encoding ASCII
+        $pastaJ = Join-Path $tmp 'logsJ'
+        $rJ = Invoke-ScriptComDotnetFalso $pastaJ @('-PastaBanco', ('"{0}"' -f $pastaCopia))
+        Confere ($rJ.Codigo -eq 0) '-PastaBanco: o script termina com codigo 0'
+        $lidoJ = Read-VariaveisDoLog $pastaJ
+        try {
+            Confere ([string]::Equals($lidoJ.Mapa['FAKE_CWD'], $pastaCopia, [StringComparison]::OrdinalIgnoreCase)) '-PastaBanco: diretorio de trabalho = pasta da copia'
+            Confere ($lidoJ.Mapa['FAKE_DOTNET args'] -like ('*--contentRoot "{0}"*' -f $raizRepo.TrimEnd('\'))) '-PastaBanco: --contentRoot "<raiz do repositorio>"'
+            Confere ($lidoJ.Registro.BancoCopia -eq $true) 'pid.json (-PastaBanco): BancoCopia = true'
+            Confere ([string]::Equals($lidoJ.Registro.Banco, (Join-Path $pastaCopia 'ia_config.db'), [StringComparison]::OrdinalIgnoreCase)) 'pid.json (-PastaBanco): Banco = <copia>\ia_config.db'
+        }
+        finally { Stop-ProcessoFalso $lidoJ.Pid }
+
+        # 3k. -PastaBanco sem ia_config.db: recusa antes de criar qualquer arquivo.
+        $pastaK = Join-Path $tmp 'logsK'
+        $rK = Invoke-ScriptComDotnetFalso $pastaK @('-PastaBanco', ('"{0}"' -f (Join-Path $tmp 'fake')))
+        Confere ($rK.Codigo -ne 0) '-PastaBanco sem ia_config.db: o script recusa'
+        Confere ($rK.Saida -match 'nao tem ia_config.db') '-PastaBanco sem ia_config.db: mensagem de recusa esperada'
+        Confere (-not (Test-Path -LiteralPath $pastaK)) '-PastaBanco sem ia_config.db: nenhuma pasta/arquivo criado'
     }
     finally {
         [Environment]::SetEnvironmentVariable('PATH', $pathOriginal, 'Process')

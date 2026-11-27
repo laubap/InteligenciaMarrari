@@ -24,7 +24,9 @@
       4. Start-Process dotnet bin\<Configuracao>\net10.0\IAApi.dll, com
          -WindowStyle Hidden, diretorio de trabalho = raiz do repositorio
          (o SQLite usa o caminho relativo "ia_config.db"), stdout e stderr
-         redirecionados para dados\logs.
+         redirecionados para dados\logs. Com -PastaBanco, o diretorio de
+         trabalho e essa pasta e a DLL recebe --contentRoot <raiz> (fase A5
+         do Docs/ROTEIRO_T43_T46.md).
       5. Confere apos alguns segundos se o processo continua vivo e grava
          dados\logs\iaapi.pid.json (lido pelo Stop-IAApi.ps1) e uma copia
          dados\logs\iaapi_<data>.config.json ao lado do log.
@@ -130,6 +132,16 @@
 .PARAMETER PastaLogs
     Pasta dos logs e do arquivo de PID. Padrao: <raiz>\dados\logs.
 
+.PARAMETER PastaBanco
+    Pasta com o ia_config.db a usar (copia do ensaio da 45.7). O banco e
+    "Data Source=ia_config.db", relativo ao diretorio de trabalho e fixo no
+    codigo; por isso o processo roda nessa pasta, com --contentRoot na raiz
+    do repositorio para achar os appsettings [a confirmar na primeira subida,
+    como na fase A5]. Pastas resolvidas pelo ContentRootPath (Models\,
+    ModelsML\) continuam as do repositorio. Recusa se a pasta nao tiver
+    ia_config.db. Sem o parametro (ou com a propria raiz): o banco de sempre,
+    sem --contentRoot.
+
 .PARAMETER EsperaSegundos
     Segundos de espera antes de conferir se o processo continua vivo (padrao 5).
 
@@ -169,6 +181,7 @@ param(
     [string]$Ambiente = 'Development',
     [switch]$SemBuild,
     [string]$PastaLogs,
+    [string]$PastaBanco,
     [ValidateRange(1, 120)]
     [int]$EsperaSegundos = 5
 )
@@ -222,6 +235,17 @@ $projeto = Join-Path $raiz 'IAApi.csproj'
 if (-not (Test-Path -LiteralPath $projeto)) {
     throw "IAApi.csproj nao encontrado em '$raiz'. O script deve ficar em <raiz>\tools."
 }
+
+# 0f. Banco: o ia_config.db da -PastaBanco (copia) ou o da raiz. Recusa antes de criar qualquer arquivo.
+$pastaTrabalho = $raiz.TrimEnd('\')
+if ($PastaBanco) {
+    if (-not (Test-Path -LiteralPath (Join-Path $PastaBanco 'ia_config.db') -PathType Leaf)) {
+        throw ("-PastaBanco '{0}' nao tem ia_config.db (o nome e fixo no codigo). Nao subi nada." -f $PastaBanco)
+    }
+    $pastaTrabalho = (Resolve-Path -LiteralPath $PastaBanco).ProviderPath.TrimEnd('\')
+}
+$usaCopia = -not [string]::Equals($pastaTrabalho, $raiz.TrimEnd('\'), [StringComparison]::OrdinalIgnoreCase)
+$banco = Join-Path $pastaTrabalho 'ia_config.db'
 
 # 0e. Valor de AnomalyDetection:<Secao>:Habilitado como a API leria dos arquivos:
 # appsettings.json e depois appsettings.<Ambiente>.json (o ultimo que define vale).
@@ -338,9 +362,11 @@ try {
     foreach ($nome in $variaveis.Keys) {
         [Environment]::SetEnvironmentVariable($nome, $variaveis[$nome], 'Process')
     }
+    $argumentosDll = @(('"{0}"' -f $dll))
+    if ($usaCopia) { $argumentosDll += @('--contentRoot', ('"{0}"' -f $raiz.TrimEnd('\'))) }
     $proc = Start-Process -FilePath $dotnet `
-        -ArgumentList ('"{0}"' -f $dll) `
-        -WorkingDirectory $raiz `
+        -ArgumentList $argumentosDll `
+        -WorkingDirectory $pastaTrabalho `
         -WindowStyle Hidden `
         -RedirectStandardOutput $log `
         -RedirectStandardError $logErro `
@@ -370,6 +396,8 @@ $registro = [ordered]@{
     LogErro         = $logErro
     Dll             = $dll
     Url             = $Url
+    Banco           = $banco
+    BancoCopia      = [bool]$usaCopia
     Ambiente        = $Ambiente
     Configuracao    = $Configuracao
     HistoricoCausal = [bool]$chaveHistoricoCausal.Valor
@@ -389,6 +417,7 @@ Write-Host ("IAApi rodando: PID {0}, {1}" -f $proc.Id, $Url)
 Write-Host ("  HistoricoCausal = {0} ({1}); RegimeCombinado = {2} ({3}); PerfDiag = {4}; ReusarHistorico = {5}" -f
     [bool]$chaveHistoricoCausal.Valor, $chaveHistoricoCausal.Origem,
     [bool]$chaveRegimeCombinado.Valor, $chaveRegimeCombinado.Origem, [bool]$PerfDiag, [bool]$ReusarHistorico)
+Write-Host ("  Banco:    {0}{1}" -f $banco, $(if ($usaCopia) { ' (COPIA; --contentRoot no repositorio)' } else { '' }))
 Write-Host ("  Log:      {0}" -f $log)
 Write-Host ("  Erros:    {0}" -f $logErro)
 Write-Host ("  PID em:   {0}" -f $arquivoPid)
