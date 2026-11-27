@@ -1,6 +1,6 @@
 # Roteiro T43–T46 no `ia_config.db`: ensaio na cópia (45.7) e rascunho do banco real (1/12)
 
-**Situação: só plano (26/11/2026), com as decisões D1 a D6 da responsável tomadas em 26/11 (seção "Decisões").** Nada foi executado: não rodei a API, nenhum `dotnet ef`, o `cadastrar-regras` nem o banco. Cada fase precisa da aprovação da responsável no dia. O ensaio (parte A, **segunda, 30/11**) muda só cópias; o banco real (parte B, **terça, 1/12**) muda a detecção do PK2 em Development.
+**Situação: só plano (26/11/2026), com as decisões D1 a D6 da responsável tomadas em 26/11 e a D3 fechada em 27/11 (seção "Decisões").** Nada foi executado: não rodei a API, nenhum `dotnet ef`, o `cadastrar-regras` nem o banco. Cada fase precisa da aprovação da responsável no dia. O ensaio (parte A, **segunda, 30/11**) muda só cópias; o banco real (parte B, **terça, 1/12**) muda a detecção do PK2 em Development.
 
 **O que li para montar o roteiro:**
 - os roteiros anteriores, [ROTEIRO_D3C.md](ROTEIRO_D3C.md) e [ROTEIRO_RC12.md](ROTEIRO_RC12.md), cujas fases 0 a 3 e o rollback são reaproveitados aqui;
@@ -66,7 +66,7 @@ Marcação usada: **[código]** confirmado no código; **[histórico a validar]*
 | PC com memória livre (lição da RC-12: fechar programas pesados; Bridge e API em janelas próprias, fora do VS Code; sem o Dump) | ciclo | A7, B7 |
 | Espaço para 2 cópias do banco e um backup fora da máquina | backup | A2, B2 |
 | Este roteiro e o resultado do ensaio, com os números anotados | conferência do dia | B |
-| Resultado da 46.V, se for criar as relações dinâmicas TAG34–TAG37 | D3 | B8 |
+| ~~Resultado da 46.V, se for criar as relações dinâmicas TAG34–TAG37~~ **D3 decidida em 27/11: sim** (46.V no BACKLOG) | D3 | A8, B8 |
 | R5b da 45.6 pronta, se as relações forem criadas pela tela | relações | A7, B8 |
 
 ## Decisões da responsável (26/11)
@@ -75,8 +75,11 @@ Marcação usada: **[código]** confirmado no código; **[histórico a validar]*
 - **D2. Período de treino dos perfis e das relações: 26/11/2026 09:00 → 27/11/2026 09:00** (24 h; recorte `[inicio, fim)`; sem preset nem falha pelo que a responsável sabe).
   - **Portão (fase A0):** a responsável confere pelo gabarito no CSV de 27/11 antes de usar: TAG73 = 0 nos 1.440 minutos e nenhum preset no intervalo.
   - **Se o portão falhar:** não treinar nem calibrar com esse período. Escolher outro com a responsável antes da A5.
-  - Usado em: perfis das 8 tags (A5, B6), relações da TAG25 (A8, B8) e relações dinâmicas da D3 (B8).
-- **D3. Relações dinâmicas TAG34–TAG37 em 1/12: sim, se a 46.V passar.** Elas também dependem das TAG34–TAG37 monitoradas com perfil (D1). Se a 46.V não passar, só as 3 relações estáticas da TAG25.
+  - Usado em: perfis das 8 tags (A5, B6), relações da TAG25 (A8, B8) e relações dinâmicas da D3 (A8, B8).
+- ~~**D3. Relações dinâmicas TAG34–TAG37 em 1/12: sim, se a 46.V passar.** Elas também dependem das TAG34–TAG37 monitoradas com perfil (D1). Se a 46.V não passar, só as 3 relações estáticas da TAG25.~~
+- **D3 (decisão da responsável, 27/11): SIM. As 4 relações de temperatura (TAG34–TAG37) entram na demo.** São aplicadas no **passo A8**, pela API ou pela tela, e não pelo arquivo de regras; na parte B, de novo na B8.
+  - **Motivo:** a 09 passou na validação cega (TAG37 +38); a 08 avisou 7 min antes do desarme da bomba; 0 falsos das classes (b) e (c). Detalhe na "46.V Resultado" do `Docs/BACKLOG.md`.
+  - Continuam dependendo das TAG34–TAG37 monitoradas com perfil (D1, fase A5) e da migration T46 (fase A4).
 - **D4. API do ensaio apontada para a cópia, com o Bridge: autorizada para segunda, 30/11.**
 - **D5. Valor congelado ligado para o PK2 inteiro: sim.** Vale para todas as tags contínuas, com os padrões. A A1.1 mediu 0 falsos ganhos no replay; ao vivo, é a primeira vez.
 - **D6. Datas: ensaio em 30/11** (junto com a R5b da 45.6), **banco real em 1/12.**
@@ -93,9 +96,9 @@ Marcação usada: **[código]** confirmado no código; **[histórico a validar]*
 | 5 Tags, equipamentos e perfis pela API | 45–60 min | 45–60 min |
 | 6 `cadastrar-regras` | 10 min | 15 min (cópia do dia + original) |
 | 7 Subida com as chaves e conferência | 30 min | 30 min |
-| 8 Relações pela API ou pela tela | 20 min | 20 min (+ 20 min se D3) |
+| 8 Relações pela API ou pela tela | 40 min (20 + 20 da D3) | 40 min (20 + 20 da D3) |
 | 9 Acompanhamento / ensaio do rollback | 20 min (rollback na cópia) | 60 min de operação acompanhada |
-| **Total** | **~3 h** | **~3,5 h (+ 20 min com a D3)** |
+| **Total** | **~3 h 20 min** (com a D3) | **~3 h 50 min** (com a D3) |
 
 ---
 
@@ -369,11 +372,31 @@ Invoke-RestMethod "$U/relacoes-tags/PK2" | Format-Table id, nome, ativa, r2, tol
 
 Pela tela (R5b da 45.6), o mesmo caminho: "Relações entre tags" → nova → entradas, condição e período → prévia → aplicar.
 
+**D3 (decidida em 27/11: sim): as 4 relações de temperatura, na mesma subida.** Uma por tag, pelo `simular` com o τ fixo da conferência e a descontinuidade por queda, sem condição (como no `regras_PK2.json`), no período da D2. Não use o arquivo de regras: o `cadastrar-regras` recusa relações.
+
+```powershell
+$din = @( @{tag='PK2.TAG34'; ent='PK2.TAG27^2'; tau=44.8; nome='Temperatura do enrolamento pela corrente do motor (resposta lenta)'},
+          @{tag='PK2.TAG36'; ent='PK2.TAG27^2'; tau=65.1; nome='Temperatura do mancal pela corrente do motor (resposta lenta)'},
+          @{tag='PK2.TAG35'; ent='PK2.TAG28^2'; tau=30.5; nome='Temperatura do enrolamento pela corrente do motor (resposta lenta)'},
+          @{tag='PK2.TAG37'; ent='PK2.TAG28^2'; tau=34.9; nome='Temperatura do mancal pela corrente do motor (resposta lenta)'} )
+foreach ($r in $din) {
+  $p = Invoke-RestMethod -Method Post "$U/relacoes-tags/simular" -ContentType 'application/json; charset=utf-8' -Body (@{
+         clienteId='PK2'; nome=$r.nome; tagPrevista=$r.tag; entradas=@($r.ent); tauMinutos=$r.tau;
+         sentidoDescontinuidade='queda'; inicio='2026-11-26T09:00:00'; fim='2026-11-27T09:00:00' } | ConvertTo-Json -Depth 5)
+  $p | ConvertTo-Json -Depth 8 | Set-Content -Encoding utf8 "$W\logs\relacao_previa_$($r.tag -replace '\W','_').json"
+  # conferir o previsto com tau e a lista de descontinuidades; depois:
+  Invoke-RestMethod -Method Post "$U/relacoes-tags/aplicar" -ContentType 'application/json' `
+    -Body (@{ clienteId='PK2'; simulacaoId=$p.simulacaoId } | ConvertTo-Json) }
+```
+
+Pela tela, o mesmo caminho, se a R5b tiver os campos de τ e de descontinuidade; senão, pela API.
+
 **Conferir:**
 - 3 prévias sem bloqueio; R², folga e aplicabilidade anotados e comparados com os da conferência (R² e tolerância da família A no `regras_fixadas.json`). Se o período for o mesmo, devem bater (aceite da 45.3).
-- `relacoes-tags/PK2`: 3 relações ativas. `regras-tags/PK2`: TAG25 com 3 `prevista`; TAG33 e TAG24 com 3 `entrada`.
-- Depois de 15 min: 0 `RELACAO ENTRE TAGS NAO APLICADA`, e a relação da condição atual aplicável (diagnóstico do Intelligence Lab ou anomalias da cópia).
-- Ciclo de novo: as relações acrescentam 4 tags por avaliação da TAG25.
+- D3: 4 prévias sem bloqueio, com o previsto com τ e **nenhuma descontinuidade no período normal**. Anotar intercepto, coeficiente e tolerância e comparar com os do `regras_PK2.json` (calibrados em P1+P2; aqui o período é a D2).
+- `relacoes-tags/PK2`: **7** relações ativas (3 da TAG25 + 4 da D3). `regras-tags/PK2`: TAG25 com 3 `prevista`; TAG33 e TAG24 com 3 `entrada`; TAG34–TAG37 com 1 `prevista` cada; TAG27 e TAG28 com 2 `entrada` cada.
+- Depois de 15 min: 0 `RELACAO ENTRE TAGS NAO APLICADA`, e a relação da condição atual aplicável (diagnóstico do Intelligence Lab ou anomalias da cópia). Na D3, a mensagem de aquecimento só nos primeiros minutos de cada tag.
+- Ciclo de novo: as relações acrescentam 4 tags por avaliação da TAG25, e mais a entrada em cada TAG34–TAG37.
 
 **PARAR se:** bloqueio na prévia, `409` no aplicar ou erro no log.
 
@@ -463,8 +486,8 @@ Pela API real (fase B6) ou pela tela de equipamentos: os 3 nomes exatos do arqui
 ## Fase B8: relações da demo
 
 - As 3 da TAG25 pela tela (R5b) ou pela API, como na A8, no período da D2.
-- **D3 (decidido: sim, se a 46.V passar; e com as TAG34–TAG37 monitoradas com perfil):** as 4 relações dinâmicas, uma por tag, pelo `simular` com `tauMinutos` (o da conferência: TAG34 44,8; TAG36 65,1; TAG35 30,5; TAG37 34,9 min), `entradas = ['PK2.TAG27^2']` para TAG34/36 e `['PK2.TAG28^2']` para TAG35/37, e `sentidoDescontinuidade = 'queda'`. Conferir na prévia o previsto com τ e **nenhuma descontinuidade no período normal**. Aplicar.
-- **Conferir:** como na A8. Na D3, também 0 `RELACAO ENTRE TAGS NAO APLICADA` e a mensagem de aquecimento só nos primeiros minutos de cada tag.
+- **D3 (decidida em 27/11: sim; com as TAG34–TAG37 monitoradas com perfil):** as 4 relações dinâmicas, como na A8: uma por tag, pelo `simular` com `tauMinutos` (o da conferência: TAG34 44,8; TAG36 65,1; TAG35 30,5; TAG37 34,9 min), `entradas = ['PK2.TAG27^2']` para TAG34/36 e `['PK2.TAG28^2']` para TAG35/37, e `sentidoDescontinuidade = 'queda'`. Conferir na prévia o previsto com τ e **nenhuma descontinuidade no período normal**. Aplicar.
+- **Conferir:** como na A8 (7 relações ativas). Na D3, também 0 `RELACAO ENTRE TAGS NAO APLICADA` e a mensagem de aquecimento só nos primeiros minutos de cada tag.
 
 ## Fase B9: operação acompanhada (~60 min)
 
@@ -482,7 +505,7 @@ Pela API real (fase B6) ou pela tela de equipamentos: os 3 nomes exatos do arqui
 | 3 | Saúde: 0 erros de banco, 0 `OptionsValidationException`, 0 regras não lidas, regime `APLICADO` como antes | B7–B9 |
 | 4 | Ciclo: intervalo por tag ≤ 1,5 min (D6 da RC-12) com as tags novas | B7, B9 |
 | 5 | Tags `contador`/`digital`: 0 alarmes dos 6 da média | B9 |
-| 6 | Relações: 3 ativas (+ 4 com a D3), aplicáveis na condição atual, sem `NAO APLICADA` | B8 |
+| 6 | Relações: 7 ativas (3 da TAG25 + 4 da D3), aplicáveis na condição atual, sem `NAO APLICADA` | B8 |
 
 ## Rollback (do mais leve ao mais pesado)
 

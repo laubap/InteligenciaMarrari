@@ -3796,7 +3796,7 @@ Pedido pela tela (IAFront, `src/services/regrasTags.ts`, contrato combinado ante
 
 #### 46.4 (E4) Relação dinâmica na API: o que foi feito (2026-11-26; commit "T46.4: relação dinâmica na API", sem push)
 
-Feita antes da validação cega, por pedido da responsável (26/11). Só dá a capacidade: **ligar ao vivo continua dependendo da validação cega de 27/11 (46.V)** e da 45.7 com a migration T46 no `ia_config.db`.
+Feita antes da validação cega, por pedido da responsável (26/11). Só dá a capacidade: **ligar ao vivo continua dependendo da validação cega de 27/11 (46.V)** e da 45.7 com a migration T46 no `ia_config.db`. **[27/11] Decisão D3: SIM** (ver "46.V Resultado"); continua dependendo da 45.7 com a migration T46.
 
 - **Pedido do `POST simular`:** campos opcionais `tauMinutos` (fixo, do pedido; sem calibração do τ), `sentidoDescontinuidade` (`queda`/`subida`/`ambos`; espaços e caixa ignorados) e `multiplicadorDescontinuidade`; entradas com expoente opcional (`"tag^p"`).
   - Validação pela regra da linha (T46.1), antes de qualquer busca: τ em [1, 2000], sentido só com τ, multiplicador > 0 e só com sentido, expoente em [0,5; 3] ⇒ `cadastro_invalido`.
@@ -3892,6 +3892,47 @@ A parte 2 (dados da validação cega, 46.V) é em 27/11. Nada foi ajustado.
     - ~~Antes estavam só TAG27/28, TAG34–37, TAG42/43 e TAG61–73, até 30 min depois do fim da 08.~~
     - A cauda depois da 12 importa: os falsos da concordância apareceram 6 min depois do fim dela.
   - `sha256sum -c validar.sha256` e então `python -I validar_cega.py <csv>` (`comandos.txt`).
+
+#### 46.V Resultado (27/11; duas medições com o script único, nada ajustado)
+
+- **Como foi medido:** `dados/27_2/injecoes_2711/rodar_injecoes_2711.py`, gravado em 27/11 antes do CSV. Todos os hashes conferiram (`injecoes_2711.sha256`, `validar.sha256` e as entradas fixas do replay), e o `git status` estava limpo nas duas rodadas. É replay offline (`--no-build`) mais o `validar_cega.py`, sem Bridge, PSi4, CLP ou banco.
+  - **1ª medição** `saida_20261127_152731`: `dados/cp300_2711.csv` (SHA-256 `e308378d…650c5f60`, até 15:22), HEAD `48a0129`. Tem 05, 09, 11, 08 (B-02) e 12.
+  - **2ª medição** `saida_20261127_165653`: `dados/cp300_2711b.csv` (SHA-256 `2b465a3f…6294a1a`, até 16:53), HEAD `6e0c3ba`. É o mesmo dia, com a **08 repetida às 15:45 na B-01**.
+- **Gabarito:**
+  - Período D2 OK: 0 min com TAG73 = 1, e 2 min sem TAG73.
+  - Sem preset nem cenário no dia, e sem reinício térmico.
+  - Os horários saíram do plano (só relato): 09 às 11:33, 11 às 12:13, 08 às 12:46 e 15:45, 12 às 14:24.
+  - Houve duas sobreposições: 09 com 11 e 11 com 08 (B-02).
+- **Placar por evento** (`c27` = configuração completa, com as 4 relações de temperatura da T46.3a; `b27` = base antes da T46.3a). Os mapas `m2711` e `atual` dão os mesmos eventos:
+
+  | Falha | Janela | Alvo (operando) | `c27` | `b27` |
+  |---|---|---|---|---|
+  | 05 | 10:54–11:23 | B-01 (parada, TAG42 = 0) | não | não |
+  | 09 | 11:33–12:42 | B-02 (70/70 min) | **+29** (12:02, TAG30), 41 min seguidos, 558 ‰ (fase 2) | +29 (igual) |
+  | 11 | 12:13–14:12 | principal B-02 | **+16** (12:29, TAG26 e TAG22), 35 min seguidos; é o minuto em que a válvula tentou abrir (TAG45 = 1) | +16 (igual) |
+  | 08 | 12:46–13:25 | B-02 (14/40 min) | **+28** (13:14, TAG35), 12 min seguidos | não |
+  | 12 (só coleta) | 14:24–14:53 | principal B-02 | não (sinal breve às 14:41) | não |
+  | 08 | 15:45–16:24 | B-01 (11/40 min) | **+4** (15:49, TAG34), 36 min seguidos; **a bomba desarmou 7 min depois** (TAG42 = 4 às 15:56) | não |
+
+- **`validar_cega.py` (aceite fixado em 26/11):**
+  - **09: SIM**, TAG37 às +38 (12:11), com a bomba alvo operando 70/70 min. Igual nas duas medições.
+  - **08: não avaliável.** Na 1ª medição, a bomba alvo operou 14/40 min (B-02). Na 2ª, 11/40 (B-01): a própria falha desarma a bomba. A regra alarma nas duas janelas: TAG35 +28 e TAG34 +4.
+  - **Falsos:** (b) = 0 e (c) = 0 nas duas medições. (a) = 0 na 1ª e 29 na 2ª.
+  - O `VEREDITO` impresso é "NAO PASSA" nas duas. É efeito do problema abaixo, não uma reprovação.
+- **Os 29 min depois das 16:24 (classe a):** da 16:25 às 16:53 (fim do CSV), a B-01 continuou em Falha (TAG42 = 4 desde 15:56).
+  - A relação da TAG34 alarma nesses 29 min; o `validar_cega.py` os classifica como (a), cauda com dado anormal.
+  - No placar, são 29 falsos fora na TAG34 (só no `c27`) e 29 na TAG42, pelo estado Falha (nas duas configurações).
+  - **Falsos fora no placar:** 1ª medição 24 (`c27`) e 24 (`b27`); 2ª medição **82** e **53**. A única tag que difere entre `c27` e `b27` é a TAG34 (29 e 0).
+- **Problema do `validar_cega.py` (para depois da demo; o script não muda agora, para manter o hash de 26/11):** **[código]**
+  - (1) "NAO AVALIAVEL" começa com "NAO ", e o veredito procura justamente esse prefixo, então um evento não avaliável sai como "NAO PASSA".
+  - (2) O resultado é guardado por código de falha e sobrescrito a cada evento, então **só a última ocorrência** de cada código entra no aceite. A 08 das 12:46 não aparece na 2ª medição.
+  - **Correção proposta, pós-demo e com aprovação própria:** testar "NAO " sem "NAO AVALIAVEL" e listar o aceite por evento. Depois, gravar um hash novo e reproduzir as duas medições.
+- **Perguntas para a equipe (automação/CLP e simulador):**
+  - Quais são os **limites de alarme de processo do CLP** (alto e muito alto) de **vibração**, **corrente** e **temperatura** (enrolamento e mancal)? Servem para conferir a frase "dentro da faixa" do `Docs/DEMO_COBERTURA_22.md`, que hoje usa a escala de fábrica.
+  - **Como resetar uma bomba em Falha no simulador?** A B-01 ficou em Falha desde 15:56 até o fim do CSV, e isso gera os 29 min de cauda acima. Também impede repetir a injeção na mesma bomba.
+- **Decisão D3 da responsável (27/11): SIM.** As 4 relações de temperatura (TAG34–TAG37) entram na demo. São aplicadas no **passo A8** do `Docs/ROTEIRO_T43_T46.md`, pela API ou pela tela, e não pelo arquivo de regras.
+  - **Motivo:** a 09 passou na validação cega (TAG37 +38); a 08 avisou 7 min antes do desarme da bomba; 0 falsos das classes (b) e (c).
+  - Continua dependendo da 45.7, com a migration T46 no `ia_config.db`, e das TAG34–TAG37 monitoradas com perfil (D1).
 
 #### 46.F02 Falha 02 com a relação dinâmica (26/11; conferência em Python; não passou)
 

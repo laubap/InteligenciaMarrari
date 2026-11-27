@@ -1,10 +1,10 @@
 # Demo: o que a IA detecta nas falhas do simulador CP300
 
-Versão de 27/11/2026. Resume `Docs/COBERTURA_FALHAS_CP300.md` e as tarefas 43 a 46 do `Docs/BACKLOG.md`.
+Versão de 27/11/2026, com as injeções manuais de 27/11 (05, 08, 09 e 11). Resume `Docs/COBERTURA_FALHAS_CP300.md` e as tarefas 43 a 46 do `Docs/BACKLOG.md`.
 
 ## Como ler
 
-- **As 22 falhas dos presets** do simulador, mais a **05** e a **11**, que só entram por injeção manual e serão medidas hoje: 24 linhas.
+- **As 22 falhas dos presets** do simulador, mais a **05** e a **11**, que só entram por injeção manual (medidas em 27/11): 24 linhas.
 - **Tempo até detectar:** minutos entre o início da falha marcado pelo simulador e o primeiro alarme que dura pelo menos 3 minutos seguidos. "+0" quer dizer no mesmo minuto.
 - **De onde vêm os números:** dados do **simulador**, reproduzidos fora da planta (replay), uma rodada por preset. Não é validação em planta real.
 - **Regras novas:** estado do equipamento, contador de vida, faixa válida, valor parado, balanço do reservatório e relação entre tags. Estão prontas e medidas no replay, mas **ainda desligadas no ambiente ao vivo**. O ensaio com elas está previsto para 30/11.
@@ -17,13 +17,13 @@ Versão de 27/11/2026. Resume `Docs/COBERTURA_FALHAS_CP300.md` e as tarefas 43 a
 | 02 | Obstrução na saída da bomba | **Depende da planta** | — | — | A bomba se esforça mais, mas tudo continua dentro da faixa normal, e a falha é curta. **Destrava:** a curva da bomba (vazão × pressão × potência), fornecida pelo **fabricante da bomba** |
 | 03 | Filtro de sucção entupindo | **Detectada** | A pressão de sucção cai fora do normal | **+9** | — |
 | 04 | Desgaste do rotor | **Detectada** | A corrente do motor sobe fora do normal para aquele estado das bombas | **+25** (preset 2) e **+17** (preset 2b) | Detectar mais cedo também depende da curva da bomba (ver 02) |
-| 05 | Sobrecarga no motor | **A confirmar hoje** | Esperado: a corrente do motor sobe sem a frequência subir | a medir hoje | Nunca apareceu em preset; injeção manual hoje |
+| 05 | Sobrecarga no motor | **Em estudo** | — | — | Injetada à mão em 27/11 (10:54–11:23) e não detectada. A bomba alvo (B-01) ficou parada durante toda a injeção. **Destrava:** nova injeção com a bomba alvo operando, **estudo nosso** |
 | 06 | Vazamento na tubulação de saída | **Depende da planta** | — | — | A água perdida passa pelo medidor de saída e, para a IA, parece consumo maior. **Destrava:** um 2º medidor de vazão na rede, fornecido pelo **cliente** |
 | 07 | Vazamento no reservatório | **Parcial** | O nível cai mais rápido do que a entrada menos a saída explica | **+9** com o nível alto; não detectada com o nível baixo | Pega vazamentos a partir de ~9 m³/h. Com o nível baixo, o vazamento ficou logo abaixo do limite. Ficar mais sensível gera alarme depois que o vazamento acaba. **Destrava:** definir com o **cliente (operação)** o equilíbrio entre sensibilidade e alarme residual |
-| 08 | Falha na refrigeração do motor | **A confirmar hoje** | Esperado: a temperatura do motor sobe mais do que a carga do motor explica | a medir hoje | Na conferência anterior, fora da IA, a regra detectou em +12. Injeção manual hoje, com a regra fixada antes |
-| 09 | Falta de lubrificação no mancal | **A confirmar hoje** | Esperado: a temperatura do mancal sobe mais do que a carga do motor explica | a medir hoje | No preset, a falha começou junto com outra falha na mesma bomba. Injeção manual isolada hoje |
+| 08 | Falha na refrigeração do motor | **Detectada** (com ressalva) | A temperatura do motor sobe mais do que a carga do motor explica | **+4** (B-01, injeção manual de 27/11) | **Ressalva:** a bomba desarmou 7 min depois do alarme. A validação cega formal ficou "não avaliável": ela exige a bomba operando em mais da metade da falha, e a própria falha desarma a bomba |
+| 09 | Falta de lubrificação no mancal | **Detectada** | A vibração da bomba sobe fora do normal; depois, a temperatura do mancal sobe mais do que a carga do motor explica | **+29** (injeção manual de 27/11) | Na validação cega, com a regra fixada antes do dado, a temperatura do mancal também detectou (+38) |
 | 10 | Desbalanceamento da bomba | **Detectada** | A vibração sobe fora do normal | **+7** | — |
-| 11 | Válvula de entrada travada | **A confirmar hoje** | Esperado: a válvula vai para "Falha", ou a vazão de entrada cai com a válvula aberta | a medir hoje | Nunca apareceu em preset; injeção manual hoje |
+| 11 | Válvula de entrada travada | **Detectada** | Quando a válvula tenta abrir, a vazão de entrada e o nível do reservatório saem do normal | **+16** (no minuto em que a válvula tentou abrir; injeção manual de 27/11) | — |
 | 12 | Pressão oscilando | **Em estudo** | — | — | Com 1 leitura por minuto, uma oscilação de 30 minutos não se distingue do vaivém normal. Três métodos testados, nenhum passou. **Destrava:** mais rodadas da falha (a coleta de hoje já ajuda) ou falhas mais longas, **estudo nosso** |
 | 20 | Sensor de pressão travado | **Detectada** | O valor fica parado tempo demais e a IA aponta o próprio sensor | **+10** | — |
 | 21 | Medidor de vazão desviando aos poucos | **Detectada** ¹ | A vazão deixa de bater com a potência e a pressão | **+22** | — |
@@ -44,13 +44,12 @@ Versão de 27/11/2026. Resume `Docs/COBERTURA_FALHAS_CP300.md` e as tarefas 43 a
 
 | Situação | Quantas | Quais |
 |---|---|---|
-| Detectadas | **14 de 24** | 01, 03, 04, 10, 20, 21, 23, 24, 25, 26, 27, 30, 32, 33 |
+| Detectadas | **17 de 24** | 01, 03, 04, 08 (com ressalva), 09, 10, 11, 20, 21, 23, 24, 25, 26, 27, 30, 32, 33 |
 | Parcial | **1 de 24** | 07 |
-| Em estudo | **1 de 24** | 12 |
+| Em estudo | **2 de 24** | 05, 12 |
 | Dependem da planta ou de terceiros | **4 de 24** | 02 (fabricante da bomba), 06 (2º medidor na rede), 22 (coleta por segundo), 31 (horário de origem) |
-| A confirmar hoje | **4 de 24** | 05, 08, 09, 11 |
 
-**14 de 24 detectadas.** Em 24/11, antes das regras novas, eram **8 de 24**.
+**17 de 24 detectadas.** Em 24/11, antes das regras novas, eram **8 de 24**.
 
 ## Frases para o slide
 
@@ -61,7 +60,7 @@ Versão de 27/11/2026. Resume `Docs/COBERTURA_FALHAS_CP300.md` e as tarefas 43 a
 
 ## A IA percebe antes
 
-**Em 7 das 19 detecções, a IA alarmou com a falha ainda entre 16 % e 56 % da força máxima, com o equipamento operando e todos os valores dentro da faixa — quando um alarme tradicional por limite de faixa não teria disparado.**
+**Em 7 das 20 detecções, a IA alarmou com a falha ainda entre 16 % e 56 % da força máxima, com o equipamento operando e todos os valores dentro da faixa — quando um alarme tradicional por limite de faixa não teria disparado.**
 
 | Falha | Onde | Rampa | Tempo até detectar | Força da falha no alarme | Como a IA percebeu |
 |---|---|---|---|---|---|
@@ -73,10 +72,14 @@ Versão de 27/11/2026. Resume `Docs/COBERTURA_FALHAS_CP300.md` e as tarefas 43 a
 | 09 Falta de lubrificação no mancal | Injeção manual (27/11) | 40 min | +29 | 558 ‰ | média por estado das bombas (vibração) |
 | 21 Medidor de vazão desviando | Preset 3 (13/11) | 40 min | +22 | 335 ‰ | relação entre tags |
 
-- **19 detecções** = falhas detectadas nos replays dos presets 2, 2b, 3 e 6 (configuração completa, T46.3a) e na medição de 27/11. A mesma falha conta uma vez por rodada.
+- **20 detecções** = falhas detectadas nos replays dos presets 2, 2b, 3 e 6 (configuração completa, T46.3a) e nas injeções manuais de 27/11 (09, 11 e as duas 08). A mesma falha conta uma vez por rodada.
 - **Força da falha:** severidade marcada pelo simulador no minuto do primeiro alarme; 1000 ‰ = força máxima. As 7 estavam na rampa, ainda subindo.
 - **Dentro da faixa:** nenhuma regra de faixa válida disparou. A faixa cadastrada é a escala de fábrica dos instrumentos (`config/regras/regras_PK2.json`). Os limites de alarme de processo do CLP (vibração alta, corrente alta) não foram conferidos.
-- **Ressalva:** simulador, não planta real; uma rodada por falha em cada janela (a 10 só no preset 6). No simulador, **nenhuma falha em rampa chegou a trip**, nem até 60 min depois do fim. Por isso não dá para dizer "X minutos antes do trip", só "com a falha ainda fraca e o equipamento operando".
+- **Ressalva:** simulador, não planta real; uma rodada por falha em cada janela (a 10 só no preset 6). No simulador, **nenhuma falha em rampa chegou a trip**, nem até 60 min depois do fim. Por isso, para essas 7, não dá para dizer "X minutos antes do trip", só "com a falha ainda fraca e o equipamento operando". A exceção, fora da tabela, é a 08 abaixo.
+
+**Aviso antes do desarme: 08 (falha na refrigeração do motor), injeção manual de 27/11 na B-01.** A IA alarmou às +4 (15:49) pela relação entre a temperatura do motor e a carga (TAG34), e a bomba desarmou **7 min depois** (15:56, estado "Falha").
+- A 08 entra com força máxima desde o início (1000 ‰, sem rampa), por isso não está entre as 7 da tabela.
+- Uma rodada só. A validação cega formal ficou "não avaliável" porque a bomba operou só 11 dos 40 min da falha (ver a linha 08 acima).
 - **No preset 6, a 09 ficou fora pela P21:** as duas tags dela (vibração e temperatura do mancal da B-01) já estavam em alarme nos 20 min antes, durante a 10, que começou antes na mesma bomba. A contagem não atribui um alarme que já vinha de antes; não conta como falha de detecção.
 
 ## Alarmes falsos
@@ -91,4 +94,4 @@ Versão de 27/11/2026. Resume `Docs/COBERTURA_FALHAS_CP300.md` e as tarefas 43 a
 
 - Simulador, não planta real; uma rodada por preset.
 - Os números vêm do replay; ao vivo, a IA tem atrasos e leituras próprios. As regras novas ainda não rodaram ao vivo; o ensaio está previsto para 30/11.
-- As linhas "a confirmar hoje" serão atualizadas depois da medição.
+- As 05, 08, 09 e 11 vêm de uma injeção manual cada (a 08, de duas), em 27/11, medidas no replay com a configuração completa (`dados/27_2/injecoes_2711/saida_20261127_152731` e `saida_20261127_165653`; detalhe na 46.V do `Docs/BACKLOG.md`).
