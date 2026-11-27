@@ -54,7 +54,7 @@ Versão de 27/11/2026. Resume `Docs/COBERTURA_FALHAS_CP300.md` e as tarefas 43 a
 
 ## Frases para o slide
 
-- **As regras novas acrescentaram só 1 minuto de alarme falso em 5 dias de dados (358 → 359).**
+- **As regras novas acrescentaram só 1 minuto de alarme falso em cerca de 29 horas de teste por tag, em 20 tags (358 → 359).**
 - **Quando o simulador trocou as bombas, a IA detectou a falha na outra bomba** no mesmo minuto (+0), com o mesmo cadastro e sem nenhum ajuste.
 - **Falha de comunicação percebida em 1 minuto** pelo contador de vida do CLP.
 - **Tudo por cadastro:** nenhuma tag fixa no código. Outro cliente usa as mesmas regras só cadastrando os equipamentos.
