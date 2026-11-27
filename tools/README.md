@@ -6,6 +6,7 @@ Ferramentas locais de apoio à IAApi. Cada pasta tem o próprio README quando ex
 |---|---|
 | `Start-IAApiComLog.ps1` | Sobe a IAApi em segundo plano com log em arquivo, com data e hora (abaixo) |
 | `Stop-IAApi.ps1` | Para a IAApi iniciada pelo script acima, usando o PID salvo (abaixo) |
+| `Subir-Demo.ps1` / `Parar-Demo.ps1` | Sobem e param Bridge, IAApi (com as chaves do roteiro T43–T46) e IAFront para a demo, cada um na sua janela (abaixo) |
 | `Cp300Export/` | Exporta histórico do Bridge (`Export-Cp300Historico.ps1`) e decisões da IA real (`Export-AnomaliasIaReal.ps1`) |
 | `Cp300OfflineReplay/` | Replay offline CP300 com o código de produção ([README](Cp300OfflineReplay/README.md)) |
 | `CalibracaoAvisosTreino/` | Script Python offline que calibrou os limites dos avisos do treino do perfil a partir do CSV do CP300 ([README](CalibracaoAvisosTreino/README.md)) |
@@ -112,3 +113,21 @@ Get-Content (Get-Content .\dados\logs\iaapi.pid.json | ConvertFrom-Json).Log -Wa
 - Mudar uma chave exige parar e subir de novo, porque as variáveis de ambiente de um processo já iniciado não mudam.
 - **Validação (17/11/2026):** `powershell -NoProfile -File .\tools\Start-IAApiComLog.Tests.ps1` → 51 verificações, todas aprovadas. Além do endereço local (P34), o teste **executa o script** com um `dotnet` falso no PATH (um `.cmd` temporário que só imprime as variáveis), sem build, com logs numa pasta temporária e porta livre: nada da IAApi sobe, e não há acesso a Bridge, banco ou rede. Confere `FormatterName`, horário, filtro do EF, `-ReusarHistorico` (padrão `0`, `1` só com o switch, recusa fora de Development), variáveis esquecidas na sessão e o `config.json`.
 - **Ainda não validado numa subida real:** que a IAApi de fato escreva `2026-11-17 hh:mm:ss info: ...` com essas variáveis e que `Executed DbCommand` desapareça. O teste do host (`ConsoleLogFormatoSessaoTests`) cobre o provedor de console com a mesma configuração, mas só a próxima sessão confirma no log real.
+
+## Subir e parar tudo para a demo
+
+> **Atenção:** sobe a IAApi conectada ao Bridge (grava decisões em `ia_config.db`) e liga as chaves de regra do PK2. Só numa sessão autorizada. **Ainda não executado** (escrito em 27/11/2026, com o simulador em teste).
+
+```powershell
+.\tools\Subir-Demo.ps1                     # Bridge (5001), IAApi Development + chaves do roteiro (5145), IAFront (5174)
+.\tools\Subir-Demo.ps1 -SemBuild -ReusarBridge
+.\tools\Subir-Demo.ps1 -SemChavesRegras    # IAApi sem as 6 chaves de regra
+.\tools\Parar-Demo.ps1 -WhatIf             # mostra o que faria
+.\tools\Parar-Demo.ps1                     # IAFront, IAApi (pelo Stop-IAApi) e Bridge, nessa ordem
+```
+
+- Lições da RC-12: Bridge e API em janelas próprias do PowerShell, fora do VS Code; sem LiveMonitor, Dump ou programas pesados. O `Subir-Demo` confere portas livres, avisa sobre LiveMonitor, VS Code extra, Dump, DB Browser e pouca memória, e só sobe a API depois que o Bridge responde (`GET /` e `GET /valor-atual`, só leitura).
+- A IAApi sobe pelo `Start-IAApiComLog.ps1`, chamado de dentro da janela "Demo - IAApi (log)", que define as chaves como variáveis de ambiente só naquele processo (fase A7 do [roteiro](../Docs/ROTEIRO_T43_T46.md)) e depois mostra o log ao vivo. **Fechar essa janela não para a API**: use o `Parar-Demo` ou o `Stop-IAApi`.
+- O resumo final lê `GET /api/regras-tags/PK2` (campos `ligada`). A rota só lista tags com regra cadastrada: sem cadastro ou sem as migrations T43–T46, volta vazia. `ValorCongelado` só aparece em tag com linha própria, e `RelacaoTags` não tem `ligada`.
+- Registro em `dados\logs\demo.pid.json`. O `Parar-Demo` só encerra o que confere com ele (PID, hora de início e nome). Um Bridge reusado (`-ReusarBridge`) não é encerrado. O Bridge recebe Ctrl+C (fecha a conexão com o PSi4) e só é encerrado à força se não sair em 20 s.
+- Ajuda completa: `Get-Help .\tools\Subir-Demo.ps1 -Full`.
