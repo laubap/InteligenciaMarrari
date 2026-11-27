@@ -34,7 +34,8 @@
          (aviso); outro codigo ou sem resposta = PARA e NAO sobe a API.
       4. IAApi na janela "Demo - IAApi (log)": a janela define as chaves de
          regra como variaveis de ambiente (so naquele processo, nada em disco,
-         como na fase A7 do roteiro) e chama tools\Start-IAApiComLog.ps1,
+         como na fase A7 do roteiro), define Llm__Habilitado=false (a menos
+         que -ComLlm) e chama tools\Start-IAApiComLog.ps1,
          que compila, sobe a API escondida com log em dados\logs e grava o
          iaapi.pid.json (lido pelo Stop-IAApi.ps1). Depois a janela mostra o
          log ao vivo (Get-Content -Wait). Fechar essa janela NAO para a API.
@@ -71,6 +72,12 @@
     (Start-IAApiComLog registra o valor no config.json do log).
     Com uma chave ligada, um parametro invalido derruba a subida
     (ValidateOnStart). -SemChavesRegras sobe sem elas.
+
+    LLM: por padrao a janela da API define Llm__Habilitado=false (variavel de
+    ambiente so naquele processo, como as chaves de regra; o appsettings.json
+    continua com o valor dele). Com Llm:Habilitado=false, a interpretacao das
+    anomalias usa o RuleBasedAnomalyInterpretationService (caminho por regras)
+    e nao chama o LM Studio. -ComLlm nao define a variavel: vale o appsettings.
 
     Limites da conferencia pela rota:
       - a rota so lista tags com regra cadastrada; sem cadastro (ou sem as
@@ -112,6 +119,10 @@
 .PARAMETER SemChavesRegras
     Sobe a API sem as 6 chaves de regra.
 
+.PARAMETER ComLlm
+    Nao desliga o LLM: sobe sem a variavel Llm__Habilitado, valendo o
+    appsettings (Llm:Habilitado). Sem o switch: Llm__Habilitado=false.
+
 .PARAMETER SemBuild
     Repassado ao Start-IAApiComLog (usa a DLL ja compilada; poupa memoria).
 
@@ -146,6 +157,11 @@
     .\tools\Subir-Demo.ps1 -SemChavesRegras
 
 .EXAMPLE
+    .\tools\Subir-Demo.ps1 -ComLlm
+
+    Sobe com o LLM conforme o appsettings (LM Studio precisa estar no ar).
+
+.EXAMPLE
     .\tools\Subir-Demo.ps1 -Banco "$W\ensaio\ia_config.db" -SemChavesRegras
 
     Ensaio da 45.7 (fase A5: chaves desligadas) contra a copia.
@@ -162,6 +178,7 @@ param(
     [string]$Cliente = 'PK2',
     [string]$TagTesteBridge,
     [switch]$SemChavesRegras,
+    [switch]$ComLlm,
     [switch]$SemBuild,
     [switch]$ReusarBridge,
     [switch]$SemPerguntar,
@@ -378,6 +395,8 @@ function Show-Resumo {
     Write-Host ''
     Write-Host ("Chaves pedidas nesta subida: {0}" -f $(if ($SemChavesRegras) { 'nenhuma (-SemChavesRegras)' }
         else { ($ChavesRegras -join ', ') + " = true para $Cliente" }))
+    Write-Host ("LLM nesta subida: {0}" -f $(if ($ComLlm) { 'conforme o appsettings (-ComLlm)' }
+        else { 'desligado (Llm__Habilitado=false; interpretacao por regras)' }))
 
     if ($codApi -ne 200) {
         Write-Host 'Sem a API no ar, nao ha como conferir as chaves pela rota.'
@@ -660,12 +679,20 @@ foreach (`$c in @($lista)) {
 Write-Host 'Chaves de regra ligadas so nesta janela: $($ChavesRegras -join ', ') ($Cliente)'
 "@
 }
+$linhaLlm = ''
+if (-not $ComLlm) {
+    $linhaLlm = @"
+`$env:Llm__Habilitado = 'false'
+Write-Host 'LLM desligado so nesta janela: Llm__Habilitado=false (interpretacao por regras)'
+"@
+}
 $argSemBuild = $(if ($SemBuild) { ' -SemBuild' } else { '' })
 if ($bancoCopia) { $argSemBuild += ' -PastaBanco ' + (ConvertTo-Literal $pastaBanco) }
 $cmdApi = @"
 `$Host.UI.RawUI.WindowTitle = 'Demo - IAApi (log)'
 `$env:MSBUILDDISABLENODEREUSE = '1'
 $linhasChaves
+$linhaLlm
 try {
     & $(ConvertTo-Literal $startApi) -Url $(ConvertTo-Literal $UrlApi)$argSemBuild
     Set-Content -LiteralPath $(ConvertTo-Literal $arquivoStatusApi) -Value 'subiu' -Encoding UTF8
