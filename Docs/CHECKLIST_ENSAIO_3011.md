@@ -14,6 +14,7 @@ $U = 'http://localhost:5145/api'   # porta do Subir-Demo (a mesma do roteiro)
 ## 1. Antes de começar
 
 - [ ] Simulador e PSi4 no ar. O Bridge fica **fechado**, porque o Subir-Demo o abre. Se ele já estiver aberto, use `-ReusarBridge`.
+- [ ] Abrir o IAFront no mesmo computador da IAApi (a lista de Anomalias envia o período sem fuso horário).
 - [ ] LiveMonitor, Dump do Intelligence Lab, DB Browser e janelas extras do VS Code fechados. Memória livre ≥ 2 GB (o Subir-Demo avisa).
 - [ ] **IAApi:** branch `feat/intelligence-lab-e2e-validation` e `git status` vazio. O último commit de código é o `cfddd1a` (Subir-Demo com `-Banco`); depois dele, só documentação. Para conferir: `git log --stat cfddd1a..HEAD` deve mostrar só `Docs/`.
 - [ ] **IAFront:** branch `main` e `git status` vazio. HEAD `7672ad1` em 27/11. Se a R5b da 45.6 entrar antes do ensaio, anote o novo commit.
