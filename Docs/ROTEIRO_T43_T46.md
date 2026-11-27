@@ -42,7 +42,7 @@ Marcação usada: **[código]** confirmado no código; **[histórico a validar]*
 
 5. **API apontada para a cópia (ensaio) [código + inferência]:**
    - O banco é `Data Source=ia_config.db`, caminho relativo e fixo no código, resolvido a partir do diretório atual do processo [inferência sobre o SQLite].
-   - Para o ensaio, a API sobe com o **diretório atual na pasta da cópia** e `--contentRoot` no repositório (para achar os `appsettings`), na porta 5146.
+   - Para o ensaio, a API sobe com o **diretório atual na pasta da cópia** e `--contentRoot` no repositório (para achar os `appsettings`), na porta 5145.
    - **A confirmar na fase A5:** o hash do original não muda, e as linhas novas aparecem na cópia.
    - **A API do ensaio conversa com o Bridge** (o serviço de monitoramento sobe junto, e o treino e as relações buscam histórico). **D4 (26/11): autorizado para segunda, 30/11.**
 
@@ -234,17 +234,17 @@ Compare-Object $hO (Get-ChildItem -LiteralPath $R -Filter 'ia_config.db*' | Get-
 
 ## Fase A5: tags, equipamentos e perfis pela API apontada para a cópia (D1 completo; D4 autorizada para 30/11; período da D2 depois do portão)
 
-A API sobe só nesta janela, na porta 5146, com a cópia como diretório atual. As chaves de regra continuam **desligadas** nesta fase.
+A API sobe só nesta janela, na porta 5145, com a cópia como diretório atual. As chaves de regra continuam **desligadas** nesta fase.
 
 ```powershell
 Set-Location "$W\ensaio"
 $env:ASPNETCORE_ENVIRONMENT = 'Development'
-$env:ASPNETCORE_URLS        = 'http://localhost:5146'
+$env:ASPNETCORE_URLS        = 'http://localhost:5145'
 Start-Process dotnet -ArgumentList "`"$R\bin\Debug\net10.0\IAApi.dll`"","--contentRoot","`"$R`"" `
   -RedirectStandardOutput "$W\logs\api_ensaio.log" -RedirectStandardError "$W\logs\api_ensaio.err" -PassThru |
   Tee-Object -Variable apiEnsaio
 Set-Location $R
-$U = 'http://localhost:5146/api'
+$U = 'http://localhost:5145/api'
 Invoke-RestMethod "$U/regras-tags/PK2"            # deve responder 200 e [] (tabelas vazias, chaves desligadas)
 ```
 
@@ -278,7 +278,7 @@ Depois, na ordem:
        -Body (@{ clienteId='PK2'; tagName=$t; simulacaoId=$s.simulacaoId; gravar=$true } | ConvertTo-Json) }
    ```
 5. **Ligar as tags:** o mesmo `POST $U/tags/configurar` com `iaAtiva = $true`.
-6. Parar a API do ensaio: `Stop-Process -Id $apiEnsaio.Id` e conferir a porta 5146 livre.
+6. Parar a API do ensaio: `Stop-Process -Id $apiEnsaio.Id` e conferir a porta 5145 livre.
 
 **Conferir:**
 - Cada simulação sem bloqueio. Avisos anotados: o simulador tem contador e estado com pouca variação, e na A2/A3 o `simular-perfis` aceitou essas tags com 24 h limpas.

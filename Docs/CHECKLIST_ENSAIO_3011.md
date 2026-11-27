@@ -8,7 +8,7 @@ Variáveis usadas (as da fase A0 do roteiro):
 $R = 'C:\Users\Laura Marrari\Documents\IA MARRARI\IAApi_RECUPERADO'
 $B = 'C:\Users\Laura Marrari\Documents\IA MARRARI\backup_ia_config_2026-11-30_T43T46'
 $W = Join-Path $R 'dados\t43t46_20261130'
-$U = 'http://localhost:5145/api'   # porta do Subir-Demo (o roteiro usava 5146)
+$U = 'http://localhost:5145/api'   # porta do Subir-Demo (a mesma do roteiro)
 ```
 
 ## 1. Antes de começar
@@ -50,7 +50,7 @@ No resumo de cada subida:
 
 **IAFront.** O Subir-Demo só define `IAAPI_URL = http://localhost:5145` e `VITE_CLIENTE_ID = PK2`. As demais variáveis vêm do `.env.local`, que você confere à mão. O Vite só lê esse arquivo na subida: depois de mudar algo, rode `Parar-Demo` e `Subir-Demo` de novo.
 
-| Variável | Esperado no ensaio | Por quê |
+| Variável | Esperado nas fases A5 a A9 (no passo 7, as três `GRAVAR` ficam em `1`) | Por quê |
 |---|---|---|
 | `VITE_PERMITIR_GRAVAR_RELACAO` | `1` | A8 pela tela (aplicar relação, na cópia) |
 | `VITE_PERMITIR_GRAVAR_PERFIL` | ausente ou ≠ `1` | o perfil da A5 é gravado pela API (PowerShell), não pela tela |
@@ -99,3 +99,35 @@ Só o valor exato `"1"` liga cada trava ou modo FAKE (conferido no código do IA
 - [ ] O original nunca foi apontado pela API: em toda subida, o resumo mostrou `(COPIA)`.
 - [ ] As cópias (`$W\antes`, `$W\ensaio`, `$W\rollback`) e o backup `$B` ficam guardados para a conferência de 1/12. Nada é apagado no dia.
 - [ ] Se o original aparecer **DIFERENTE**: não suba mais nada, guarde os logs e restaure a partir de `$B` (fase 2 do D3c) só com aprovação.
+- [ ] Rode esta seção também ao fim dos passos 7 e 8.
+
+## 7. Ensaio do fluxo da demo pela tela
+
+Roda na mesma cópia (`$W\ensaio`), com as chaves ligadas, depois da A8. A A9 trabalha numa 3ª cópia, então a `ensaio` continua com tudo. Se a demo já estiver parada, suba de novo com `.\tools\Subir-Demo.ps1 -Banco "$W\ensaio\ia_config.db"`.
+
+- [ ] **Escolher a tag:** uma tag de processo que ainda não foi cadastrada nem treinada, fora das 20 da A5/A7. Nunca um rótulo TAG60–TAG81, que a lista de tags proibidas recusa. Tag escolhida: `________`
+- [ ] Confirmar que ela não existe na cópia: não aparece em `GET $U/tags/visao-cliente` nem em `GET $U/regras-tags/PK2`.
+- [ ] **Travas em `1`** no `.env.local`: `VITE_PERMITIR_GRAVAR_CADASTRO`, `VITE_PERMITIR_GRAVAR_PERFIL` e `VITE_PERMITIR_GRAVAR_RELACAO`, com os 4 modos FAKE desligados. Depois, `.\tools\Parar-Demo.ps1` e o mesmo `Subir-Demo -Banco`: o script não reinicia só o IAFront, e o Vite só lê o arquivo na subida.
+- [ ] Na tela, os botões de gravar aparecem **habilitados**, sem a mensagem "Ligue VITE_PERMITIR_GRAVAR_… para liberar".
+
+| Etapa | Na tela | O que foi gravado (endpoint) |
+|---|---|---|
+| 1. Cadastrar | "Tags" → "Cadastrar tag" (`/tags/cadastrar`); preencher e gravar; mensagem de sucesso | `POST $U/tags/configurar` (`iaAtiva = true`) → 200; a tag aparece em `GET $U/tags/visao-cliente` |
+| 2. Treinar | "Configuração" → "Treino do perfil" (`/configuracao/treino-perfil`); escolher a tag e o **período** (o da D2, 26/11 09:00 → 27/11 09:00, ou outro aprovado); ver a prévia, os avisos e os bloqueios; "Aplicar" | `POST $U/tags/treinar-perfil` (simular, depois gravar) → 200; o perfil aparece em `GET $U/tags/perfis/PK2/<tag>` |
+| 3. Relacionar | "Configuração" → "Relações entre tags" (`/configuracao/relacoes-tags`) → nova; entradas, condição (opcional) e período; ver a prévia (R², folga, aplicabilidade); "Aplicar" | `POST $U/relacoes-tags/simular` e `/aplicar` → 200; a relação fica ativa em `GET $U/relacoes-tags/PK2`, e `GET $U/regras-tags/PK2` mostra a tag como `prevista` |
+| 4. Ver a IA vigiando | "Tags" com a tag na lista e as "Regras desta tag"; "Anomalias", se houver alarme | a tag aparece em `Predição finalizada cliente PK2` no log a cada ciclo; anomalias em `GET $U/anomalias?clienteId=PK2&desde=…` |
+
+- [ ] Anotar o tempo de cada etapa e o que a tela mostrou de diferente do esperado: `________`
+- [ ] **No fim:** desligar no `.env.local` as travas que **não** serão usadas na demo (apagar a linha ou deixar ≠ `1`) e, se for continuar, rodar `Parar-Demo` e `Subir-Demo` de novo. Travas que ficam ligadas para a demo: `________`
+
+## 8. Injeção de uma falha ao vivo
+
+Roda na cópia, com as chaves ligadas e a tela aberta em "Anomalias". A injeção é feita **pelo operador, no simulador**, com autorização no dia. A IAApi nunca escreve no CLP.
+
+- [ ] Falha escolhida no dia, entre as **detectadas** de [DEMO_COBERTURA_22.md](DEMO_COBERTURA_22.md): `____`. Tempo esperado pela tabela: `+___ min`.
+- [ ] Antes de injetar: nenhuma outra falha ou preset em curso (TAG73 = 0) e simulador em operação normal há pelo menos 20 min. Parâmetros de injeção: os do preset em que a falha aparece; a tabela de registros está no protocolo 46.V do BACKLOG.
+- [ ] **Hora da injeção:** `__:__` (no relógio e no gabarito: TAG73 = 1).
+- [ ] **Hora do primeiro alarme na tela:** `__:__` (tag `____`, regra ou média `____`). Atraso: `___ min`, contra `+___` na tabela.
+- [ ] **Hora do fim da falha:** `__:__` (TAG73 volta a 0).
+- [ ] **O alarme apaga quando a falha termina?** sim / não. Hora do último alarme da falha: `__:__`. Minutos de alarme depois do fim: `___`.
+- [ ] Alarmes em outras tags durante a falha (anotar quais): `________`
