@@ -210,36 +210,6 @@ public sealed class ContadorVidaDetector : IDetectorDeRegraCadastrada
         if (regra.ValorMaximo is { } valorMaximo)
             metricas["valorMaximo"] = valorMaximo;
 
-        var minutosTexto = Numero(Math.Round(minutosAvaliados, 2));
-        var cadastro = $"o cadastro espera {Numero(esperado)} por minuto " +
-                       $"(mínimo {Numero(Math.Round(minimo, 4))}, tolerância {Numero(tolerancia)} %)";
-        var volta = voltas > 0 && regra.ValorMaximo is { } m
-            ? $" Passou de {Numero(m)} e voltou a 0 na janela (avanço contado módulo {Numero(m + 1)})."
-            : "";
-
-        string explicacao;
-        if (confirmado && parado)
-        {
-            explicacao = $"Contador parado em {Numero(valor)} nos últimos {minutosTexto} min; {cadastro}: " +
-                         "indica falha de comunicação ou do equipamento." + volta;
-        }
-        else if (confirmado)
-        {
-            explicacao = $"Contador avançou {Numero(Math.Round(media, 2))} por minuto nos últimos {minutosTexto} min; " +
-                         $"{cadastro}: indica perda de publicações ou falha de comunicação." + volta;
-        }
-        else if (retomado)
-        {
-            explicacao = $"Contador avançou {Numero(Math.Round(media, 2))} por minuto nos últimos {minutosTexto} min, " +
-                         $"mas o último intervalo já avançou {Numero(Math.Round(ultimoIntervalo, 2))} por minuto; " +
-                         $"{cadastro}: avanço retomado, sem alarme." + volta;
-        }
-        else
-        {
-            explicacao = $"Contador avançou {Numero(Math.Round(media, 2))} por minuto nos últimos {minutosTexto} min; " +
-                         $"{cadastro}." + volta;
-        }
-
         return new DetectorResult
         {
             Aplicavel = true,
@@ -249,9 +219,43 @@ public sealed class ContadorVidaDetector : IDetectorDeRegraCadastrada
             Peso = Peso,
             Detector = Nome,
             EvidenceRole = DetectorEvidenceRole.IndependentEvidence,
-            Explicacao = explicacao,
+            Explicacao = Texto(Numero),
+            ExplicacaoCliente = Texto(NumeroPtBr.Formatar),
             Metricas = metricas
         };
+
+        // BACKLOG 43 (G1): a mesma frase, com números técnicos ou em pt-BR.
+        string Texto(Func<double, string> numero)
+        {
+            var minutosTexto = numero(Math.Round(minutosAvaliados, 2));
+            var cadastro = $"o cadastro espera {numero(esperado)} por minuto " +
+                           $"(mínimo {numero(Math.Round(minimo, 4))}, tolerância {numero(tolerancia)} %)";
+            var volta = voltas > 0 && regra.ValorMaximo is { } m
+                ? $" Passou de {numero(m)} e voltou a 0 na janela (avanço contado módulo {numero(m + 1)})."
+                : "";
+
+            if (confirmado && parado)
+            {
+                return $"Contador parado em {numero(valor)} nos últimos {minutosTexto} min; {cadastro}: " +
+                       "indica falha de comunicação ou do equipamento." + volta;
+            }
+
+            if (confirmado)
+            {
+                return $"Contador avançou {numero(Math.Round(media, 2))} por minuto nos últimos {minutosTexto} min; " +
+                       $"{cadastro}: indica perda de publicações ou falha de comunicação." + volta;
+            }
+
+            if (retomado)
+            {
+                return $"Contador avançou {numero(Math.Round(media, 2))} por minuto nos últimos {minutosTexto} min, " +
+                       $"mas o último intervalo já avançou {numero(Math.Round(ultimoIntervalo, 2))} por minuto; " +
+                       $"{cadastro}: avanço retomado, sem alarme." + volta;
+            }
+
+            return $"Contador avançou {numero(Math.Round(media, 2))} por minuto nos últimos {minutosTexto} min; " +
+                   $"{cadastro}." + volta;
+        }
     }
 
     private static string Numero(double valor) =>

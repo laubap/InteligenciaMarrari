@@ -58,6 +58,28 @@ public class BalancoMassaDetectorTests
     }
 
     [Fact]
+    public void G1_FraseDaMensagemComNumerosPtBr_ExplicacaoTecnicaIgual()
+    {
+        // Vazão líquida 1500 × 0,002 = 3 por minuto (o nível sobe 3); déficit 2,5 ⇒ 2,5 / 0,002 = 1250 em vazão.
+        var resultado = Detector().Detectar(Entrada(
+            Deficits(30, ultimos: (12, -2.5)),
+            Regra(coeficiente: 0.002, tolerancia: 1.25, equipamento: "Tanque Fictício 7"),
+            vazoes: new() { ["ENTRA"] = 2000, ["SAI"] = 500 }));
+
+        Assert.True(resultado.EhAnomalia);
+        Assert.Equal(
+            "Balanço de massa de Tanque Fictício 7 não fecha: o nível caiu 2.5 unidades por minuto além do que as vazões " +
+            "explicam nos últimos 5 min, em 3 avaliação(ões) seguida(s) (≈ 1250 unidades de vazão; tolerância 1.25 por minuto, " +
+            "janela de 5 min, 3 avaliação(ões) seguida(s)). Possível vazamento ou erro de medição de nível ou vazão.",
+            resultado.Explicacao);
+        Assert.Equal(
+            "Balanço de massa de Tanque Fictício 7 não fecha: o nível caiu 2,5 unidades por minuto além do que as vazões " +
+            "explicam nos últimos 5 min, em 3 avaliação(ões) seguida(s) (≈ 1.250 unidades de vazão; tolerância 1,25 por minuto, " +
+            "janela de 5 min, 3 avaliação(ões) seguida(s)). Possível vazamento ou erro de medição de nível ou vazão.",
+            resultado.ExplicacaoCliente);
+    }
+
+    [Fact]
     public void SemEquipamento_MensagemCitaATagDoNivel()
     {
         var resultado = Detector().Detectar(Entrada(Deficits(30, ultimos: (12, -2))));

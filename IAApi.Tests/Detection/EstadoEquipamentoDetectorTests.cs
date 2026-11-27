@@ -53,6 +53,16 @@ public class EstadoEquipamentoDetectorTests
         Assert.Equal(2, resultado.Metricas["estadosAnomalosCadastrados"]);
     }
 
+    [Fact]
+    public void G1_FraseDaMensagemComNumerosPtBr_ExplicacaoTecnicaIgual()
+    {
+        var resultado = Detector().Detectar(Entrada(valorAtual: 1500, Regra("Equipamento X", "1500=Defeito")));
+
+        Assert.True(resultado.EhAnomalia);
+        Assert.Equal("Equipamento X em Defeito (estado 1500).", resultado.Explicacao);
+        Assert.Equal("Equipamento X em Defeito (estado 1.500).", resultado.ExplicacaoCliente);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(2)]

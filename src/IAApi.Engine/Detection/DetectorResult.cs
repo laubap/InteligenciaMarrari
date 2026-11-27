@@ -26,6 +26,14 @@ public class DetectorResult
 
     public string Explicacao { get; set; } = "";
 
+    /// <summary>
+    /// BACKLOG 43 (G1): a mesma frase da <see cref="Explicacao"/> com os
+    /// números em pt-BR, só para o campo <c>Mensagem</c>. Preenchida pelos
+    /// detectores de regra; nula nos demais. Fora do JSON.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? ExplicacaoCliente { get; set; }
+
     public Dictionary<string, double> Metricas { get; set; } = new();
 
     /// <summary>

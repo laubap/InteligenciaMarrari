@@ -1,3 +1,4 @@
+using System.Globalization;
 using IAApi.IntelligenceLab.Observability;
 using IAApi.RegimePolicy;
 using IAApi.Services.AnomalyDetection.Runtime.Regime;
@@ -150,6 +151,7 @@ public sealed class ValorCongeladoDetector : IDetectorDeEvidenciaIndependente
             Detector = Nome,
             EvidenceRole = DetectorEvidenceRole.IndependentEvidence,
             Explicacao = Explicar(calculo, confirmado, repousoConhecido, maiorRepouso),
+            ExplicacaoCliente = Explicar(calculo, confirmado, repousoConhecido, maiorRepouso, ptBr: true),
             Metricas = new Dictionary<string, double>
             {
                 ["pontosIguaisSeguidos"] = calculo.ConsecutivePoints,
@@ -199,19 +201,31 @@ public sealed class ValorCongeladoDetector : IDetectorDeEvidenciaIndependente
         FrozenSensorEvidenceResult calculo,
         bool confirmado,
         bool repousoConhecido,
-        double maiorRepouso)
+        double maiorRepouso,
+        bool ptBr = false)
     {
+        // BACKLOG 43 (G1): sem ptBr, o texto técnico de sempre (cultura
+        // corrente, como a interpolação fazia); com ptBr, números em pt-BR
+        // para o campo Mensagem.
+        var cultura = CultureInfo.CurrentCulture;
+        string Valor(double v) => ptBr ? NumeroPtBr.Formatar(v) : v.ToString("G", cultura);
+        string Minutos(double v) => ptBr
+            ? NumeroPtBr.Formatar(Math.Round(v, MidpointRounding.AwayFromZero))
+            : v.ToString("F0", cultura);
+        string Taxa(double v) => ptBr ? NumeroPtBr.Porcentagem(v) : v.ToString("P0", cultura);
+        string Inteiro(int v) => ptBr ? NumeroPtBr.Formatar(v) : v.ToString(cultura);
+
         if (confirmado)
         {
-            return $"Valor parado em {calculo.FrozenValue:G} há {calculo.DurationMinutes:F0} min " +
-                   $"({calculo.ConsecutivePoints} leituras iguais), e a tag variava antes " +
-                   $"(passos iguais: {calculo.PriorZeroRate:P0}).";
+            return $"Valor parado em {Valor(calculo.FrozenValue)} há {Minutos(calculo.DurationMinutes)} min " +
+                   $"({Inteiro(calculo.ConsecutivePoints)} leituras iguais), e a tag variava antes " +
+                   $"(passos iguais: {Taxa(calculo.PriorZeroRate)}).";
         }
 
         if (repousoConhecido)
         {
-            return $"Valor parado em {calculo.FrozenValue:G} há {calculo.DurationMinutes:F0} min, " +
-                   $"mas a tag já ficou parada nesse valor por {maiorRepouso:F0} min no histórico " +
+            return $"Valor parado em {Valor(calculo.FrozenValue)} há {Minutos(calculo.DurationMinutes)} min, " +
+                   $"mas a tag já ficou parada nesse valor por {Minutos(maiorRepouso)} min no histórico " +
                    "(repouso conhecido).";
         }
 
@@ -219,10 +233,10 @@ public sealed class ValorCongeladoDetector : IDetectorDeEvidenciaIndependente
         {
             "historically-low-variation" =>
                 $"Valor parado, mas a tag já era quase constante antes " +
-                $"(passos iguais: {calculo.PriorZeroRate:P0}).",
+                $"(passos iguais: {Taxa(calculo.PriorZeroRate)}).",
             "insufficient-frozen-points" or "insufficient-frozen-duration" =>
-                $"{calculo.ConsecutivePoints} leituras iguais em {calculo.DurationMinutes:F0} min " +
-                $"(mínimo: {_options.MinimoPontos} leituras e {_options.MinimoMinutos:G} min).",
+                $"{Inteiro(calculo.ConsecutivePoints)} leituras iguais em {Minutos(calculo.DurationMinutes)} min " +
+                $"(mínimo: {Inteiro(_options.MinimoPontos)} leituras e {Valor(_options.MinimoMinutos)} min).",
             _ => $"Sem valor congelado ({calculo.Reason})."
         };
     }

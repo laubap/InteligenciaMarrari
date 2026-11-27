@@ -154,27 +154,7 @@ public sealed class RelacaoTagsDetector : IDetectorDeRegraCadastrada
         var nome = string.IsNullOrWhiteSpace(regra.Equipamento)
             ? $"\"{regra.Nome}\""
             : $"\"{regra.Nome}\" ({regra.Equipamento})";
-        // BACKLOG 46: "tag^p" quando o expoente não é 1 (sem expoente, o texto de antes).
-        var entradas = string.Join(", ", regra.Entradas.Entradas.Select(e => e.Termo())) +
-                       (regra.TauMinutos is { } tauTexto ? $" com resposta lenta (τ {Numero(Math.Round(tauTexto, 2))} min)" : "");
-        var cadastro = $"tolerância ±{Numero(regra.ToleranciaDesvio)}, janela de {decisiva.Janela} min, " +
-                       $"{decisiva.Persistencia} avaliação(ões) seguida(s)";
         var lado = decisiva.Desvio > 0 ? "acima" : "abaixo";
-        string texto;
-        if (confirmado)
-        {
-            texto =
-                $"Relação {nome} fora do normal: {input.TagName} ficou em média {Numero(Math.Round(Math.Abs(decisiva.Desvio), 2))} " +
-                $"{lado} do previsto por {entradas} nos últimos {decisiva.Janela} min, em {decisiva.Persistencia} avaliação(ões) " +
-                $"seguida(s) ({cadastro}). Possível erro de medição de uma das tags ou mudança no processo.";
-        }
-        else
-        {
-            texto =
-                $"Relação {nome}: {input.TagName} em média {Numero(Math.Round(decisiva.Desvio, 2))} em relação ao previsto por " +
-                $"{entradas} nos últimos {decisiva.Janela} min ({cadastro}; {decisiva.Seguidas} janela(s) seguida(s) fora; " +
-                $"último minuto {(decisiva.UltimoMinutoFora ? "fora" : "dentro")} da tolerância no sentido do desvio).";
-        }
 
         return new DetectorResult
         {
@@ -185,9 +165,34 @@ public sealed class RelacaoTagsDetector : IDetectorDeRegraCadastrada
             Peso = Peso,
             Detector = Nome,
             EvidenceRole = DetectorEvidenceRole.IndependentEvidence,
-            Explicacao = texto,
+            Explicacao = Texto(Numero, e => e.Termo()),
+            ExplicacaoCliente = Texto(
+                NumeroPtBr.Formatar,
+                e => e.Expoente == 1 ? e.Tag : e.Tag + "^" + NumeroPtBr.Formatar(e.Expoente)),
             Metricas = metricas
         };
+
+        // BACKLOG 43 (G1): a mesma frase, com números técnicos ou em pt-BR.
+        string Texto(Func<double, string> numero, Func<EntradaRelacao, string> termo)
+        {
+            // BACKLOG 46: "tag^p" quando o expoente não é 1 (sem expoente, o texto de antes).
+            var entradas = string.Join(", ", regra.Entradas.Entradas.Select(termo)) +
+                           (regra.TauMinutos is { } tauTexto ? $" com resposta lenta (τ {numero(Math.Round(tauTexto, 2))} min)" : "");
+            var cadastro = $"tolerância ±{numero(regra.ToleranciaDesvio)}, janela de {decisiva.Janela} min, " +
+                           $"{decisiva.Persistencia} avaliação(ões) seguida(s)";
+            if (confirmado)
+            {
+                return
+                    $"Relação {nome} fora do normal: {input.TagName} ficou em média {numero(Math.Round(Math.Abs(decisiva.Desvio), 2))} " +
+                    $"{lado} do previsto por {entradas} nos últimos {decisiva.Janela} min, em {decisiva.Persistencia} avaliação(ões) " +
+                    $"seguida(s) ({cadastro}). Possível erro de medição de uma das tags ou mudança no processo.";
+            }
+
+            return
+                $"Relação {nome}: {input.TagName} em média {numero(Math.Round(decisiva.Desvio, 2))} em relação ao previsto por " +
+                $"{entradas} nos últimos {decisiva.Janela} min ({cadastro}; {decisiva.Seguidas} janela(s) seguida(s) fora; " +
+                $"último minuto {(decisiva.UltimoMinutoFora ? "fora" : "dentro")} da tolerância no sentido do desvio).";
+        }
     }
 
     private sealed record AvaliacaoRelacao(

@@ -61,6 +61,34 @@ public class RelacaoTagsDetectorTests
     }
 
     [Fact]
+    public void G1_FraseDaMensagemComNumerosPtBr_ExplicacaoTecnicaIgual()
+    {
+        var resultado = Detector().Detectar(Entrada(Desvios(30, ultimos: (12, 5.25)), Relacao(tolerancia: 2.5)));
+
+        Assert.True(resultado.EhAnomalia);
+        Assert.Equal(
+            "Relação \"Relação de teste\" fora do normal: PREVISTA-TESTE ficou em média 5.25 acima do previsto " +
+            "por ENTRA.A, ENTRA.B nos últimos 5 min, em 3 avaliação(ões) seguida(s) (tolerância ±2.5, janela de 5 min, " +
+            "3 avaliação(ões) seguida(s)). Possível erro de medição de uma das tags ou mudança no processo.",
+            resultado.Explicacao);
+        Assert.Equal(
+            "Relação \"Relação de teste\" fora do normal: PREVISTA-TESTE ficou em média 5,25 acima do previsto " +
+            "por ENTRA.A, ENTRA.B nos últimos 5 min, em 3 avaliação(ões) seguida(s) (tolerância ±2,5, janela de 5 min, " +
+            "3 avaliação(ões) seguida(s)). Possível erro de medição de uma das tags ou mudança no processo.",
+            resultado.ExplicacaoCliente);
+    }
+
+    [Fact]
+    public void G1_ExpoenteDecimal_EmPtBrSoNaFraseDaMensagem()
+    {
+        var resultado = Detector().Detectar(Entrada(Desvios(30), Relacao(entradas: "ENTRA.A^0.5=2;ENTRA.B=-0.5")));
+
+        Assert.True(resultado.EhAnomalia);
+        Assert.Contains("previsto por ENTRA.A^0.5, ENTRA.B nos últimos", resultado.Explicacao);
+        Assert.Contains("previsto por ENTRA.A^0,5, ENTRA.B nos últimos", resultado.ExplicacaoCliente);
+    }
+
+    [Fact]
     public void DesvioPersistenteAbaixo_Bilateral_Confirma()
     {
         var resultado = Detector().Detectar(Entrada(Desvios(30, ultimos: (12, -5))));

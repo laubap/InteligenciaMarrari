@@ -93,7 +93,9 @@ public static class PredictionResponseFormatter
     /// relação) confirmou, a mensagem passa a ser
     /// <c>{descrição da tag}: {frase da regra}</c>, com as ações recomendadas
     /// do <see cref="TagContextoIa"/> no fim, quando houver. A frase é a
-    /// <c>Explicacao</c> que o próprio detector monta só com o cadastro.
+    /// <c>Explicacao</c> que o próprio detector monta só com o cadastro, na
+    /// versão com números em pt-BR (<c>ExplicacaoCliente</c>) quando o
+    /// detector a preenche.
     /// Devolve <c>null</c> quando nenhuma regra confirmou (o chamador usa a
     /// mensagem de hoje). Só texto: não muda a decisão nem o contrato.
     /// </summary>
@@ -115,7 +117,9 @@ public static class PredictionResponseFormatter
                     x.Aplicavel &&
                     x.VotouAnomalia &&
                     !string.IsNullOrWhiteSpace(x.Explicacao))
-                .Select(x => x.Explicacao.Trim())
+                .Select(x => (string.IsNullOrWhiteSpace(x.ExplicacaoCliente)
+                    ? x.Explicacao
+                    : x.ExplicacaoCliente).Trim())
                 .Distinct(StringComparer.Ordinal)
                 .ToList();
 

@@ -92,11 +92,15 @@ public sealed class EstadoEquipamentoDetector : IDetectorDeRegraCadastrada
             Peso = Peso,
             Detector = Nome,
             EvidenceRole = DetectorEvidenceRole.IndependentEvidence,
-            Explicacao = confirmado
-                ? $"{regra.Equipamento} em {estado!.Rotulo} (estado {Numero(valor)})."
-                : $"{regra.Equipamento}: estado {Numero(valor)} fora da lista de estados anômalos cadastrados.",
+            Explicacao = Texto(Numero),
+            ExplicacaoCliente = Texto(NumeroPtBr.Formatar),
             Metricas = metricas
         };
+
+        // BACKLOG 43 (G1): a mesma frase, com números técnicos ou em pt-BR.
+        string Texto(Func<double, string> numero) => confirmado
+            ? $"{regra.Equipamento} em {estado!.Rotulo} (estado {numero(valor)})."
+            : $"{regra.Equipamento}: estado {numero(valor)} fora da lista de estados anômalos cadastrados.";
     }
 
     private static string Numero(double valor) =>

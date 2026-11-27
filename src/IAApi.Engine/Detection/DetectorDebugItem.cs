@@ -24,6 +24,14 @@ public class DetectorDebugItem
 
     public string Explicacao { get; set; } = "";
 
+    /// <summary>
+    /// BACKLOG 43 (G1): frase com números em pt-BR para o campo
+    /// <c>Mensagem</c> (ver <see cref="DetectorResult.ExplicacaoCliente"/>).
+    /// Fora do contrato HTTP.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? ExplicacaoCliente { get; set; }
+
     public Dictionary<string, double> Metricas { get; set; } = new();
 
     [System.Text.Json.Serialization.JsonIgnore]

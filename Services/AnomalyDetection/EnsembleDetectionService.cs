@@ -949,6 +949,9 @@ public class EnsembleDetectionService
                     Explicacao =
                         resultado.Explicacao,
 
+                    ExplicacaoCliente =
+                        resultado.ExplicacaoCliente,
+
                     Metricas =
                         resultado.Metricas,
 

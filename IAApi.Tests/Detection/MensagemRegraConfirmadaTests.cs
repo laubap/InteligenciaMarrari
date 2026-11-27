@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.Json;
 using IAApi.Services.AnomalyDetection;
 using IAApi.Services.AnomalyDetection.Presentation;
 using Xunit;
@@ -22,12 +24,14 @@ public class MensagemRegraConfirmadaTests
     private static DetectorDebugItem Regra(
         string explicacao,
         bool votou = true,
-        bool aplicavel = true) => new()
+        bool aplicavel = true,
+        string? explicacaoCliente = null) => new()
         {
             Nome = "RegraTeste",
             Aplicavel = aplicavel,
             VotouAnomalia = votou,
             Explicacao = explicacao,
+            ExplicacaoCliente = explicacaoCliente,
             EvidenceRole = DetectorEvidenceRole.IndependentEvidence
         };
 
@@ -134,5 +138,96 @@ public class MensagemRegraConfirmadaTests
             Request, contexto, ehAnomalia, detalhes);
 
         Assert.Null(mensagem);
+    }
+    // ------------------------------------------------------------------
+    // Números em pt-BR na frase (a Explicacao técnica não muda)
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void FraseComNumerosPtBr_VaiParaAMensagem_NoLugarDaTecnica()
+    {
+        var mensagem = PredictionResponseFormatter.MontarMensagemRegraConfirmada(
+            Request,
+            new TagContextoIa { Descricao = "Sinal X" },
+            ehAnomalia: true,
+            new[]
+            {
+                Regra(
+                    "Leitura 48210 acima da escala cadastrada (0 a 0.42).",
+                    explicacaoCliente: "Leitura 48.210 acima da escala cadastrada (0 a 0,42).")
+            });
+
+        Assert.Equal("Sinal X: Leitura 48.210 acima da escala cadastrada (0 a 0,42).", mensagem);
+    }
+
+    [Fact]
+    public void SemFrasePtBr_UsaAExplicacaoTecnica()
+    {
+        var mensagem = PredictionResponseFormatter.MontarMensagemRegraConfirmada(
+            Request,
+            new TagContextoIa { Descricao = "Sinal X" },
+            ehAnomalia: true,
+            new[] { Regra("Frase A.", explicacaoCliente: "  "), Regra("Frase B.", explicacaoCliente: "Frase B pt.") });
+
+        Assert.Equal("Sinal X: Frase A. Frase B pt.", mensagem);
+    }
+
+    [Fact]
+    public void FrasePtBr_ForaDoJsonDosDetalhes()
+    {
+        var item = Regra("Leitura 0.42.", explicacaoCliente: "Leitura 0,42.");
+
+        var json = JsonSerializer.Serialize(item);
+
+        Assert.DoesNotContain("ExplicacaoCliente", json);
+        Assert.DoesNotContain("0,42", json);
+        Assert.Contains("\"Explicacao\":\"Leitura 0.42.\"", json);
+
+        var resultadoJson = JsonSerializer.Serialize(new DetectorResult
+        {
+            Explicacao = "Leitura 0.42.",
+            ExplicacaoCliente = "Leitura 0,42."
+        });
+        Assert.DoesNotContain("ExplicacaoCliente", resultadoJson);
+    }
+
+    [Theory]
+    [InlineData(0.42, "0,42")]
+    [InlineData(48210, "48.210")]
+    [InlineData(1250, "1.250")]
+    [InlineData(1234567.89, "1.234.567,9")]
+    [InlineData(1000.5, "1.000,5")]
+    [InlineData(612.37, "612,4")]
+    [InlineData(2.95, "2,95")]
+    [InlineData(-2.5, "-2,5")]
+    [InlineData(30, "30")]
+    [InlineData(0.03333, "0,0333")]
+    [InlineData(-0.0004, "-0,0004")]
+    [InlineData(0, "0")]
+    [InlineData(-0.0, "0")]
+    public void NumeroPtBr_VirgulaDecimal_PontoDeMilhar_CasasPelaGrandeza(double valor, string esperado)
+    {
+        // Independe da cultura da máquina.
+        foreach (var cultura in new[] { "en-US", "pt-BR", "" })
+        {
+            var anterior = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(cultura);
+                Assert.Equal(esperado, NumeroPtBr.Formatar(valor));
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = anterior;
+            }
+        }
+    }
+
+    [Fact]
+    public void NumeroPtBr_NaoFinitoEPorcentagem()
+    {
+        Assert.Equal("NaN", NumeroPtBr.Formatar(double.NaN));
+        Assert.Equal("46 %", NumeroPtBr.Porcentagem(0.456));
+        Assert.Equal("0 %", NumeroPtBr.Porcentagem(0));
     }
 }

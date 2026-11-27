@@ -162,25 +162,6 @@ public sealed class FaixaValidaDetector : IDetectorDeRegraCadastrada
             metricas["minutosDesdeLeituraInvalida"] = (input.DataHoraAtual - retida.DataHora).TotalMinutes;
         }
 
-        string explicacao;
-        if (invalidaAgora)
-        {
-            explicacao = $"Leitura {Numero(valor)} {Descrever(posicao)} da escala cadastrada " +
-                         $"({Numero(regra.Minimo)} a {Numero(regra.Maximo)}): indica falha do instrumento ou do sinal.";
-        }
-        else if (retida is not null)
-        {
-            explicacao = $"Leitura {Numero(valor)} dentro da escala cadastrada " +
-                         $"({Numero(regra.Minimo)} a {Numero(regra.Maximo)}), mas a leitura de " +
-                         $"{retida.DataHora:HH:mm} ({Numero(retida.Valor)}) indicou falha; " +
-                         $"retenção de {retencao} min.";
-        }
-        else
-        {
-            explicacao = $"Leitura {Numero(valor)} válida pela escala cadastrada " +
-                         $"({Numero(regra.Minimo)} a {Numero(regra.Maximo)}).";
-        }
-
         return new DetectorResult
         {
             Aplicavel = true,
@@ -190,9 +171,31 @@ public sealed class FaixaValidaDetector : IDetectorDeRegraCadastrada
             Peso = Peso,
             Detector = Nome,
             EvidenceRole = DetectorEvidenceRole.IndependentEvidence,
-            Explicacao = explicacao,
+            Explicacao = Texto(Numero),
+            ExplicacaoCliente = Texto(NumeroPtBr.Formatar),
             Metricas = metricas
         };
+
+        // BACKLOG 43 (G1): a mesma frase, com números técnicos ou em pt-BR.
+        string Texto(Func<double, string> numero)
+        {
+            if (invalidaAgora)
+            {
+                return $"Leitura {numero(valor)} {Descrever(posicao)} da escala cadastrada " +
+                       $"({numero(regra.Minimo)} a {numero(regra.Maximo)}): indica falha do instrumento ou do sinal.";
+            }
+
+            if (retida is not null)
+            {
+                return $"Leitura {numero(valor)} dentro da escala cadastrada " +
+                       $"({numero(regra.Minimo)} a {numero(regra.Maximo)}), mas a leitura de " +
+                       $"{retida.DataHora:HH:mm} ({numero(retida.Valor)}) indicou falha; " +
+                       $"retenção de {retencao} min.";
+            }
+
+            return $"Leitura {numero(valor)} válida pela escala cadastrada " +
+                   $"({numero(regra.Minimo)} a {numero(regra.Maximo)}).";
+        }
     }
 
     private static string Descrever(PosicaoNaFaixa posicao) => posicao switch

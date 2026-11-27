@@ -1,3 +1,4 @@
+using System.Globalization;
 using IAApi.IntelligenceLab.Observability;
 using IAApi.Services.AnomalyDetection;
 using IAApi.Services.AnomalyDetection.DependencyInjection;
@@ -62,6 +63,39 @@ public class ValorCongeladoDetectorTests
         Assert.Equal(TagBehaviorType.Continuous,
             input.ObterPerfilComportamental(new TagBehaviorProfileResolver()).Type);
         Assert.True(Detector().Detectar(input).EhAnomalia);
+    }
+
+    [Theory]
+    [InlineData("en-US")]
+    [InlineData("pt-BR")]
+    public void G1_FraseDaMensagemComNumerosPtBr_ExplicacaoTecnicaIgual(string culturaDaMaquina)
+    {
+        var anterior = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culturaDaMaquina);
+            var cultura = CultureInfo.CurrentCulture;
+
+            var resultado = Detector().Detectar(
+                Entrada(SerieDecimal(120), congelado: 1234.567, minutosCongelado: 12));
+
+            Assert.True(resultado.EhAnomalia);
+            var taxa = resultado.Metricas["taxaPassosIguaisAntes"];
+            // Técnica: o texto de sempre (cultura corrente).
+            Assert.Equal(
+                $"Valor parado em {1234.567.ToString("G", cultura)} há 12 min (13 leituras iguais), " +
+                $"e a tag variava antes (passos iguais: {taxa.ToString("P0", cultura)}).",
+                resultado.Explicacao);
+            // Mensagem: pt-BR, qualquer que seja a cultura.
+            Assert.Equal(
+                $"Valor parado em 1.234,6 há 12 min (13 leituras iguais), " +
+                $"e a tag variava antes (passos iguais: {NumeroPtBr.Porcentagem(taxa)}).",
+                resultado.ExplicacaoCliente);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = anterior;
+        }
     }
 
     [Theory]

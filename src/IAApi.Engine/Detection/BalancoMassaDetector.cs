@@ -192,24 +192,6 @@ public sealed class BalancoMassaDetector : IDetectorDeRegraCadastrada
         if (regra.SaltoMaximoPorMinuto is { } saltoMaximo)
             metricas["saltoMaximoPorMinuto"] = saltoMaximo;
 
-        var cadastro = $"tolerância {Numero(tolerancia)} por minuto, janela de {janela} min, " +
-                       $"{persistencia} avaliação(ões) seguida(s)";
-        string explicacao;
-        if (confirmado)
-        {
-            explicacao =
-                $"Balanço de massa {nome} não fecha: o nível caiu {Numero(Math.Round(-deficit, 2))} unidades por minuto " +
-                $"além do que as vazões explicam nos últimos {janela} min, em {persistencia} avaliação(ões) seguida(s) " +
-                $"(≈ {Numero(Math.Round(deficitVazao, 1))} unidades de vazão; {cadastro}). " +
-                "Possível vazamento ou erro de medição de nível ou vazão.";
-        }
-        else
-        {
-            explicacao =
-                $"Balanço de massa {nome}: resíduo médio de {Numero(Math.Round(deficit, 2))} unidades de nível por minuto " +
-                $"nos últimos {janela} min ({cadastro}; {seguidas} janela(s) seguida(s) com déficit).";
-        }
-
         return new DetectorResult
         {
             Aplicavel = true,
@@ -219,9 +201,29 @@ public sealed class BalancoMassaDetector : IDetectorDeRegraCadastrada
             Peso = Peso,
             Detector = Nome,
             EvidenceRole = DetectorEvidenceRole.IndependentEvidence,
-            Explicacao = explicacao,
+            Explicacao = Texto(Numero),
+            ExplicacaoCliente = Texto(NumeroPtBr.Formatar),
             Metricas = metricas
         };
+
+        // BACKLOG 43 (G1): a mesma frase, com números técnicos ou em pt-BR.
+        string Texto(Func<double, string> numero)
+        {
+            var cadastro = $"tolerância {numero(tolerancia)} por minuto, janela de {janela} min, " +
+                           $"{persistencia} avaliação(ões) seguida(s)";
+            if (confirmado)
+            {
+                return
+                    $"Balanço de massa {nome} não fecha: o nível caiu {numero(Math.Round(-deficit, 2))} unidades por minuto " +
+                    $"além do que as vazões explicam nos últimos {janela} min, em {persistencia} avaliação(ões) seguida(s) " +
+                    $"(≈ {numero(Math.Round(deficitVazao, 1))} unidades de vazão; {cadastro}). " +
+                    "Possível vazamento ou erro de medição de nível ou vazão.";
+            }
+
+            return
+                $"Balanço de massa {nome}: resíduo médio de {numero(Math.Round(deficit, 2))} unidades de nível por minuto " +
+                $"nos últimos {janela} min ({cadastro}; {seguidas} janela(s) seguida(s) com déficit).";
+        }
     }
 
     private enum SituacaoJanela

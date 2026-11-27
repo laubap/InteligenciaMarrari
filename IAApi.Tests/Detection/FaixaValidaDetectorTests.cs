@@ -57,6 +57,20 @@ public class FaixaValidaDetectorTests
             resultado.Explicacao);
     }
 
+    [Fact]
+    public void G1_FraseDaMensagemComNumerosPtBr_ExplicacaoTecnicaIgual()
+    {
+        var resultado = Detector().Detectar(Entrada(-0.42, Regra(0, 48210)));
+
+        Assert.True(resultado.EhAnomalia);
+        Assert.Equal(
+            "Leitura -0.42 abaixo da escala cadastrada (0 a 48210): indica falha do instrumento ou do sinal.",
+            resultado.Explicacao);
+        Assert.Equal(
+            "Leitura -0,42 abaixo da escala cadastrada (0 a 48.210): indica falha do instrumento ou do sinal.",
+            resultado.ExplicacaoCliente);
+    }
+
     [Theory]
     [InlineData(0, false, false)]   // no mínimo, mínimo não indica falha (zero legítimo)
     [InlineData(0, true, true)]     // no mínimo, mínimo indica falha

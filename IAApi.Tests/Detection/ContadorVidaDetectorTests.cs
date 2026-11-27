@@ -80,6 +80,24 @@ public class ContadorVidaDetectorTests
     }
 
     [Fact]
+    public void G1_FraseDaMensagemComNumerosPtBr_ExplicacaoTecnicaIgual()
+    {
+        // Atual = 100 + 29 × 30 + 30 + 30 = 1030; mínimo = 30 × (1 − 2,5 %) = 29,25.
+        var resultado = Detector().Detectar(
+            Entrada(Passos(30, 30, 0, 0, 0), Regra(30, toleranciaPercentual: 2.5)));
+
+        Assert.True(resultado.EhAnomalia);
+        Assert.Equal(
+            "Contador parado em 1030 nos últimos 3 min; o cadastro espera 30 por minuto " +
+            "(mínimo 29.25, tolerância 2.5 %): indica falha de comunicação ou do equipamento.",
+            resultado.Explicacao);
+        Assert.Equal(
+            "Contador parado em 1.030 nos últimos 3 min; o cadastro espera 30 por minuto " +
+            "(mínimo 29,25, tolerância 2,5 %): indica falha de comunicação ou do equipamento.",
+            resultado.ExplicacaoCliente);
+    }
+
+    [Fact]
     public void AvancoBaixo_Confirma_SemEstarParado()
     {
         // Média de 3 min = (30 + 20 + 10) / 3 = 20 < 27.
