@@ -55,7 +55,7 @@ Janelas da demo (abertas pelo Subir-Demo): "Demo - Bridge", "Demo - IAApi (log)"
 
 ### 4. A falha injetada ao vivo não alarma no tempo esperado
 
-- **Plano do dia:** injetar a **10 (desbalanceamento) em rampa de 40 min**, que alarmou em **+7** no preset 6 com a falha ainda fraca ([CHECKLIST_ENSAIO_3011.md](CHECKLIST_ENSAIO_3011.md), passo 8). **Se a 10 não alarmar em ~15 min:** pedir ao operador para encerrar a 10 e injetar a **01** (+0). Não injetar a 01 por cima da 10.
+- **Plano do dia:** injetar a falha em rampa escolhida no ensaio de 30/11 ([CHECKLIST_ENSAIO_3011.md](CHECKLIST_ENSAIO_3011.md), passo 8), a que alarmou de forma mais confiável: **03** (filtro de sucção, rampa de 30 min, **+9** no P2 e no P2b) ou **10** (desbalanceamento, rampa de 40 min, **+7** no P6). **Se ela não alarmar em ~15 min:** pedir ao operador para encerrá-la e injetar a **01** (+0). Não injetar a 01 por cima da falha em rampa.
 - **Reserva:** uma falha que alarma em **+0 ou +1** na tabela da [DEMO_COBERTURA_22.md](DEMO_COBERTURA_22.md); a primeira opção é a 01:
 
   | Falha | Tempo esperado | Observação |

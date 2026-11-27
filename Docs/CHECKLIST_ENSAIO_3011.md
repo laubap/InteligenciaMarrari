@@ -130,8 +130,21 @@ Roda na mesma cópia (`$W\ensaio`), com as chaves ligadas, depois da A8. A A9 tr
 
 Roda na cópia, com as chaves ligadas e a tela aberta em "Anomalias". A injeção é feita **pelo operador, no simulador**, com autorização no dia. A IAApi nunca escreve no CLP.
 
-- [ ] **Candidata principal: 10 (desbalanceamento) em rampa de 40 min**, como no preset 6 (bomba principal, 900 ‰). Tempo esperado: **+7** (no preset 6, com a falha a 161 ‰; seção "A IA percebe antes" de [DEMO_COBERTURA_22.md](DEMO_COBERTURA_22.md)).
-- [ ] No primeiro alarme da 10, conferir: **severidade baixa** no gabarito (TAG63/67/71 do slot ocupado; anotar: `____ ‰`, esperado bem abaixo de 1000) e **valores dentro da faixa** (nenhum alarme de faixa válida nem bomba em Falha; o alarme vem da média).
+- [ ] **Duas candidatas em rampa, uma de cada vez** (seção "A IA percebe antes" de [DEMO_COBERTURA_22.md](DEMO_COBERTURA_22.md)):
+  - **03 (filtro de sucção entupindo), rampa de 30 min**, como no preset 2 (bomba principal, 900 ‰). Esperado: **+9**, com a falha a 284 ‰. Repetiu nas duas bombas (P2 e P2b). O catálogo prevê um possível trip por baixa sucção; no P2 e no P2b não houve, mas se houver, anote.
+  - **10 (desbalanceamento), rampa de 40 min**, como no preset 6 (bomba principal, 900 ‰). Esperado: **+7**, com a falha a 161 ‰. Uma detecção só (P6).
+- [ ] Entre uma e outra: encerrar a falha e esperar **20 min de operação normal** (TAG73 = 0) antes da próxima.
+- [ ] Para cada candidata, anotar no primeiro alarme:
+
+  | | 03 | 10 |
+  |---|---|---|
+  | Hora da injeção / do 1º alarme | `__:__` / `__:__` | `__:__` / `__:__` |
+  | Atraso (esperado) | `+___` (+9) | `+___` (+7) |
+  | Severidade no gabarito (TAG63/67/71 do slot) | `____ ‰` | `____ ‰` |
+  | Valores dentro da faixa? (nenhum alarme de faixa válida nem bomba em Falha) | sim / não | sim / não |
+  | Tag e origem do alarme (regra ou média) | `____` | `____` |
+
+- [ ] **Escolher para a demo a que alarmar de forma mais confiável** (no tempo esperado, com severidade baixa e valores dentro da faixa). Escolhida: `____`.
 - [ ] **Reserva: 01 (parada inesperada), +0.** Quando usar: [PLANO_B_DEMO.md](PLANO_B_DEMO.md), item 4.
 - [ ] Falha injetada no dia: `____`. Tempo esperado pela tabela: `+___ min`.
 - [ ] Antes de injetar: nenhuma outra falha ou preset em curso (TAG73 = 0) e simulador em operação normal há pelo menos 20 min. Parâmetros de injeção: os do preset em que a falha aparece; a tabela de registros está no protocolo 46.V do BACKLOG.
