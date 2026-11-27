@@ -17,7 +17,7 @@ $U = 'http://localhost:5145/api'   # porta do Subir-Demo (a mesma do roteiro)
 - [ ] Abrir o IAFront no mesmo computador da IAApi (a lista de Anomalias envia o período sem fuso horário).
 - [ ] LiveMonitor, Dump do Intelligence Lab, DB Browser e janelas extras do VS Code fechados. Memória livre ≥ 2 GB (o Subir-Demo avisa).
 - [ ] **IAApi:** branch `feat/intelligence-lab-e2e-validation` e `git status` vazio. O último commit de código é o `cfddd1a` (Subir-Demo com `-Banco`); depois dele, só documentação. Para conferir: `git log --stat cfddd1a..HEAD` deve mostrar só `Docs/`.
-- [ ] **IAFront:** branch `main` e `git status` vazio. HEAD `7672ad1` em 27/11. Se a R5b da 45.6 entrar antes do ensaio, anote o novo commit.
+- [ ] **IAFront:** último commit da main no dia, que precisa ser o `eb60684` ou posterior (anotar o commit usado): `________`
 - [ ] Portão da D2 (fase A0) aprovado: TAG73 = 0 nos 1.440 minutos de 26/11 09:00 → 27/11 09:00.
 - [ ] Fase A0 sem desvio: 2 builds sem erro, modelo sem mudanças pendentes, `t43_t46.sql` só com `CREATE`, `ALTER TABLE … ADD` e `INSERT` no histórico. A cópia `regras_PK2_sem_relacoes.json` foi gerada.
 - [ ] Fase A1: API parada (`Stop-IAApi.ps1`), portas 5145/7295 livres e `ia_config.db*` sem uso.
