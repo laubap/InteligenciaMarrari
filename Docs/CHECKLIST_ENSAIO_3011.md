@@ -26,7 +26,7 @@ $U = 'http://localhost:5145/api'   # porta do Subir-Demo (a mesma do roteiro)
 - [ ] Fases A3 e A4: cópia de trabalho em **`$W\ensaio\ia_config.db`**, com 34 → 40 migrations e o original intocado.
 - [ ] Banco na migration 40 (a API não aplica migrations ao subir).
 - [ ] Não usar `..\iniciar-ia.bat` (obsoleto: sobe outra worktree e outro banco).
-- [ ] LLM desligado pelo Subir-Demo (Llm__Habilitado=false); conferir no log da API que o caminho por regras está ativo.
+- [ ] LLM desligado: conferir no config.json da subida que Llm__Habilitado = false
 
 ## 2. Subir
 

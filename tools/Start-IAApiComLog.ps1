@@ -55,6 +55,11 @@
       - -SemHistoricoCausal / -SemRegimeCombinado: desliga (false);
       - -HistoricoCausal / -RegimeCombinado: forca ligado (mantidos para os
         roteiros anteriores; em Development nao mudam nada).
+    LLM (Llm:Habilitado): o script NAO define a variavel; o processo herda a
+    da sessao (o Subir-Demo define Llm__Habilitado=false, a menos que -ComLlm).
+    O config.json registra em "Llm__Habilitado" o valor herdado ou, se a
+    variavel nao existir, "appsettings" (vale o Llm:Habilitado dos arquivos).
+
     O config.json registra o valor e a origem (arquivo ou switch). A lista de
     tags proibidas como regime (TAG60-TAG81 do PK2) nao e variavel do script:
     vem do appsettings.Development.json.
@@ -351,6 +356,10 @@ $variaveis = [ordered]@{
     'IAAPI_EXPERIMENT_REUSE_PREDICTION_HISTORY'           = $(if ($ReusarHistorico) { '1' } else { '0' })
 }
 
+# LLM: herdado da sessao (nao entra em $variaveis, que o script define); sem a variavel, vale o appsettings.
+$llmHabilitado = [Environment]::GetEnvironmentVariable('Llm__Habilitado', 'Process')
+if ([string]::IsNullOrEmpty($llmHabilitado)) { $llmHabilitado = 'appsettings' }
+
 $salvas = @{}
 foreach ($nome in $variaveis.Keys) {
     $salvas[$nome] = [Environment]::GetEnvironmentVariable($nome, 'Process')
@@ -406,6 +415,7 @@ $registro = [ordered]@{
     OrigemRegimeCombinado = $chaveRegimeCombinado.Origem
     PerfDiag        = [bool]$PerfDiag
     ReusarHistorico = [bool]$ReusarHistorico
+    Llm__Habilitado = $llmHabilitado
     Variaveis      = $variaveis
 }
 $json = $registro | ConvertTo-Json -Depth 3
@@ -417,6 +427,7 @@ Write-Host ("IAApi rodando: PID {0}, {1}" -f $proc.Id, $Url)
 Write-Host ("  HistoricoCausal = {0} ({1}); RegimeCombinado = {2} ({3}); PerfDiag = {4}; ReusarHistorico = {5}" -f
     [bool]$chaveHistoricoCausal.Valor, $chaveHistoricoCausal.Origem,
     [bool]$chaveRegimeCombinado.Valor, $chaveRegimeCombinado.Origem, [bool]$PerfDiag, [bool]$ReusarHistorico)
+Write-Host ("  Llm__Habilitado = {0}" -f $llmHabilitado)
 Write-Host ("  Banco:    {0}{1}" -f $banco, $(if ($usaCopia) { ' (COPIA; --contentRoot no repositorio)' } else { '' }))
 Write-Host ("  Log:      {0}" -f $log)
 Write-Host ("  Erros:    {0}" -f $logErro)
