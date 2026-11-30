@@ -78,7 +78,7 @@ Marcação usada: **[código]** confirmado no código; **[histórico a validar]*
   - Usado em: perfis das 8 tags (A5, B6), relações da TAG25 (A8, B8) e relações dinâmicas da D3 (A8, B8).
 - ~~**D3. Relações dinâmicas TAG34–TAG37 em 1/12: sim, se a 46.V passar.** Elas também dependem das TAG34–TAG37 monitoradas com perfil (D1). Se a 46.V não passar, só as 3 relações estáticas da TAG25.~~
 - **D3 (decisão da responsável, 27/11): SIM. As 4 relações de temperatura (TAG34–TAG37) entram na demo.** São aplicadas no **passo A8**, pela API ou pela tela, e não pelo arquivo de regras; na parte B, de novo na B8.
-  - **Motivo:** a 09 passou na validação cega (TAG37 +38); a 08 avisou 7 min antes do desarme da bomba; 0 falsos das classes (b) e (c). Detalhe na "46.V Resultado" do `Docs/BACKLOG.md`.
+  - **Motivo:** a 09 passou na validação cega (TAG37 +38); na 08, na configuração da demo (treino D2), o aviso veio 3 min antes do desarme; com a calibração da validação (P1+P2), 7 min; 0 falsos das classes (b) e (c). **30/11: mantém o treino D2** (fixado em 26/11). Detalhe na "46.V Resultado" do `Docs/BACKLOG.md`.
   - Continuam dependendo das TAG34–TAG37 monitoradas com perfil (D1, fase A5) e da migration T46 (fase A4).
 - **D4. API do ensaio apontada para a cópia, com o Bridge: autorizada para segunda, 30/11.**
 - **D5. Valor congelado ligado para o PK2 inteiro: sim.** Vale para todas as tags contínuas, com os padrões. A A1.1 mediu 0 falsos ganhos no replay; ao vivo, é a primeira vez.
@@ -393,7 +393,7 @@ Pela tela, o mesmo caminho, se a R5b tiver os campos de τ e de descontinuidade;
 
 **Conferir:**
 - 3 prévias sem bloqueio; R², folga e aplicabilidade anotados e comparados com os da conferência (R² e tolerância da família A no `regras_fixadas.json`). Se o período for o mesmo, devem bater (aceite da 45.3).
-- D3: 4 prévias sem bloqueio, com o previsto com τ e **nenhuma descontinuidade no período normal**. Anotar intercepto, coeficiente e tolerância e comparar com os do `regras_PK2.json` (calibrados em P1+P2; aqui o período é a D2).
+- D3: 4 prévias sem bloqueio, com o previsto com τ e **nenhuma descontinuidade no período normal**. Anotar intercepto, coeficiente e tolerância e comparar com os do `regras_PK2.json` (calibrados em P1+P2; aqui o período é a D2). Esperado pela conferência de 30/11 (`dados/27_2/d3_recalibracao/`): tolerâncias de 328,9 (TAG34), 150,7 (TAG36), 307,0 (TAG35) e 153,8 (TAG37), e o aviso `r2_baixo` nas 4 (não é bloqueio).
 - `relacoes-tags/PK2`: **7** relações ativas (3 da TAG25 + 4 da D3). `regras-tags/PK2`: TAG25 com 3 `prevista`; TAG33 e TAG24 com 3 `entrada`; TAG34–TAG37 com 1 `prevista` cada; TAG27 e TAG28 com 2 `entrada` cada.
 - Depois de 15 min: 0 `RELACAO ENTRE TAGS NAO APLICADA`, e a relação da condição atual aplicável (diagnóstico do Intelligence Lab ou anomalias da cópia). Na D3, a mensagem de aquecimento só nos primeiros minutos de cada tag.
 - Ciclo de novo: as relações acrescentam 4 tags por avaliação da TAG25, e mais a entrada em cada TAG34–TAG37.

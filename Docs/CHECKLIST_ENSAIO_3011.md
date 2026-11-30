@@ -80,7 +80,7 @@ Só o valor exato `"1"` liga cada trava ou modo FAKE (conferido no código do IA
 | A7 | **20 tags** com regra. Faixa `ligada` na TAG22–37; `somenteRegras` na TAG34–37; contador na TAG40; estado na TAG42/43/45; TAG22 `nivel`, TAG25/26 `vazao` | `GET $U/regras-tags/PK2` e resumo do Subir-Demo |
 | A7 | Rótulos: 6 na TAG42/43 e 5 na TAG45 | `GET $U/relacoes-tags/PK2/tags-estado` |
 | A7 | Na TAG40/42/43/45, os 6 detectores da média sem nenhum alarme | tela Anomalias do IAFront ou Intelligence Lab |
-| A8 | **7** prévias sem bloqueio (3 da TAG25 e 4 de temperatura, TAG34–TAG37, decisão D3 de 27/11; R², folga e aplicabilidade anotados) e **7** relações aplicadas e ativas. Nas 4 de temperatura, nenhuma descontinuidade no período normal; intercepto, coeficiente e tolerância comparados com os do `regras_PK2.json` | tela "Relações entre tags" ou `POST $U/relacoes-tags/simular` e `/aplicar`; `GET $U/relacoes-tags/PK2` |
+| A8 | **7** prévias sem bloqueio (3 da TAG25 e 4 de temperatura, TAG34–TAG37, decisão D3 de 27/11; R², folga e aplicabilidade anotados) e **7** relações aplicadas e ativas. Nas 4 de temperatura, nenhuma descontinuidade no período normal; intercepto, coeficiente e tolerância comparados com os do `regras_PK2.json`; elas entram **pela API** e mostram `r2_baixo` (aviso, não bloqueio) | tela "Relações entre tags" ou `POST $U/relacoes-tags/simular` e `/aplicar`; `GET $U/relacoes-tags/PK2` |
 | A8 | 15 min depois: 0 `RELACAO ENTRE TAGS NAO APLICADA` | log da API |
 | A9 | `Parar-Demo` → rollback numa 3ª cópia: `--desativar` (Ativo = 0) e `Down` até a T37. O schema volta ao de antes; ficam só as tags e os perfis criados pela API | `cadastrar-regras --listar`, `d3c_ler_copia.py comparar antes → rollback` |
 
@@ -122,6 +122,7 @@ Roda na mesma cópia (`$W\ensaio`), com as chaves ligadas, depois da A8. A A9 tr
 | 3. Relacionar | "Configuração" → "Relações entre tags" (`/configuracao/relacoes-tags`) → nova; entradas, condição (opcional) e período; ver a prévia (R², folga, aplicabilidade); "Aplicar" | `POST $U/relacoes-tags/simular` e `/aplicar` → 200; a relação fica ativa em `GET $U/relacoes-tags/PK2`, e `GET $U/regras-tags/PK2` mostra a tag como `prevista` |
 | 4. Ver a IA vigiando | "Tags" com a tag na lista e as "Regras desta tag"; "Anomalias", se houver alarme | a tag aparece em `Predição finalizada cliente PK2` no log a cada ciclo; anomalias em `GET $U/anomalias?clienteId=PK2&desde=…` |
 
+- [ ] **Relação criada ao vivo na frente do público:** usar uma **sem o aviso `r2_baixo`** (R² ≥ 0,9 na prévia). Anotar qual foi no ensaio: prevista `________`, entradas `________`, período `________`, R² `____`. As 4 de temperatura entram pela API no A8 e mostram `r2_baixo` (aviso, não bloqueio); não usar nenhuma delas nesta etapa.
 - [ ] Conferir com dados reais: sino só com avisos do PK2, um por episódio; Ver detalhes abre o episódio; gráfico "Momento da anomalia" marca a hora certa numa anomalia com mais de 6 h (IAFront eb60684).
 - [ ] Anotar o tempo de cada etapa e o que a tela mostrou de diferente do esperado: `________`
 - [ ] **No fim:** desligar no `.env.local` as travas que **não** serão usadas na demo (apagar a linha ou deixar ≠ `1`) e, se for continuar, rodar `Parar-Demo` e `Subir-Demo` de novo. Travas que ficam ligadas para a demo: `________`

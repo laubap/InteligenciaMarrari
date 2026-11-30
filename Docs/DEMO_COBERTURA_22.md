@@ -20,7 +20,7 @@ Versão de 27/11/2026, com as injeções manuais de 27/11 (05, 08, 09 e 11). Res
 | 05 | Sobrecarga no motor | **Em estudo** | — | — | Injetada à mão em 27/11 (10:54–11:23) e não detectada. A bomba alvo (B-01) ficou parada durante toda a injeção. **Destrava:** nova injeção com a bomba alvo operando, **estudo nosso** |
 | 06 | Vazamento na tubulação de saída | **Depende da planta** | — | — | A água perdida passa pelo medidor de saída e, para a IA, parece consumo maior. **Destrava:** um 2º medidor de vazão na rede, fornecido pelo **cliente** |
 | 07 | Vazamento no reservatório | **Parcial** | O nível cai mais rápido do que a entrada menos a saída explica | **+9** com o nível alto; não detectada com o nível baixo | Pega vazamentos a partir de ~9 m³/h. Com o nível baixo, o vazamento ficou logo abaixo do limite. Ficar mais sensível gera alarme depois que o vazamento acaba. **Destrava:** definir com o **cliente (operação)** o equilíbrio entre sensibilidade e alarme residual |
-| 08 | Falha na refrigeração do motor | **Detectada** (com ressalva) | A temperatura do motor sobe mais do que a carga do motor explica | **+4** (B-01, injeção manual de 27/11) | **Ressalva:** a bomba desarmou 7 min depois do alarme. A validação cega formal ficou "não avaliável": ela exige a bomba operando em mais da metade da falha, e a própria falha desarma a bomba (B-01). A outra injeção do dia, na B-02, foi detectada em +28, mas com a falha 11 também ativa; essa bomba operou 14 de 40 min e parou sem entrar em "Falha" |
+| 08 | Falha na refrigeração do motor | **Detectada** (com ressalva) | A temperatura do motor sobe mais do que a carga do motor explica | **+8** (B-01, injeção manual de 27/11, configuração da demo com treino D2, conferência offline); +4 com a calibração da validação (P1+P2) | **Ressalva:** na configuração da demo (treino D2), o aviso veio 3 min antes do desarme; com a calibração da validação (P1+P2), 7 min. A validação cega formal ficou "não avaliável": ela exige a bomba operando em mais da metade da falha, e a própria falha desarma a bomba (B-01). A outra injeção do dia, na B-02, foi detectada em +28, mas com a falha 11 também ativa; essa bomba operou 14 de 40 min e parou sem entrar em "Falha" |
 | 09 | Falta de lubrificação no mancal | **Detectada** | A vibração da bomba sobe fora do normal; depois, a temperatura do mancal sobe mais do que a carga do motor explica | **+29** (injeção manual de 27/11) | Na validação cega, com a regra fixada antes do dado, a temperatura do mancal também detectou (+38) |
 | 10 | Desbalanceamento da bomba | **Detectada** | A vibração sobe fora do normal | **+7** | — |
 | 11 | Válvula de entrada travada | **Detectada** | Quando a válvula tenta abrir, a vazão de entrada e o nível do reservatório saem do normal | **+16** (no minuto em que a válvula tentou abrir; injeção manual de 27/11) | — |
@@ -56,6 +56,7 @@ Versão de 27/11/2026, com as injeções manuais de 27/11 (05, 08, 09 e 11). Res
 - **As regras novas acrescentaram só 1 minuto de alarme falso em cerca de 29 horas de teste por tag, em 20 tags (358 → 359).**
 - **Quando o simulador trocou as bombas, a IA detectou a falha na outra bomba** no mesmo minuto (+0), com o mesmo cadastro e sem nenhum ajuste.
 - **Falha de comunicação percebida em 1 minuto** pelo contador de vida do CLP.
+- **Na falha de refrigeração do motor, a IA avisou 3 minutos antes de a bomba desarmar.**
 - **Tudo por cadastro:** nenhuma tag fixa no código. Outro cliente usa as mesmas regras só cadastrando os equipamentos.
 
 ## A IA percebe antes
@@ -76,11 +77,12 @@ Versão de 27/11/2026, com as injeções manuais de 27/11 (05, 08, 09 e 11). Res
 - **Força da falha:** severidade marcada pelo simulador no minuto do primeiro alarme; 1000 ‰ = força máxima. As 7 estavam na rampa, ainda subindo.
 - **Dentro da faixa:** nenhuma regra de faixa válida disparou. A faixa cadastrada é a escala de fábrica dos instrumentos (`config/regras/regras_PK2.json`). Os limites de alarme de processo do CLP (vibração alta, corrente alta) não foram conferidos.
 - **Ressalva:** simulador, não planta real; uma rodada por falha em cada janela (a 10 só no preset 6). No simulador, **nenhuma falha em rampa chegou a trip**, nem até 60 min depois do fim. Por isso, para essas 7, não dá para dizer "X minutos antes do trip", só "com a falha ainda fraca e o equipamento operando". A exceção, fora da tabela, é a 08 abaixo.
+- **No preset 6, a 09 ficou fora pela P21:** as duas tags dela (vibração e temperatura do mancal da B-01) já estavam em alarme nos 20 min antes, durante a 10, que começou antes na mesma bomba. A contagem não atribui um alarme que já vinha de antes; não conta como falha de detecção.
 
-**Aviso antes do desarme: 08 (falha na refrigeração do motor), injeção manual de 27/11 na B-01.** A IA alarmou às +4 (15:49) pela relação entre a temperatura do motor e a carga (TAG34), e a bomba desarmou **7 min depois** (15:56, estado "Falha").
+**Aviso antes do desarme: 08 (falha na refrigeração do motor), injeção manual de 27/11 na B-01.** A relação entre a temperatura do motor e a carga (TAG34) alarmou antes de a bomba desarmar (15:56, estado "Falha"): **na configuração da demo (treino D2), o aviso veio 3 min antes do desarme; com a calibração da validação (P1+P2), 7 min**.
+- Horário do alarme: +8 (15:53) com o treino D2, em conferência offline de 30/11 (`dados/27_2/d3_recalibracao/`); +4 (15:49) com P1+P2, no replay de 27/11.
 - A 08 entra com força máxima desde o início (1000 ‰, sem rampa), por isso não está entre as 7 da tabela.
 - Uma rodada só. A validação cega formal ficou "não avaliável" porque a bomba operou só 11 dos 40 min da falha (ver a linha 08 acima).
-- **No preset 6, a 09 ficou fora pela P21:** as duas tags dela (vibração e temperatura do mancal da B-01) já estavam em alarme nos 20 min antes, durante a 10, que começou antes na mesma bomba. A contagem não atribui um alarme que já vinha de antes; não conta como falha de detecção.
 
 ## Alarmes falsos
 

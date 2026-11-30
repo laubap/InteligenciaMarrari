@@ -3912,7 +3912,7 @@ A parte 2 (dados da validação cega, 46.V) é em 27/11. Nada foi ajustado.
   | 11 | 12:13–14:12 | principal B-02 | **+16** (12:29, TAG26 e TAG22), 35 min seguidos; é o minuto em que a válvula tentou abrir (TAG45 = 1) | +16 (igual) |
   | 08 | 12:46–13:25 | B-02 (14/40 min) | **+28** (13:14, TAG35), 12 min seguidos | não |
   | 12 (só coleta) | 14:24–14:53 | principal B-02 | não (sinal breve às 14:41) | não |
-  | 08 | 15:45–16:24 | B-01 (11/40 min) | **+4** (15:49, TAG34), 36 min seguidos; **a bomba desarmou 7 min depois** (TAG42 = 4 às 15:56) | não |
+  | 08 | 15:45–16:24 | B-01 (11/40 min) | **+4** (15:49, TAG34), 36 min seguidos; **a bomba desarmou às 15:56** (TAG42 = 4): 7 min depois, com a calibração da validação (P1+P2), que é a do `c27`; na configuração da demo (treino D2), 3 min (ver "D3 com treino D2" abaixo) | não |
 
 - **`validar_cega.py` (aceite fixado em 26/11):**
   - **09: SIM**, TAG37 às +38 (12:11), com a bomba alvo operando 70/70 min. Igual nas duas medições.
@@ -3931,7 +3931,12 @@ A parte 2 (dados da validação cega, 46.V) é em 27/11. Nada foi ajustado.
   - Quais são os **limites de alarme de processo do CLP** (alto e muito alto) de **vibração**, **corrente** e **temperatura** (enrolamento e mancal)? Servem para conferir a frase "dentro da faixa" do `Docs/DEMO_COBERTURA_22.md`, que hoje usa a escala de fábrica.
   - **Como resetar uma bomba em Falha no simulador?** A B-01 ficou em Falha desde 15:56 até o fim do CSV, e isso gera os 29 min de cauda acima. Também impede repetir a injeção na mesma bomba.
 - **Decisão D3 da responsável (27/11): SIM.** As 4 relações de temperatura (TAG34–TAG37) entram na demo. São aplicadas no **passo A8** do `Docs/ROTEIRO_T43_T46.md`, pela API ou pela tela, e não pelo arquivo de regras.
-  - **Motivo:** a 09 passou na validação cega (TAG37 +38); a 08 avisou 7 min antes do desarme da bomba; 0 falsos das classes (b) e (c).
+  - **Motivo:** a 09 passou na validação cega (TAG37 +38); na 08, na configuração da demo (treino D2), o aviso veio 3 min antes do desarme; com a calibração da validação (P1+P2), 7 min; 0 falsos das classes (b) e (c).
+  - **D3 com treino D2 (decisão da responsável, 30/11): mantém o D2**, fixado em 26/11. Escolher o período pelo resultado da 08 seria ajuste depois do dado.
+    - **Conferência de sanidade de 30/11** (offline, dados já conhecidos, **não é validação cega**; `dados/27_2/d3_recalibracao/`): calibração pelo próprio código da API, como no A8. 09: +36 pela TAG37 (P1+P2: +38). 08 na B-01: +8 pela TAG34 (P1+P2: +4). Falsos a/b/c: 27/11 26/0/0 (P1+P2: 29/0/0); 09–13/11 1/0/0 nos dois.
+    - **Prévias:** as 4 com R² abaixo de 0,9 (0,703 a 0,878), ou seja, aviso `r2_baixo` (aviso, não bloqueio); sem descontinuidade no período.
+    - **Para depois da demo:** com o D2, a tolerância sobe **81 % na TAG34** (182,0 → 328,9) e **52 % na TAG36** (99,4 → 150,7). Investigar por que a dispersão é maior nesse período (causa não investigada).
+    - **Observação:** no preset 6, a TAG36 passa a alarmar em **+67** da falha 10 (16:35) com o D2, em vez de +36 (16:04).
   - Continua dependendo da 45.7, com a migration T46 no `ia_config.db`, e das TAG34–TAG37 monitoradas com perfil (D1).
 
 #### 46.F02 Falha 02 com a relação dinâmica (26/11; conferência em Python; não passou)
