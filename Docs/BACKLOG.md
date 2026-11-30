@@ -3490,6 +3490,23 @@ Pedido pela tela (IAFront, `src/services/regrasTags.ts`, contrato combinado ante
 - **Execução (Release):** **suíte completa 2291/2291** (2274 + 17); `Compare-Replay.ps1 -Configuracao Release` **0 diferenças em 12** (`dados/rc2_rodadas/20261126_154407`) e com `-HistoricoCausal` **0 em 12** (`20261126_154754`); busca de `"TAGnn"` em `Services`, `src`, `Controllers`, `Models`, `Configuration`, `Data`, `DTOs` e `Migrations` = **0**. Mutação temporária, com o arquivo restaurado e conferido com `cmp`: balanço sem o filtro de vazão proibida ⇒ 1 falha. Banco real intocado; nenhuma chave da detecção mudou.
 - **Rollback:** reverter o commit (sem migration nem configuração nova).
 
+#### 45.7 Ensaio de 30/11: resultados da A5 à A9 na cópia (só registro)
+
+Cópia `dados/t43t46_20261130/ensaio` (A0 a A4 já feitas, migration 40); logs e saídas em `dados/t43t46_20261130/logs`. Banco original **intocado** em todas as fases (3 hashes iguais aos do backup). Simulador, não planta real. Ordem usada: A5, A6, **A8, A7**, A9 (a A8 antes da A7, decisão da responsável).
+
+- **A5 (14:56–14:57):** 3 equipamentos, 8 tags (TAG34–37, 40, 42, 43, 45), 4 contextos (`contador` na TAG40, `digital` na TAG42/43/45), 8 perfis no D2 **sem bloqueio** (1437 de 1440 pontos); avisos `valor_congelado` na TAG42 (278 min), TAG43 (240) e TAG45 (191), previstos. 20 tags com `iaAtiva = true`.
+- **A6 (14:58, API parada):** versionado recusado (código 2); 25 regras gravadas (faixa 16, contador 1, estado 3, balanço 1, `somente-evidencia` 4); 2ª gravação recusada (código 1); schema igual.
+- **A8 (15:21, com as chaves ligadas e a 05 em andamento; calibração no D2):** 7 prévias sem bloqueio e sem descontinuidade; 7 relações ativas, com os papéis esperados. TAG25: R² 0,991 / 0,993 / 0,978. Temperatura (TAG34, 36, 35, 37): R² 0,884 / 0,797 / 0,876 / 0,713 e tolerâncias 326,8 / 155,6 / 306,8 / 166,1 (conferência de 30/11: 328,9 / 150,7 / 307,0 / 153,8; diferença da TAG36 e da TAG37 não investigada). Avisos `r2_baixo` e `estados_misturados` nas 4.
+- **A7 (16:20–16:35, TAG73 = 0 nas amostras, com as 7 relações):** 0 erros de banco, 0 regras ou relações não aplicadas, 0 `RECUSADO`/`FAIL-OPEN`; regime `APLICADO` nas 8 tags; 20 tags em `regras-tags`; rótulos 6/6/5; 0 anomalias em 239 decisões; 0 alarmes na TAG40/42/43/45. As `relacoes` vazias foram conferidas às 15:20, antes da A8.
+  - **Ciclo:** 11 ciclos, 20/20, média 14,8 s (9,4 a 31,8 s); **1,25 min por tag** (alerta ~1,5; RC-12 ~1,1). De 15:20 a 16:20, média 12,3 s. Custo das relações não isolado (só 2 ciclos sem elas: 17,5 s e 9,3 s).
+  - **Memória:** mínima de **45 MB** às 16:23, média de 801 MB. Na mesma janela rodaram a exportação do CSV (gravado às 16:24) e dois replays em outra sessão (16:24:40 em diante): pode ter piorado o ciclo (hipótese). Há lacuna de amostras entre 16:20 e 16:23.
+  - **Não verificado:** relação da condição atual no diagnóstico, aquecimento das relações com τ e a relação da TAG25 com as duas bombas.
+- **Alarmes falsos por hora ao vivo (15:51–16:51, configuração completa): 1 alarme, 1,0 por hora** (965 decisões): TAG26 às 16:41, valor 6, pelos detectores da média; 0 das regras novas. Referência: 19,6/h no preset 5 de 19/11, antes das regras.
+  - **Ressalva:** 1,0/h com só a B-02 operando e sem troca de bomba na hora inteira (TAG73 = 0 nas amostras, com lacunas em 16:19–16:23 e 16:36–16:40). **Não é comparável direto com os 19,6/h.** Na parada da B-01 às 15:50, logo antes da hora medida, saíram 5 alarmes.
+  - **A fazer:** medir de novo em 1/12, por várias horas, **com ciclos de bomba**.
+- **A9 (16:53–16:54, 3ª cópia `rollback`, API parada):** `--desativar` deixou 21 regras com `Ativo = 0` e desligou as 4 `somente-evidencia`; `Down` até a T37 (40 → 34, `integrity_check` ok); as 7 tabelas e as colunas novas saíram; **schema igual ao de antes** (61 objetos); as 13 linhas de antes de `TagsIaConfig` e de `PerfisIa` ficaram, mais 8 novas. O rollback **não** tira as tags, os perfis, os contextos e os equipamentos criados pela API.
+  - **Cuidado na parte B:** o `Down` da T46 avisou que uma operação (`PRAGMA foreign_keys = 0`) não roda em transação. Interrompido, o banco fica parcialmente revertido e exige correção manual. Ter o backup à mão e não interromper.
+
 #### 45.7 Ensaio de 30/11: ajustes das ferramentas para depois da demo (só registro; nada alterado)
 
 Vistos na subida e na parada da A5 (cópia `ensaio`). Nenhum afetou o banco original (hashes iguais) nem o cadastro. Cada correção exige aprovação própria.

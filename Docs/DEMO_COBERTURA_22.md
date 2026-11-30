@@ -44,12 +44,12 @@ Versão de 30/11/2026, com as injeções manuais de 27/11 (05, 08, 09 e 11) e a 
 
 | Situação | Quantas | Quais |
 |---|---|---|
-| Detectadas | **18 de 24** | 01, 03, 04, 05 (com ressalva), 08 (com ressalva), 09, 10, 11, 20, 21, 23, 24, 25, 26, 27, 30, 32, 33 |
+| Detectadas | **18 de 24** (a 05 com ressalva) | 01, 03, 04, 05 (com ressalva), 08 (com ressalva), 09, 10, 11, 20, 21, 23, 24, 25, 26, 27, 30, 32, 33 |
 | Parcial | **1 de 24** | 07 |
 | Em estudo | **1 de 24** | 12 |
 | Dependem da planta ou de terceiros | **4 de 24** | 02 (fabricante da bomba), 06 (2º medidor na rede), 22 (coleta por segundo), 31 (horário de origem) |
 
-**18 de 24 detectadas.** Em 24/11, antes das regras novas, eram **8 de 24**.
+**18 de 24 detectadas (a 05 com ressalva).** Em 24/11, antes das regras novas, eram **8 de 24**.
 
 ## Frases para o slide
 
@@ -61,7 +61,7 @@ Versão de 30/11/2026, com as injeções manuais de 27/11 (05, 08, 09 e 11) e a 
 
 ## A IA percebe antes
 
-**Em 7 das 20 detecções, a IA alarmou com a falha ainda entre 16 % e 56 % da força máxima, com o equipamento operando e todos os valores dentro da faixa — quando um alarme tradicional por limite de faixa não teria disparado.**
+**Em 7 das 21 detecções, a IA alarmou com a falha ainda entre 16 % e 56 % da força máxima, com o equipamento operando e todos os valores dentro da faixa — quando um alarme tradicional por limite de faixa não teria disparado.**
 
 | Falha | Onde | Rampa | Tempo até detectar | Força da falha no alarme | Como a IA percebeu |
 |---|---|---|---|---|---|
@@ -73,7 +73,7 @@ Versão de 30/11/2026, com as injeções manuais de 27/11 (05, 08, 09 e 11) e a 
 | 09 Falta de lubrificação no mancal | Injeção manual (27/11) | 40 min | +29 | 558 ‰ | média por estado das bombas (vibração) |
 | 21 Medidor de vazão desviando | Preset 3 (13/11) | 40 min | +22 | 335 ‰ | relação entre tags |
 
-- **20 detecções** = falhas detectadas nos replays dos presets 2, 2b, 3 e 6 (configuração completa, T46.3a) e nas injeções manuais de 27/11 (09, 11 e as duas 08). A mesma falha conta uma vez por rodada. **Ressalva:** a 08 na B-02 foi detectada com a falha 11 também ativa, e a bomba parou sem entrar em "Falha" (correção de 30/11).
+- **21 detecções** = falhas detectadas nos replays dos presets 2, 2b, 3 e 6 (configuração completa, T46.3a), nas injeções manuais de 27/11 (09, 11 e as duas 08) e na da 05 em 30/11 (B-02, com ressalva; alarme com a severidade já em 700 ‰, então fora da tabela). A mesma falha conta uma vez por rodada. **Ressalva:** a 08 na B-02 foi detectada com a falha 11 também ativa, e a bomba parou sem entrar em "Falha" (correção de 30/11).
 - **Força da falha:** severidade marcada pelo simulador no minuto do primeiro alarme; 1000 ‰ = força máxima. As 7 estavam na rampa, ainda subindo.
 - **Dentro da faixa:** nenhuma regra de faixa válida disparou. A faixa cadastrada é a escala de fábrica dos instrumentos (`config/regras/regras_PK2.json`). Os limites de alarme de processo do CLP (vibração alta, corrente alta) não foram conferidos.
 - **Ressalva:** simulador, não planta real; uma rodada por falha em cada janela (a 10 só no preset 6). No simulador, **nenhuma falha em rampa chegou a trip**, nem até 60 min depois do fim. Por isso, para essas 7, não dá para dizer "X minutos antes do trip", só "com a falha ainda fraca e o equipamento operando". A exceção, fora da tabela, é a 08 abaixo.
