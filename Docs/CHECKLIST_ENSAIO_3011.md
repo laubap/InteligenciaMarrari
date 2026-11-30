@@ -16,7 +16,7 @@ $U = 'http://localhost:5145/api'   # porta do Subir-Demo (a mesma do roteiro)
 - [ ] Simulador e PSi4 no ar. O Bridge fica **fechado**, porque o Subir-Demo o abre. Se ele já estiver aberto, use `-ReusarBridge`.
 - [ ] Abrir o IAFront no mesmo computador da IAApi (a lista de Anomalias envia o período sem fuso horário).
 - [ ] LiveMonitor, Dump do Intelligence Lab, DB Browser e janelas extras do VS Code fechados. Memória livre ≥ 2 GB (o Subir-Demo avisa).
-- [ ] **IAApi:** branch `feat/intelligence-lab-e2e-validation` e `git status` vazio. O último commit de código é o `cfddd1a` (Subir-Demo com `-Banco`); depois dele, só documentação. Para conferir: `git log --stat cfddd1a..HEAD` deve mostrar só `Docs/`.
+- [ ] **IAApi:** branch `feat/intelligence-lab-e2e-validation` e `git status` vazio. Depois do `cfddd1a` (Subir-Demo com `-Banco`) mudaram, fora de `Docs/`, só `tools/Subir-Demo.ps1`, `tools/Start-IAApiComLog.ps1` e o teste dele, `tools/Start-IAApiComLog.Tests.ps1` (LLM desligado na subida; último commit `f880a21`). Para conferir: `git diff --stat cfddd1a..HEAD -- . ':!Docs'` deve mostrar só esses 3 arquivos, e `git diff --stat f880a21..HEAD -- . ':!Docs'` deve sair vazio.
 - [ ] IAFront na branch `main` com `git status` vazio.
 - [ ] **IAFront:** último commit da main no dia, que precisa ser o `eb60684` ou posterior (anotar o commit usado): `________`
 - [ ] Portão da D2 (fase A0) aprovado: TAG73 = 0 nos 1.440 minutos de 26/11 09:00 → 27/11 09:00.
@@ -80,7 +80,7 @@ Só o valor exato `"1"` liga cada trava ou modo FAKE (conferido no código do IA
 | A7 | **20 tags** com regra. Faixa `ligada` na TAG22–37; `somenteRegras` na TAG34–37; contador na TAG40; estado na TAG42/43/45; TAG22 `nivel`, TAG25/26 `vazao` | `GET $U/regras-tags/PK2` e resumo do Subir-Demo |
 | A7 | Rótulos: 6 na TAG42/43 e 5 na TAG45 | `GET $U/relacoes-tags/PK2/tags-estado` |
 | A7 | Na TAG40/42/43/45, os 6 detectores da média sem nenhum alarme | tela Anomalias do IAFront ou Intelligence Lab |
-| A8 | 3 prévias sem bloqueio (R², folga e aplicabilidade anotados) e 3 relações aplicadas e ativas | tela "Relações entre tags" ou `POST $U/relacoes-tags/simular` e `/aplicar`; `GET $U/relacoes-tags/PK2` |
+| A8 | **7** prévias sem bloqueio (3 da TAG25 e 4 de temperatura, TAG34–TAG37, decisão D3 de 27/11; R², folga e aplicabilidade anotados) e **7** relações aplicadas e ativas. Nas 4 de temperatura, nenhuma descontinuidade no período normal; intercepto, coeficiente e tolerância comparados com os do `regras_PK2.json` | tela "Relações entre tags" ou `POST $U/relacoes-tags/simular` e `/aplicar`; `GET $U/relacoes-tags/PK2` |
 | A8 | 15 min depois: 0 `RELACAO ENTRE TAGS NAO APLICADA` | log da API |
 | A9 | `Parar-Demo` → rollback numa 3ª cópia: `--desativar` (Ativo = 0) e `Down` até a T37. O schema volta ao de antes; ficam só as tags e os perfis criados pela API | `cadastrar-regras --listar`, `d3c_ler_copia.py comparar antes → rollback` |
 
