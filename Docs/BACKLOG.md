@@ -3490,6 +3490,15 @@ Pedido pela tela (IAFront, `src/services/regrasTags.ts`, contrato combinado ante
 - **Execução (Release):** **suíte completa 2291/2291** (2274 + 17); `Compare-Replay.ps1 -Configuracao Release` **0 diferenças em 12** (`dados/rc2_rodadas/20261126_154407`) e com `-HistoricoCausal` **0 em 12** (`20261126_154754`); busca de `"TAGnn"` em `Services`, `src`, `Controllers`, `Models`, `Configuration`, `Data`, `DTOs` e `Migrations` = **0**. Mutação temporária, com o arquivo restaurado e conferido com `cmp`: balanço sem o filtro de vazão proibida ⇒ 1 falha. Banco real intocado; nenhuma chave da detecção mudou.
 - **Rollback:** reverter o commit (sem migration nem configuração nova).
 
+#### 45.7 Ensaio de 30/11: ajustes das ferramentas para depois da demo (só registro; nada alterado)
+
+Vistos na subida e na parada da A5 (cópia `ensaio`). Nenhum afetou o banco original (hashes iguais) nem o cadastro. Cada correção exige aprovação própria.
+
+- **Subir-Demo, falso aviso de PID:** "A API que respondeu não é a desta subida (PID 99420, iniciada em 19/11)". A rota respondeu às 14:53:41 e o `iaapi.pid.json` só foi reescrito às 14:53:43 pelo `Start-IAApiComLog`; o Subir-Demo leu o registro antigo. **[confirmado no log]** O dono da 5145 era a API desta subida (PID 30944). Proposta: esperar o `demo_api.status.txt` = "subiu" antes de ler o registro.
+- **Subir-Demo, "1 tags com regra" com a lista vazia:** a rota respondeu `[]`. **[código]** O resumo usa `@(Invoke-RestMethod ...)` e, se o PowerShell 5.1 devolver o `[]` como um objeto só, o `Count` vira 1 e o aviso "voltou vazio" não aparece. Causa inferida, não testada.
+- **Parar-Demo / Stop-IAApi, código 1 falso:** "PID 30944 ainda está vivo após 15 s" e "janela do IAFront" em aberto, só 3 s depois do pedido; 11 s depois, os dois não existiam mais. Na 2ª chamada, também acusou a janela do log, que logo depois não existia. **[confirmado no log]** O `Wait-Process` voltou antes da saída (causa não investigada; a exceção é engolida pelo `catch` vazio). O `demo.pid.json` ficou no disco.
+- **Subir-Demo, `-SemPerguntar` pula todos os avisos:** autorizado só para a memória, seguiu também com o do VS Code (2 janelas). Proposta: uma opção que aceite só o aviso de memória.
+
 #### 45.C Conferência offline (2026-11-25; não aprovada como detector naquele momento)
 
 - **Pedido:** detector genérico de relação entre tags por cadastro: uma tag é prevista a partir de outras por um modelo linear aprendido no período normal 12/11 15:00 → 13/11 15:00. Quando real − previsto fica fora da tolerância por um tempo seguido, é anomalia. Mesmos requisitos das tarefas 43 e 44: coeficientes e tolerância do período normal com multiplicador genérico fixado antes (6 σ); condição de aplicação por estado do equipamento; evidência independente com decisão por "OU"; chave desligada; mensagem só com o cadastro; gabarito só no placar. Só conferência offline (Python stdlib `-I`, sem a IAApi, sem replay, sem banco; simulador, uma semente, uma injeção por falha).
