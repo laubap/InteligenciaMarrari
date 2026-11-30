@@ -3938,6 +3938,14 @@ A parte 2 (dados da validação cega, 46.V) é em 27/11. Nada foi ajustado.
     - **Para depois da demo:** com o D2, a tolerância sobe **81 % na TAG34** (182,0 → 328,9) e **52 % na TAG36** (99,4 → 150,7). Investigar por que a dispersão é maior nesse período (causa não investigada).
     - **Observação:** no preset 6, a TAG36 passa a alarmar em **+67** da falha 10 (16:35) com o D2, em vez de +36 (16:04).
   - Continua dependendo da 45.7, com a migration T46 no `ia_config.db`, e das TAG34–TAG37 monitoradas com perfil (D1).
+- **05 repetida em 30/11, na B-01 (11:00–11:29, 700 ‰): inconclusiva.** Replay offline, `saida_20261130_121220` (`dados/cp300_3011.csv`, SHA-256 `4f0e5599…58ebe`, HEAD `4bda541`).
+  - **Placar:** não detectada no `c27` nem no `b27`, nos dois mapas; 0 minutos-tag atribuídos e 105 coincidências. A B-01 ficou em Operando (TAG42 = 2) nos 30 min.
+  - **Por que é inconclusiva:** a B-01 foi rearmada às **10:49**, 11 min antes da injeção (estava em Falha até 10:48).
+    - A **TAG27** (4 alarmes, 10:56–10:59) e a **TAG29** (5, 10:55–10:59) já alarmavam antes e ficaram excluídas pela P21, assim como a TAG42 (9, pelo estado Falha até 10:48, só no mapa `m2711`, como a TAG29).
+    - A TAG27 alarmou nos 30 min da injeção, mas esses alarmes não podem ser atribuídos à 05.
+    - A **TAG34 subiu de 254 (10:49) a 665 (11:29)**: aquecimento da bomba, que já estava em andamento antes da injeção (463 às 10:59). Sem alarme na TAG33, na TAG34 e na TAG36.
+  - **30 min depois (11:30–11:59):** 72 minutos-tag de alarme com TAG73 = 0 (TAG27 24, TAG26 17, TAG29 15, TAG32 10, TAG31 6), iguais no `c27` e no `b27`. `validar_cega`: falsos a/b/c 0/0/0 (só as relações da TAG34–TAG37) e veredito não avaliável (sem 08 e 09 no período).
+  - **A fazer:** repetir a 05 com a planta estável há **≥ 2 h** (nenhuma bomba ligada ou rearmada).
 
 #### 46.F02 Falha 02 com a relação dinâmica (26/11; conferência em Python; não passou)
 

@@ -14,7 +14,7 @@ $U = 'http://localhost:5145/api'   # porta do Subir-Demo (a mesma do roteiro)
 ## 1. Antes de começar
 
 - [ ] Simulador e PSi4 no ar. O Bridge fica **fechado**, porque o Subir-Demo o abre. Se ele já estiver aberto, use `-ReusarBridge`.
-- [ ] Planta estável: nenhuma bomba ligada ou rearmada nas últimas 2 h (partida a frio gera alarmes de corrente, vibração e temperatura).
+- [ ] Planta estável: nenhuma bomba rearmada ou ligada depois de parada longa (mais de 1 h) nas últimas 2 h. Os ciclos normais de liga/desliga do controle de nível fazem parte da operação.
 - [ ] Abrir o IAFront no mesmo computador da IAApi (a lista de Anomalias envia o período sem fuso horário).
 - [ ] LiveMonitor, Dump do Intelligence Lab, DB Browser e janelas extras do VS Code fechados. Memória livre ≥ 2 GB (o Subir-Demo avisa).
 - [ ] **IAApi:** branch `feat/intelligence-lab-e2e-validation` e `git status` vazio. Depois do `cfddd1a` (Subir-Demo com `-Banco`) mudaram, fora de `Docs/`, só `tools/Subir-Demo.ps1`, `tools/Start-IAApiComLog.ps1` e o teste dele, `tools/Start-IAApiComLog.Tests.ps1` (LLM desligado na subida; último commit `f880a21`). Para conferir: `git diff --stat cfddd1a..HEAD -- . ':!Docs'` deve mostrar só esses 3 arquivos, e `git diff --stat f880a21..HEAD -- . ':!Docs'` deve sair vazio.
