@@ -334,8 +334,9 @@ Select-String -Path $log -Pattern 'BASELINE POR REGIME (RECUSADO|FAIL-OPEN)' | M
 Select-String -Path $log -Pattern 'BASELINE POR REGIME APLICADO Cliente=PK2 Tag=(PK2\.TAG\d+)' |
   ForEach-Object { $_.Matches[0].Groups[1].Value } | Group-Object | Select-Object Name, Count
 Select-String -Path $log -Pattern 'Predição finalizada cliente PK2' | Measure-Object       # ciclo
-$r = Invoke-RestMethod "$U/regras-tags/PK2"; $r | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 "$W\logs\regras_tags.json"
-$r | Select-Object tagName, somenteRegras, @{n='faixa';e={$_.faixaValida.ligada}}, @{n='estado';e={$_.estadoEquipamento.ligada}},
+# $regras e nao $r: no PowerShell $r e $R (a pasta do repositorio) sao a mesma variavel. O ForEach desdobra a lista no PowerShell 5.1.
+$regras = @(Invoke-RestMethod "$U/regras-tags/PK2" | ForEach-Object { $_ }); $regras | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 "$W\logs\regras_tags.json"
+$regras | Select-Object tagName, somenteRegras, @{n='faixa';e={$_.faixaValida.ligada}}, @{n='estado';e={$_.estadoEquipamento.ligada}},
   @{n='contador';e={$_.contadorVida.ligada}}, @{n='balanco';e={$_.balancoMassa.papel}} | Format-Table
 (Invoke-RestMethod "$U/relacoes-tags/PK2/tags-estado").tags | Select-Object tag, equipamento, @{n='rotulos';e={$_.rotulosEstados.Count}}
 ```
@@ -393,7 +394,7 @@ Pela tela, o mesmo caminho, se a R5b tiver os campos de τ e de descontinuidade;
 
 **Conferir:**
 - 3 prévias sem bloqueio; R², folga e aplicabilidade anotados e comparados com os da conferência (R² e tolerância da família A no `regras_fixadas.json`). Se o período for o mesmo, devem bater (aceite da 45.3).
-- D3: 4 prévias sem bloqueio, com o previsto com τ e **nenhuma descontinuidade no período normal**. Anotar intercepto, coeficiente e tolerância e comparar com os do `regras_PK2.json` (calibrados em P1+P2; aqui o período é a D2). Esperado pela conferência de 30/11 (`dados/27_2/d3_recalibracao/`): tolerâncias de 328,9 (TAG34), 150,7 (TAG36), 307,0 (TAG35) e 153,8 (TAG37), e o aviso `r2_baixo` nas 4 (não é bloqueio).
+- D3: 4 prévias sem bloqueio, com o previsto com τ e **nenhuma descontinuidade no período normal**. Anotar intercepto, coeficiente e tolerância e comparar com os do `regras_PK2.json` (calibrados em P1+P2; aqui o período é a D2). Esperado pela conferência de 30/11 (`dados/27_2/d3_recalibracao/`): tolerâncias de 328,9 (TAG34), 150,7 (TAG36), 307,0 (TAG35) e 153,8 (TAG37), e os avisos `r2_baixo` e `estados_misturados` nas 4 (não são bloqueio: as 4 não têm condição de estado, e o período tem 13 combinações das tags de estado). **Visto em 30/11 pela API:** 326,8 / 155,6 / 306,8 / 166,1, com R² de 0,884 / 0,797 / 0,876 / 0,713 (TAG34, TAG36, TAG35 e TAG37); a TAG36 (+3 %) e a TAG37 (+8 %) diferem da conferência, causa não investigada.
 - `relacoes-tags/PK2`: **7** relações ativas (3 da TAG25 + 4 da D3). `regras-tags/PK2`: TAG25 com 3 `prevista`; TAG33 e TAG24 com 3 `entrada`; TAG34–TAG37 com 1 `prevista` cada; TAG27 e TAG28 com 2 `entrada` cada.
 - Depois de 15 min: 0 `RELACAO ENTRE TAGS NAO APLICADA`, e a relação da condição atual aplicável (diagnóstico do Intelligence Lab ou anomalias da cópia). Na D3, a mensagem de aquecimento só nos primeiros minutos de cada tag.
 - Ciclo de novo: as relações acrescentam 4 tags por avaliação da TAG25, e mais a entrada em cada TAG34–TAG37.

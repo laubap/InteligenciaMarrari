@@ -1,10 +1,10 @@
 # Demo: o que a IA detecta nas falhas do simulador CP300
 
-Versão de 27/11/2026, com as injeções manuais de 27/11 (05, 08, 09 e 11). Resume `Docs/COBERTURA_FALHAS_CP300.md` e as tarefas 43 a 46 do `Docs/BACKLOG.md`.
+Versão de 30/11/2026, com as injeções manuais de 27/11 (05, 08, 09 e 11) e a da 05 repetida na B-02 em 30/11. Resume `Docs/COBERTURA_FALHAS_CP300.md` e as tarefas 43 a 46 do `Docs/BACKLOG.md`.
 
 ## Como ler
 
-- **As 22 falhas dos presets** do simulador, mais a **05** e a **11**, que só entram por injeção manual (medidas em 27/11): 24 linhas.
+- **As 22 falhas dos presets** do simulador, mais a **05** e a **11**, que só entram por injeção manual (medidas em 27/11; a 05, de novo em 30/11): 24 linhas.
 - **Tempo até detectar:** minutos entre o início da falha marcado pelo simulador e o primeiro alarme que dura pelo menos 3 minutos seguidos. "+0" quer dizer no mesmo minuto.
 - **De onde vêm os números:** dados do **simulador**, reproduzidos fora da planta (replay), uma rodada por preset. Não é validação em planta real.
 - **Regras novas:** estado do equipamento, contador de vida, faixa válida, valor parado, balanço do reservatório e relação entre tags. Estão prontas e medidas no replay, mas **ainda desligadas no ambiente ao vivo**. O ensaio com elas está previsto para 30/11.
@@ -17,7 +17,7 @@ Versão de 27/11/2026, com as injeções manuais de 27/11 (05, 08, 09 e 11). Res
 | 02 | Obstrução na saída da bomba | **Depende da planta** | — | — | A bomba se esforça mais, mas tudo continua dentro da faixa normal, e a falha é curta. **Destrava:** a curva da bomba (vazão × pressão × potência), fornecida pelo **fabricante da bomba** |
 | 03 | Filtro de sucção entupindo | **Detectada** | A pressão de sucção cai fora do normal | **+9** | — |
 | 04 | Desgaste do rotor | **Detectada** | A corrente do motor sobe fora do normal para aquele estado das bombas | **+25** (preset 2) e **+17** (preset 2b) | Detectar mais cedo também depende da curva da bomba (ver 02) |
-| 05 | Sobrecarga no motor | **Em estudo** | — | — | Injetada à mão em 27/11 (10:54–11:23) e não detectada. A bomba alvo (B-01) ficou parada durante toda a injeção. **Destrava:** nova injeção com a bomba alvo operando, **estudo nosso** |
+| 05 | Sobrecarga no motor | **Detectada** (com ressalva) | A corrente do motor sobe fora do normal para aquele estado das bombas | **+20** (B-02, injeção manual de 30/11; sinal breve na potência às +15) | **Ressalva:** a B-01 ligou às 15:41 (ciclo do nível), logo após o 1º alarme, e o critério de 3 minutos seguidos só se completou às 15:41 (antes disso, 2 minutos de alarme). Medir de novo, sem troca de bomba no meio. Na injeção de 27/11 (B-01 parada) não foi detectada, e na de 30/11 de manhã (B-01) ficou inconclusiva |
 | 06 | Vazamento na tubulação de saída | **Depende da planta** | — | — | A água perdida passa pelo medidor de saída e, para a IA, parece consumo maior. **Destrava:** um 2º medidor de vazão na rede, fornecido pelo **cliente** |
 | 07 | Vazamento no reservatório | **Parcial** | O nível cai mais rápido do que a entrada menos a saída explica | **+9** com o nível alto; não detectada com o nível baixo | Pega vazamentos a partir de ~9 m³/h. Com o nível baixo, o vazamento ficou logo abaixo do limite. Ficar mais sensível gera alarme depois que o vazamento acaba. **Destrava:** definir com o **cliente (operação)** o equilíbrio entre sensibilidade e alarme residual |
 | 08 | Falha na refrigeração do motor | **Detectada** (com ressalva) | A temperatura do motor sobe mais do que a carga do motor explica | **+8** (B-01, injeção manual de 27/11, configuração da demo com treino D2, conferência offline); +4 com a calibração da validação (P1+P2) | **Ressalva:** na configuração da demo (treino D2), o aviso veio 3 min antes do desarme; com a calibração da validação (P1+P2), 7 min. A validação cega formal ficou "não avaliável": ela exige a bomba operando em mais da metade da falha, e a própria falha desarma a bomba (B-01). A outra injeção do dia, na B-02, foi detectada em +28, mas com a falha 11 também ativa; essa bomba operou 14 de 40 min e parou sem entrar em "Falha" |
@@ -44,12 +44,12 @@ Versão de 27/11/2026, com as injeções manuais de 27/11 (05, 08, 09 e 11). Res
 
 | Situação | Quantas | Quais |
 |---|---|---|
-| Detectadas | **17 de 24** | 01, 03, 04, 08 (com ressalva), 09, 10, 11, 20, 21, 23, 24, 25, 26, 27, 30, 32, 33 |
+| Detectadas | **18 de 24** | 01, 03, 04, 05 (com ressalva), 08 (com ressalva), 09, 10, 11, 20, 21, 23, 24, 25, 26, 27, 30, 32, 33 |
 | Parcial | **1 de 24** | 07 |
-| Em estudo | **2 de 24** | 05, 12 |
+| Em estudo | **1 de 24** | 12 |
 | Dependem da planta ou de terceiros | **4 de 24** | 02 (fabricante da bomba), 06 (2º medidor na rede), 22 (coleta por segundo), 31 (horário de origem) |
 
-**17 de 24 detectadas.** Em 24/11, antes das regras novas, eram **8 de 24**.
+**18 de 24 detectadas.** Em 24/11, antes das regras novas, eram **8 de 24**.
 
 ## Frases para o slide
 
