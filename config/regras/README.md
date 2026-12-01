@@ -11,10 +11,11 @@
 
 ## `tecnica_PK2_demo.json` (importação técnica da demo, 01/12/2026)
 
-Arquivo para a tela de importação (`Docs/CONTRATO_TELAS_DEMO.md`, A). SHA-256 com LF: `3a3c86429959a4c78d255b0777af9e597815c63937dbb8995dfd44bfc1e6471b`. Montado sem olhar resultado:
+Arquivo para a tela de importação (`Docs/CONTRATO_TELAS_DEMO.md`, A). SHA-256 com LF: `0f7c031d7a4c344dad13586a70c400927de1b73022905b4e92f19f41d9f096e2` (o da medição abaixo era `3a3c8642…471b`, sem `equipamentosTag`; as outras seções são as mesmas). Montado sem olhar resultado:
 
 - **Regras:** copiadas do `regras_PK2.json` sem mudança. Sem `relacoesTags`: as relações são criadas pela tela. **Se uma regra mudar no `regras_PK2.json`, mudar aqui também.**
 - **`tiposTag`:** dicionário do CLP. TAG40 contador; TAG42, TAG43 e TAG45 digital. São os mesmos tipos das medições.
+- **`equipamentosTag` (01/12):** pelo dicionário do CLP, sem olhar resultado; só para as telas. Motores M-01/M-02 = Bomba B-01/B-02. **Inferências a confirmar:** TAG22 e TAG26 (vazão de entrada) no Reservatório; TAG23, TAG24, TAG25 e TAG33 na Estação de bombeamento; TAG40 (heartbeat) no CLP CP300.
 - **`regimes`:** os 8 do `ia_config.db` (RC-12, cadastrados em 19/11), lidos de uma cópia em 01/12.
 - **Medição no replay (01/12, `dados/27_2/demo_0712/saida_20261201_143507`, pré-registro em `demo_0712.sha256`), contra a `c27`:** CSV igual byte a byte em 30/11 14:30–16:20 (2.220 leituras) e em 27/11 09:00–16:53 (9.480), nas duas comparações: com as 7 relações dos dois lados e sem relações dos dois lados. Sem as relações, o arquivo perde os alarmes que só elas dão: 14 min da TAG25 em 30/11; em 27/11, 65 da TAG34, 33 da TAG35 e 32 da TAG37.
 

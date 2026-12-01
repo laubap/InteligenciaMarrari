@@ -24,18 +24,19 @@ namespace IAApi.Services.AnomalyDetection.RegrasTag;
 ///                            "tauMinutos": 45, "sentidoDescontinuidade": "queda",
 ///                            "multiplicadorDescontinuidade": 8 } ],   (BACKLOG 45; expoente e os 3 últimos, opcionais: BACKLOG 46)
 ///   "tiposTag":          [ { "tag": "...", "tipo": "digital" } ],   (importação técnica)
+///   "equipamentosTag":   [ { "tag": "...", "equipamento": "nome" } ],   (importação técnica; só para as telas)
 ///   "regimes":           [ { "tag": "...", "componentes": [ { "tag": "estado", "mapa": "2:2;*:0" } ] } ]   (importação técnica)
 /// }
 /// </code>
 /// Opcionais por entrada de regra: <c>ativo</c> (padrão true) e
-/// <c>observacao</c> (<c>regimes</c> só tem <c>ativo</c>; <c>tiposTag</c>, nenhum); os
+/// <c>observacao</c> (<c>regimes</c> só tem <c>ativo</c>; <c>tiposTag</c> e <c>equipamentosTag</c>, nenhum); os
 /// demais campos opcionais seguem as colunas das tabelas. Comentários e
 /// vírgula final são aceitos; campo desconhecido é recusado (pega erro de
 /// digitação). Os nomes de tag são os do cliente, sem nada fixo no código.
 ///
 /// O mesmo leitor serve à importação técnica pela tela (<see cref="Analisar"/>),
 /// ao subcomando <c>cadastrar-regras</c> e ao replay (<c>--regras</c>).
-/// <c>tiposTag</c> e <c>regimes</c> só são gravadas pela importação. BACKLOG 45: a seção <c>relacoesTags</c> é só
+/// <c>tiposTag</c>, <c>equipamentosTag</c> e <c>regimes</c> só são gravadas pela importação. BACKLOG 45: a seção <c>relacoesTags</c> é só
 /// para o replay; o <c>cadastrar-regras</c> a recusa (as relações são criadas
 /// e versionadas pela API).
 /// </summary>
@@ -404,6 +405,17 @@ public static class RegrasTagArquivo
             return new RegrasTagTipoPlanejado(e.Tag!.Trim(), tipo);
         });
 
+        // Equipamento da tag: texto do contexto, só para as telas (a detecção não lê).
+        var equipamentosTag = Mapear(dto.EquipamentosTag, "equipamentosTag", cliente, erros, tagProibida, (e, local) =>
+        {
+            var nome = e.Equipamento?.Trim() ?? "";
+            if (nome.Length == 0)
+                local.Add("campo_obrigatorio", "'equipamento' é obrigatório.");
+            else if (nome.Length > RegrasTagValidacao.TamanhoMaximoNome)
+                local.Add("valor_invalido", $"O nome do equipamento passa de {RegrasTagValidacao.TamanhoMaximoNome} caracteres.", "equipamento");
+            return new RegrasTagEquipamentoPlanejado(e.Tag!.Trim(), nome);
+        });
+
         var regimes = Mapear(dto.Regimes, "regimes", cliente, erros, tagProibida, (e, local) =>
             MapearRegime(e, cliente, tagProibida, local));
 
@@ -424,6 +436,7 @@ public static class RegrasTagArquivo
                     BalancosMassa = balancos,
                     Relacoes = relacoes,
                     TiposTag = tipos,
+                    EquipamentosTag = equipamentosTag,
                     Regimes = regimes,
                     Secoes = SecoesPresentes(dto)
                 }
@@ -435,7 +448,7 @@ public static class RegrasTagArquivo
         var secoes = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (nome, lista) in new (string, object?)[]
                  {
-                     ("tiposTag", dto.TiposTag), ("regimes", dto.Regimes), ("contadorVida", dto.ContadorVida),
+                     ("tiposTag", dto.TiposTag), ("equipamentosTag", dto.EquipamentosTag), ("regimes", dto.Regimes), ("contadorVida", dto.ContadorVida),
                      ("estadoEquipamento", dto.EstadoEquipamento), ("faixaValida", dto.FaixaValida),
                      ("valorCongelado", dto.ValorCongelado), ("somenteEvidenciaIndependente", dto.SomenteEvidenciaIndependente),
                      ("balancoMassa", dto.BalancoMassa)
@@ -656,6 +669,10 @@ public sealed record RegrasTagPlano(
     public IReadOnlyList<RegrasTagTipoPlanejado> TiposTag { get; init; } =
         Array.Empty<RegrasTagTipoPlanejado>();
 
+    /// <summary>Importação técnica: equipamento da tag (<c>TagContextoIa.Equipamento</c>).</summary>
+    public IReadOnlyList<RegrasTagEquipamentoPlanejado> EquipamentosTag { get; init; } =
+        Array.Empty<RegrasTagEquipamentoPlanejado>();
+
     /// <summary>Importação técnica: regime de operação.</summary>
     public IReadOnlyList<RegrasTagRegimePlanejado> Regimes { get; init; } =
         Array.Empty<RegrasTagRegimePlanejado>();
@@ -688,6 +705,9 @@ public sealed record RegrasTagSomenteEvidenciaPlanejada(string TagName, bool Ati
 
 /// <summary>Importação técnica: tipo de uma tag, em minúsculas.</summary>
 public sealed record RegrasTagTipoPlanejado(string TagName, string Tipo);
+
+/// <summary>Importação técnica: equipamento de uma tag.</summary>
+public sealed record RegrasTagEquipamentoPlanejado(string TagName, string Equipamento);
 
 /// <summary>Importação técnica: regime de uma tag; o primeiro componente é a <c>TagRegime</c> da configuração.</summary>
 public sealed record RegrasTagRegimePlanejado(
@@ -725,6 +745,7 @@ internal sealed class RegrasTagArquivoDto
     public List<BalancoMassaDto?>? BalancoMassa { get; set; }
     public JsonElement? RelacoesTags { get; set; }
     public List<TipoTagDto?>? TiposTag { get; set; }
+    public List<EquipamentoTagDto?>? EquipamentosTag { get; set; }
     public List<RegimeDto?>? Regimes { get; set; }
 
     [JsonExtensionData]
@@ -734,6 +755,11 @@ internal sealed class RegrasTagArquivoDto
 internal sealed class TipoTagDto : RegrasTagTagDto
 {
     public string? Tipo { get; set; }
+}
+
+internal sealed class EquipamentoTagDto : RegrasTagTagDto
+{
+    public string? Equipamento { get; set; }
 }
 
 internal sealed class RegimeDto : RegrasTagTagDto

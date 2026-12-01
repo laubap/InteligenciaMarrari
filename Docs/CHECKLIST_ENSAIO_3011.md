@@ -149,13 +149,13 @@ Set-ItemProperty "$D\banco\ia_config.db" IsReadOnly $false                      
 | Etapa | Na tela | Conferir |
 |---|---|---|
 | 1. Cadastrar | "Tags" → "Cadastrar tag", as **20**: TAG22 a TAG37, TAG40, TAG42, TAG43 e TAG45. Nunca TAG60–TAG81 | a lista de tags do Bridge só tem `PK2.`; `GET $U/tags` mostra as 20 |
-| 2. Importar | "Configuração" → "Configuração técnica" → arquivo `config\regras\tecnica_PK2_demo.json` → prévia → "Aplicar" | **37 entra**, 0 muda, 0 sai, 0 ignorado; 3 equipamentos criados; nenhum erro nem `detector_desligado`. Avisos esperados: `tag_sem_perfil` (20), `tipo_muda_deteccao`, `equipamento_sera_criado` (3), `secao_ausente` (valor congelado). Gerar a prévia de novo: tudo igual |
+| 2. Importar | "Configuração" → "Configuração técnica" → arquivo `config\regras\tecnica_PK2_demo.json` → prévia → "Aplicar" | **57 entra**, 0 muda, 0 sai, 0 ignorado; 3 equipamentos criados; nenhum erro nem `detector_desligado`. Avisos esperados: `tag_sem_perfil` (20), `tipo_muda_deteccao`, `equipamento_sera_criado` (3), `secao_ausente` (valor congelado). Gerar a prévia de novo: tudo igual |
 | 3. Configuração da IA | "Configuração" → "Configuração da IA" | **12 de 13** detectores ligados (o Isolation Forest não tem modelo); histórico causal e regime combinado ligados |
 | 4. Treinar | "Configuração" → "Treino do perfil", as 20, período 26/11 09:00 → 27/11 09:00 | sem bloqueio; `GET $U/tags/perfis` com as 20. Anotar avisos por tag: `________` |
 | 5. Relacionar | "Configuração" → "Relações entre tags", as **7** da seção 7.4 | `GET $U/relacoes-tags/PK2` com 7 ativas; `GET $U/regras-tags/PK2` com TAG25 e TAG34–TAG37 como `prevista` |
 | 6. IA vigiando | "Tags" com as regras de cada tag | 15 min depois: as 20 em `Predição finalizada … Concluída`; regime `APLICADO` nas 8 tags; 0 `RELACAO ENTRE TAGS NAO APLICADA`; 0 `Detalhe técnico da anomalia … não foi gravado` |
 | 7. Notificação | sino (injeção da seção 8) | um aviso por episódio, só do PK2; a mensagem **não** traz "Risco" |
-| 8. Detalhe técnico | Ver detalhes | detectores com nota, medido × faixa, relação esperado × medido, estado dos equipamentos, outras tags e gráfico com a faixa; valores na escala de engenharia; `detalheDisponivel = true` |
+| 8. Detalhe técnico | Ver detalhes | detectores com nota, medido × faixa, relação esperado × medido, equipamento da tag, estado dos equipamentos, outras tags e gráfico com a faixa; valores na escala de engenharia; `detalheDisponivel = true` |
 
 - [ ] Anotar o tempo de cada etapa e o que a tela mostrou de diferente: `________`
 
@@ -188,9 +188,16 @@ Período de todas: **26/11/2026 09:00 → 27/11/2026 09:00**. Os coeficientes n�
 
 ### 7.5 Ponto em aberto: perfis treinados na D2
 
-As medições (`c27`) usaram os perfis antigos do banco real na TAG22–TAG33. No banco novo, as 20 tags são treinadas na D2, e **essa combinação não foi medida**. A decisão de 23/11 era retreinar só a TAG29; com outro período, o retreino piorou a TAG23 (falsos da madrugada de 20 para 34). As mais expostas são as sem regime: TAG22, TAG23, TAG25 e TAG33.
+As medições (`c27`) usaram os perfis antigos (30/10 na TAG22–TAG33; 10/11 nas outras). No banco novo, as 20 tags são treinadas na D2. Medido no replay em 01/12, só trocando os perfis (`dados/27_2/demo_0712/perfis_d2_20261201_151408`; script pré-registrado):
 
-- [ ] Decisão da responsável: medir no replay antes do ensaio (perfis da D2 contra a `c27`) / aceitar sem medir: `________`
+| Janela | Alarmes | Falsos fora das falhas | Alarmes dentro das falhas, em tag que a falha não explica | Eventos detectados |
+|---|---|---|---|---|
+| 27/11 09:00–16:53 | 704 → 775 | 82 → 85 (TAG23 8 → 11; as outras iguais) | 301 → 365 | 4 de 7 → 4 de 7 (11 um minuto antes, só pela TAG22) |
+| 30/11 14:30–16:20 | 39 → 41 | 3 → 3 | 15 → 17 (TAG23 0 → 2) | 05 → 05 (igual, +20) |
+
+Em 27/11, o aumento está dentro das falhas 11 e 08: TAG25 +25, TAG33 +24, TAG23 +22, TAG22 +7, TAG28 +7 e TAG32 +5; caem TAG29 (−12), TAG31 (−8) e TAG27 (−6). **Não medido:** madrugada, operação normal longa, presets e as relações recalibradas na D2.
+
+- [ ] Decisão da responsável (treinar as 20 na D2 / outra): `________`
 
 ## 8. Injeção de uma falha ao vivo
 

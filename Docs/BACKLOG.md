@@ -2755,7 +2755,7 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
 - **Substituir depois da demo:** `cadastrar-regras` e `cadastrar-regimes` (`tools/Cp300OfflineReplay`) fazem o mesmo direto no arquivo do banco. Com a importação validada, remover os dois subcomandos e ficar só com a montagem em memória do replay.
 - **Arquivo da demo (01/12):** `config/regras/tecnica_PK2_demo.json`, 0 diferença contra a `c27` no replay (detalhe no README da pasta).
 - **Banco da demo (01/12):** `dados/demo_0712/banco/ia_config.db`, novo, 41 migrations, vazio; cópia só leitura em `banco_vazio`. Ordem da demo e as 7 relações: passo 7 do `CHECKLIST_ENSAIO_3011.md`.
-- **Pendente:** conferir com a API, o Bridge e o IAFront reais; decidir se mede os perfis treinados na D2 (checklist, 7.5).
+- **Pendente:** conferir com a API, o Bridge e o IAFront reais; decidir o treino das 20 tags na D2 (medido em 01/12; checklist, 7.5).
 
 ### 41. (Correção, regime) No minuto da troca de estado, a API usa o estado anterior do componente — ⏳ **ABERTA (registrada em 2026-11-23 a pedido da responsável); PRIORIDADE ALTA; só planejar depois; não implementar sem aprovação**
 - **Origem:** sessão C da RC-12, critério 6 (`PLANO_REGIME_COMBINADO.md` §8.4).

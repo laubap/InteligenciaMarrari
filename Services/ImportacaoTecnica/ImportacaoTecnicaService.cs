@@ -140,6 +140,7 @@ public sealed class ImportacaoTecnicaService
 
         // Linhas planejadas, já com a grafia do banco.
         public List<(string Tag, string Tipo)> Tipos { get; } = [];
+        public List<(string Tag, string Equipamento)> EquipamentosTag { get; } = [];
         public List<RegrasTagRegimePlanejado> Regimes { get; } = [];
         public List<TagContadorVidaIa> Contadores { get; } = [];
         public List<(TagEstadoEquipamentoIa Linha, string Equipamento)> Estados { get; } = [];
@@ -249,7 +250,7 @@ public sealed class ImportacaoTecnicaService
     }
 
     private static int TotalPlanejado(Montagem m) =>
-        m.Tipos.Count + m.Regimes.Count + m.Contadores.Count + m.Estados.Count +
+        m.Tipos.Count + m.EquipamentosTag.Count + m.Regimes.Count + m.Contadores.Count + m.Estados.Count +
         m.Faixas.Count + m.Congelados.Count + m.Somente.Count + m.Balancos.Count;
 
     /// <summary>Grafia do banco para cada tag e equipamento; entradas de tag não cadastrada ficam de fora.</summary>
@@ -317,6 +318,10 @@ public sealed class ImportacaoTecnicaService
             if (Nome(SecaoTecnica.TiposTag, t.TagName) is { } nome)
                 m.Tipos.Add((nome, t.Tipo));
 
+        foreach (var e in plano.EquipamentosTag)
+            if (Nome(SecaoTecnica.EquipamentosTag, e.TagName) is { } nome)
+                m.EquipamentosTag.Add((nome, e.Equipamento));
+
         foreach (var r in plano.Regimes)
         {
             if (Nome(SecaoTecnica.Regimes, r.TagName) is not { } nome)
@@ -382,6 +387,7 @@ public sealed class ImportacaoTecnicaService
     {
         // Repetidas já são erro: aqui só não podem derrubar o dicionário.
         return m.Tipos.Select(t => f.Tipo(t.Tag, t.Tipo))
+            .Concat(m.EquipamentosTag.Select(e => f.EquipamentoDaTag(e.Tag, e.Equipamento)))
             .Concat(m.Regimes.Select(r => f.Regime(r.TagName, r.Ativo, r.LagMinutos, r.ToleranciaAlinhamentoMinutos, r.MinimoAmostras, r.Componentes)))
             .Concat(m.Contadores.Select(f.Contador))
             .Concat(m.Estados.Select(e => f.Estado(e.Linha, e.Equipamento)))
@@ -399,6 +405,8 @@ public sealed class ImportacaoTecnicaService
             .Where(c => !string.IsNullOrWhiteSpace(c.TipoRepresentacao) &&
                         (RegrasTagArquivo.TipoDecideDeteccao(c.TipoRepresentacao) || m.Tipos.Any(t => Igual(t.Tag, c.TagName))))
             .Select(c => f.Tipo(c.TagName, c.TipoRepresentacao!.Trim().ToLowerInvariant()))
+            .Concat(b.Contextos.Where(c => !string.IsNullOrWhiteSpace(c.Equipamento))
+                .Select(c => f.EquipamentoDaTag(c.TagName, c.Equipamento!.Trim())))
             .Concat(b.Regimes.Select(r => f.Regime(r.TagName, r.Ativo, r.LagMinutos, r.ToleranciaAlinhamentoMinutos,
                 r.MinimoAmostrasPorRegime, b.ComponentesDe(r))))
             .Concat(b.Contadores.Select(f.Contador))
@@ -423,7 +431,7 @@ public sealed class ImportacaoTecnicaService
             .Select(r => r.TagName)
             .ToListAsync();
         var comRegra = final
-            .Where(i => i.Ativo && i.Secao is not (SecaoTecnica.TiposTag or SecaoTecnica.Regimes or SecaoTecnica.SomenteEvidencia))
+            .Where(i => i.Ativo && i.Secao is not (SecaoTecnica.TiposTag or SecaoTecnica.EquipamentosTag or SecaoTecnica.Regimes or SecaoTecnica.SomenteEvidencia))
             .Select(i => i.TagName)
             .Concat(comRelacao)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -593,17 +601,26 @@ public sealed class ImportacaoTecnicaService
         await _context.SaveChangesAsync();
         int? Equipamento(string? nome) => nome is null ? null : banco.Equipamentos.Single(e => Igual(e.Nome, nome)).Id;
 
-        // Tipo da tag: só a coluna do tipo; o resto do contexto é da tela.
-        foreach (var (tag, tipo) in m.Tipos.Where(t => m.Mudou(SecaoTecnica.TiposTag, t.Tag)))
+        // Tipo e equipamento da tag: só essas colunas; o resto do contexto é da tela.
+        TagContextoIa Contexto(string tag)
         {
             var contexto = banco.Contextos.FirstOrDefault(c => Igual(c.TagName, tag));
             if (contexto is null)
             {
                 contexto = new TagContextoIa { ClienteId = cliente, TagName = tag, DataCriacao = momento };
                 _context.TagsContextoIa.Add(contexto);
+                banco.Contextos.Add(contexto);
             }
-            (contexto.TagName, contexto.TipoRepresentacao, contexto.DataAtualizacao) = (tag, tipo, momento);
+            (contexto.TagName, contexto.DataAtualizacao) = (tag, momento);
+            return contexto;
         }
+        foreach (var (tag, tipo) in m.Tipos.Where(t => m.Mudou(SecaoTecnica.TiposTag, t.Tag)))
+            Contexto(tag).TipoRepresentacao = tipo;
+        foreach (var (tag, equipamento) in m.EquipamentosTag.Where(e => m.Mudou(SecaoTecnica.EquipamentosTag, e.Tag)))
+            Contexto(tag).Equipamento = equipamento;
+        foreach (var contexto in banco.Contextos.Where(c =>
+                     !string.IsNullOrWhiteSpace(c.Equipamento) && m.Sai(SecaoTecnica.EquipamentosTag, c.TagName)))
+            (contexto.Equipamento, contexto.DataAtualizacao) = (null, momento);
         foreach (var contexto in banco.Contextos.Where(c =>
                      RegrasTagArquivo.TipoDecideDeteccao(c.TipoRepresentacao) && m.Sai(SecaoTecnica.TiposTag, c.TagName)))
             (contexto.TipoRepresentacao, contexto.DataAtualizacao) = (null, momento);
@@ -753,6 +770,8 @@ public sealed class ImportacaoTecnicaService
             Cliente = cliente,
             TiposTag = b.Contextos.Where(c => RegrasTagArquivo.TipoDecideDeteccao(c.TipoRepresentacao))
                 .Select(c => Entrada(c.TagName, true, ("tipo", c.TipoRepresentacao!.Trim().ToLowerInvariant()))).ToList(),
+            EquipamentosTag = b.Contextos.Where(c => !string.IsNullOrWhiteSpace(c.Equipamento))
+                .Select(c => Entrada(c.TagName, true, ("equipamento", c.Equipamento!.Trim()))).ToList(),
             Regimes = b.Regimes.Select(r => Entrada(r.TagName, r.Ativo,
                 ("componentes", b.ComponentesDe(r).Select(c =>
                     Entrada(c.Tag, true, ("mapa", c.Mapa), ("toleranciaEstado", c.ToleranciaEstado))).ToList()),

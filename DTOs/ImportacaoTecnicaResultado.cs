@@ -71,6 +71,7 @@ public sealed class ArquivoTecnico
 {
     public string Cliente { get; set; } = "";
     public List<Dictionary<string, object>> TiposTag { get; set; } = [];
+    public List<Dictionary<string, object>> EquipamentosTag { get; set; } = [];
     public List<Dictionary<string, object>> Regimes { get; set; } = [];
     public List<Dictionary<string, object>> ContadorVida { get; set; } = [];
     public List<Dictionary<string, object>> EstadoEquipamento { get; set; } = [];

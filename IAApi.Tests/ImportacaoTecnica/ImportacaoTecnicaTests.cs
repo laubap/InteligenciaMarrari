@@ -325,6 +325,44 @@ public sealed class ImportacaoTecnicaTests
         Assert.False((await amb.ImportarAsync(descritivo)).Alterado);
     }
 
+    [Fact]
+    public async Task EquipamentosTag_GravaNoContexto_SubstituiLimpaEDesfaz()
+    {
+        await using var amb = await Ambiente.CriarAsync();
+        amb.Contexto.TagsContextoIa.Add(new TagContextoIa { ClienteId = Cli, TagName = "CLI.NIVEL", Equipamento = "Antigo", Descricao = "Tanque" });
+        await amb.SalvarAsync();
+        async Task<List<(string, string?, string?, string?)>> Lidos() =>
+            (await amb.Contexto.TagsContextoIa.AsNoTracking().OrderBy(x => x.TagName).ToListAsync())
+            .Select(x => (x.TagName, x.Equipamento, x.TipoRepresentacao, x.Descricao)).ToList();
+        const string arquivo = """
+            { "cliente": "CLI", "tiposTag": [ { "tag": "ESTADO", "tipo": "digital" } ],
+              "equipamentosTag": [ { "tag": "ESTADO", "equipamento": " Bomba 1 " }, { "tag": "NIVEL", "equipamento": "Tanque A" }, { "tag": "FORA", "equipamento": "X" } ] }
+            """;
+
+        var previa = (await amb.Servico().SimularAsync(Cli, arquivo)).Previa!;
+        Assert.Equal((2, 1, 0, 1), (previa.Resumo.Entra, previa.Resumo.Muda, previa.Resumo.Sai, previa.Resumo.Ignorado));
+        Assert.Equal("Equipamento da tag muda: equipamento de Antigo para Tanque A.",
+            previa.Tags.Single(t => t.TagName == "CLI.NIVEL").Itens.Single().Frase);
+        Assert.Equal("Equipamento da tag passa a ser Bomba 1.",
+            previa.Tags.Single(t => t.TagName == "CLI.ESTADO").Itens.Single(i => i.Secao == "equipamentosTag").Frase);
+        // É só o nome no contexto: não cria equipamento.
+        Assert.Empty(previa.Equipamentos);
+
+        var r = await amb.ImportarAsync(arquivo);
+        // Tipo e equipamento da mesma tag nova vão para a mesma linha; o resto do contexto não muda.
+        Assert.Equal([("CLI.ESTADO", "Bomba 1", "digital", null), ("CLI.NIVEL", "Tanque A", null, "Tanque")], await Lidos());
+        Assert.Empty(await amb.Contexto.EquipamentosIa.ToListAsync());
+        Assert.False((await amb.ImportarAsync(arquivo)).Alterado);
+
+        await amb.ImportarAsync("""{ "cliente": "CLI", "faixaValida": [ { "tag": "NIVEL", "minimo": 0, "maximo": 1 } ] }""");
+        Assert.Equal("Tanque A", (await Lidos())[1].Item2);
+        await amb.ImportarAsync("""{ "cliente": "CLI", "equipamentosTag": [] }""");
+        Assert.All(await Lidos(), x => Assert.Null(x.Item2));
+
+        await amb.ImportarAsync(JsonSerializer.Serialize(r.ArquivoAnterior, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+        Assert.Equal([("CLI.ESTADO", null, null, null), ("CLI.NIVEL", "Antigo", null, "Tanque")], await Lidos());
+    }
+
     // ------------------------------------------------------------------
     // Erros
     // ------------------------------------------------------------------
@@ -345,6 +383,8 @@ public sealed class ImportacaoTecnicaTests
     [InlineData("""{ "cliente": "CLI", "faixaValida": [ { "tag": "CLI.PROIBIDA", "minimo": 0, "maximo": 1 } ] }""", "tag_proibida", "faixaValida", "tag")]
     [InlineData("""{ "cliente": "CLI", "faixaValida": [ { "tag": "PROIBIDA", "minimo": 0, "maximo": 1 } ] }""", "tag_proibida", "faixaValida", null)]
     [InlineData("""{ "cliente": "CLI", "regimes": [ { "tag": "VAZAO", "componentes": [ { "tag": "PROIBIDA" } ] } ] }""", "tag_proibida", "regimes", null)]
+    [InlineData("""{ "cliente": "CLI", "equipamentosTag": [ { "tag": "VAZAO", "equipamento": " " } ] }""", "campo_obrigatorio", "equipamentosTag", "equipamento")]
+    [InlineData("""{ "cliente": "CLI", "equipamentosTag": [ { "tag": "VAZAO", "equipamento": "X", "ativo": true } ] }""", "campo_desconhecido", "equipamentosTag", "ativo")]
     [InlineData("""{ "cliente": "CLI", "regimes": [ { "tag": "VAZAO" } ] }""", "campo_obrigatorio", "regimes", "componentes")]
     [InlineData("""{ "cliente": "CLI", "regimes": [ { "tag": "VAZAO", "componentes": [ { "tag": "VAZAO" } ] } ] }""", "regime_invalido", "regimes", "componentes")]
     [InlineData("""{ "cliente": "CLI", "regimes": [ { "tag": "VAZAO", "componentes": [ { "tag": "CLI.VAZAO" } ] } ] }""", "regime_invalido", "regimes", null)]
@@ -438,7 +478,7 @@ public sealed class ImportacaoTecnicaTests
         Assert.Empty(p.Erros);
         Assert.Equal("PK2.TAG22", Assert.Single(p.Tags).TagName);
         Assert.Contains(p.Avisos, a => a.Codigo == "relacoes_ignoradas" && a.Mensagem.Contains("7 relações"));
-        Assert.Equal(["tiposTag", "regimes", "valorCongelado"], p.Avisos.Where(a => a.Codigo == "secao_ausente").Select(a => a.Secao));
+        Assert.Equal(["tiposTag", "equipamentosTag", "regimes", "valorCongelado"], p.Avisos.Where(a => a.Codigo == "secao_ausente").Select(a => a.Secao));
     }
 
     /// <summary>Arquivo técnico da demo num banco sem nada além das tags: entra inteiro, sem relações.</summary>
@@ -456,7 +496,7 @@ public sealed class ImportacaoTecnicaTests
 
         var p = (await amb.Servico().SimularAsync("PK2", arquivo)).Previa!;
         Assert.Empty(p.Erros);
-        Assert.Equal((37, 0, 0, 0), (p.Resumo.Entra, p.Resumo.Muda, p.Resumo.Sai, p.Resumo.Ignorado));
+        Assert.Equal((57, 0, 0, 0), (p.Resumo.Entra, p.Resumo.Muda, p.Resumo.Sai, p.Resumo.Ignorado));
         Assert.Equal(["Bomba B-01", "Bomba B-02", "Válvula de entrada XV-01"], p.Equipamentos.Select(e => e.Nome));
         Assert.DoesNotContain(p.Avisos, a => a.Codigo is "relacoes_ignoradas" or "tag_nao_cadastrada" or "mapa_ignorado");
         Assert.Equal("valorCongelado", Assert.Single(p.Avisos, a => a.Codigo == "secao_ausente").Secao);
@@ -466,7 +506,13 @@ public sealed class ImportacaoTecnicaTests
         var c = amb.Contexto;
         Assert.Equal(
             [("PK2.TAG40", "contador"), ("PK2.TAG42", "digital"), ("PK2.TAG43", "digital"), ("PK2.TAG45", "digital")],
-            (await c.TagsContextoIa.OrderBy(x => x.TagName).ToListAsync()).Select(x => (x.TagName, x.TipoRepresentacao!)));
+            (await c.TagsContextoIa.Where(x => x.TipoRepresentacao != null).OrderBy(x => x.TagName).ToListAsync())
+                .Select(x => (x.TagName, x.TipoRepresentacao!)));
+        // As 20 tags com equipamento; os da regra de estado batem com os nomes do contexto.
+        var equipamentos = await c.TagsContextoIa.ToDictionaryAsync(x => x.TagName, x => x.Equipamento);
+        Assert.Equal(20, equipamentos.Count(x => x.Value is not null));
+        Assert.All(await c.TagsEstadosEquipamentoIa.Include(x => x.EquipamentoIa).ToListAsync(),
+            e => Assert.Equal(e.EquipamentoIa!.Nome, equipamentos[e.TagName]));
         // Os 8 regimes da RC-12, como no banco: tag de regime, mapa e os componentes 2 e 3.
         var componentes = await c.TagsRegimesComponentesIa.OrderBy(x => x.Ordem).ToListAsync();
         var regimes = (await c.TagsRegimesOperacionaisIa.OrderBy(x => x.TagName).ToListAsync()).Select(x =>
@@ -480,7 +526,7 @@ public sealed class ImportacaoTecnicaTests
         Assert.Empty(await c.TagsRelacoesIa.ToListAsync());
 
         var de_novo = (await amb.Servico().SimularAsync("PK2", arquivo)).Previa!;
-        Assert.Equal((0, 37), (de_novo.Resumo.Tags, de_novo.Resumo.Igual));
+        Assert.Equal((0, 57), (de_novo.Resumo.Tags, de_novo.Resumo.Igual));
     }
 
     // ------------------------------------------------------------------

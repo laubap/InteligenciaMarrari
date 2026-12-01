@@ -9,6 +9,7 @@ namespace IAApi.Services.ImportacaoTecnica;
 public static class SecaoTecnica
 {
     public const string TiposTag = "tiposTag";
+    public const string EquipamentosTag = "equipamentosTag";
     public const string Regimes = "regimes";
     public const string ContadorVida = "contadorVida";
     public const string EstadoEquipamento = "estadoEquipamento";
@@ -18,11 +19,12 @@ public static class SecaoTecnica
     public const string BalancoMassa = "balancoMassa";
 
     public static readonly string[] Todas =
-        [TiposTag, Regimes, ContadorVida, EstadoEquipamento, FaixaValida, ValorCongelado, SomenteEvidencia, BalancoMassa];
+        [TiposTag, EquipamentosTag, Regimes, ContadorVida, EstadoEquipamento, FaixaValida, ValorCongelado, SomenteEvidencia, BalancoMassa];
 
     public static string Titulo(string secao) => secao switch
     {
         TiposTag => "Tipo da tag",
+        EquipamentosTag => "Equipamento da tag",
         Regimes => "Regime de operação",
         ContadorVida => "Contador de vida",
         EstadoEquipamento => "Estado do equipamento",
@@ -77,6 +79,11 @@ public sealed class ItemTecnicoFabrica(string clienteId, Func<string, UnidadeTag
             $"Tipo passa a ser {tipo}: {efeito}",
             $"O tipo {tipo} é removido; a IA volta a identificar o tipo pelo histórico.");
     }
+
+    public ItemTecnico EquipamentoDaTag(string tag, string equipamento) =>
+        new(SecaoTecnica.EquipamentosTag, tag, true, [Texto("equipamento", "Equipamento", equipamento)],
+            $"Equipamento da tag passa a ser {equipamento}.",
+            $"O equipamento {equipamento} é removido do contexto da tag.");
 
     public ItemTecnico Regime(
         string tag, bool ativo, int lag, int toleranciaAlinhamento, int minimoAmostras,

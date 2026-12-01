@@ -1,7 +1,7 @@
 // Arquivo tecnico do PK2 para a demo de 07/12 (importacao tecnica pela tela, Docs/CONTRATO_TELAS_DEMO.md, A).
 // Montado em 01/12 sem olhar resultado nenhum:
 //   - regras: copiadas sem mudanca do regras_PK2.json, sem a secao relacoesTags (as relacoes sao criadas pela tela);
-//   - tiposTag: dicionario do CLP (Docs/Simulador/Tags_CP300_SIM_ANOMALIAS.csv);
+//   - tiposTag e equipamentosTag: dicionario do CLP (Docs/Simulador/Tags_CP300_SIM_ANOMALIAS.csv);
 //   - regimes: os 8 do ia_config.db (RC-12, cadastrados em 19/11), lidos de uma copia em 01/12.
 // Origem de cada secao e o que esta "a confirmar no CLP": README.md desta pasta.
 {
@@ -12,6 +12,30 @@
     { "tag": "TAG42", "tipo": "digital" },
     { "tag": "TAG43", "tipo": "digital" },
     { "tag": "TAG45", "tipo": "digital" }
+  ],
+  // Equipamento de cada tag, so para as telas: pelo dicionario do CLP. M-01/M-02 = motores da B-01/B-02.
+  // Inferencias a confirmar: TAG22 e TAG26 (entrada) no reservatorio; TAG23, TAG24, TAG25 e TAG33 na estacao.
+  "equipamentosTag": [
+    { "tag": "TAG22", "equipamento": "Reservatório" },
+    { "tag": "TAG23", "equipamento": "Estação de bombeamento" },
+    { "tag": "TAG24", "equipamento": "Estação de bombeamento" },
+    { "tag": "TAG25", "equipamento": "Estação de bombeamento" },
+    { "tag": "TAG26", "equipamento": "Reservatório" },
+    { "tag": "TAG27", "equipamento": "Bomba B-01" },
+    { "tag": "TAG28", "equipamento": "Bomba B-02" },
+    { "tag": "TAG29", "equipamento": "Bomba B-01" },
+    { "tag": "TAG30", "equipamento": "Bomba B-02" },
+    { "tag": "TAG31", "equipamento": "Bomba B-01" },
+    { "tag": "TAG32", "equipamento": "Bomba B-02" },
+    { "tag": "TAG33", "equipamento": "Estação de bombeamento" },
+    { "tag": "TAG34", "equipamento": "Bomba B-01" },
+    { "tag": "TAG35", "equipamento": "Bomba B-02" },
+    { "tag": "TAG36", "equipamento": "Bomba B-01" },
+    { "tag": "TAG37", "equipamento": "Bomba B-02" },
+    { "tag": "TAG40", "equipamento": "CLP CP300" },
+    { "tag": "TAG42", "equipamento": "Bomba B-01" },
+    { "tag": "TAG43", "equipamento": "Bomba B-02" },
+    { "tag": "TAG45", "equipamento": "Válvula de entrada XV-01" }
   ],
   // TAG24 e TAG26 tem um componente so: a deteccao nao usa mapa neles (no banco o mapa esta vazio).
   "regimes": [
