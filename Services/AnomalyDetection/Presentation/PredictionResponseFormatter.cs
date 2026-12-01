@@ -30,7 +30,6 @@ public static class PredictionResponseFormatter
     public static string MontarMensagemMultivariada(
         AnomaliaRequest request,
         TagContextoIa? contexto,
-        ResultadoRiscoProcesso riscoProcesso,
         MultivariateDecisionEvidence evidence)
     {
         var descricaoTag =
@@ -39,26 +38,17 @@ public static class PredictionResponseFormatter
                 ? contexto.Descricao
                 : request.TagName;
 
-        var risco =
-            !string.IsNullOrWhiteSpace(
-                riscoProcesso.Classificacao)
-                ? riscoProcesso.Classificacao
-                : "não classificado";
-
         return
             $"{descricaoTag} participa de uma condição multivariada " +
             $"anômala no grupo '{evidence.GroupName}'. " +
-            $"Risco: {risco}. Recomenda-se verificar em conjunto " +
+            "Recomenda-se verificar em conjunto " +
             "as tags participantes e o estado operacional do processo.";
     }
 
     public static string MontarMensagemCliente(
         AnomaliaRequest request,
         TagContextoIa? contexto,
-        bool ehAnomalia,
-        double score,
-        ResultadoRiscoProcesso riscoProcesso,
-        ResultadoTendenciaValor tendenciaValor)
+        bool ehAnomalia)
     {
         var descricaoTag =
             !string.IsNullOrWhiteSpace(
@@ -74,15 +64,9 @@ public static class PredictionResponseFormatter
                 "Nenhuma ação imediata é necessária.";
         }
 
-        var risco =
-            !string.IsNullOrWhiteSpace(
-                riscoProcesso.Classificacao)
-                ? riscoProcesso.Classificacao
-                : "não classificado";
-
         return
             $"{descricaoTag} apresentou comportamento " +
-            $"fora do padrão esperado. Risco: {risco}. " +
+            "fora do padrão esperado. " +
             "Recomenda-se verificar a condição " +
             "operacional da tag.";
     }

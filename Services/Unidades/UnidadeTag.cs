@@ -29,7 +29,12 @@ public sealed partial record UnidadeTag(string Base, double Fator, string? Catal
         return new(texto, 1, texto);
     }
 
-    public double Converter(double leitura) => Math.Round(leitura / Fator, 6);
+    /// <summary>Até 6 casas; pelo decimal, para 1183,2 / 10 não virar 118,32000000000001 no JSON.</summary>
+    public double Converter(double leitura)
+    {
+        var valor = leitura / Fator;
+        return Math.Abs(valor) < 1e15 ? (double)Math.Round((decimal)valor, 6) : valor;
+    }
 
     public Medida Medir(double leitura) => new(Converter(leitura), Base, Texto(leitura), leitura);
 

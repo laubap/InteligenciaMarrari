@@ -321,7 +321,9 @@ public class PredictionService
                         multivariateOperationalEvidence,
                         runtimeDecision.Source,
                         resultadoDetector,
-                        runtimeAudit)));
+                        runtimeAudit,
+                        entradaDetector,
+                        preparation.BaselineEfetivo)));
 
                 // A decisao e a persistencia operacional ja foram finalizadas.
                 // Uma falha na telemetria nunca pode alterar o retorno HTTP.

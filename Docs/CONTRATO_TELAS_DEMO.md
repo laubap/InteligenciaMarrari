@@ -1,6 +1,6 @@
 # Contrato das telas da demo (IAApi ↔ IAFront)
 
-Data: 01/12/2026 · Demo: 07/12/2026 · Situação: **aprovado em 01/12; A e B implementadas, C em andamento**
+Data: 01/12/2026 · Demo: 07/12/2026 · Situação: **aprovado em 01/12; implementado**
 
 Três rotas novas para o IAFront construir com dados de exemplo enquanto a IAApi implementa:
 
@@ -440,7 +440,7 @@ Cada item sempre traz `descricao`. A lista completa vem na resposta real; o exem
 | `escopo` | `episodio` (padrão) ou `leitura` |
 | `intervaloMin` | opcional, padrão 5: mais que isto entre leituras anômalas começa outro episódio (a regra do `episodiosAnomalia.ts`) |
 
-**O que precisa ser gravado.** Hoje a API grava a nota e a mensagem, mas **não** grava quais detectores dispararam, a faixa, a relação nem a hora da leitura. A implementação acrescenta uma tabela (migration) com o detalhe de cada leitura **anômala**, gravado depois da decisão; falha nessa gravação não muda a decisão nem a resposta. Anomalia anterior a isso vem com `detalheDisponivel: false`. O gráfico e o estado dos equipamentos são lidos do Bridge na hora da consulta.
+**O que precisa ser gravado.** Hoje a API grava a nota e a mensagem, mas **não** grava quais detectores dispararam, a faixa, a relação nem a hora da leitura. A migration `T47_DetalheTecnico` acrescenta uma tabela com o detalhe de cada leitura **anômala**, gravado depois da decisão; falha nessa gravação não muda a decisão nem a resposta. Anomalia anterior a isso vem com `detalheDisponivel: false`. O gráfico e o estado dos equipamentos são lidos do Bridge na hora da consulta.
 
 Resposta **200**:
 
@@ -459,7 +459,7 @@ Resposta **200**:
     "inicio": "2026-12-07T10:30:00", "fim": "2026-12-07T10:38:00", "emAndamento": false,
     "leituras": 9, "idPrimeira": 18190, "idMaisRecente": 18390, "notaMaxima": 100
   },
-  "mensagem": "Vazão de recalque em 105 m3/h, 13,65 m3/h abaixo do esperado pela potência e pela pressão (tolerância 6,15 m3/h).",
+  "mensagem": "Vazão de recalque: 105 m3/h, em média 13,65 m3/h abaixo do esperado por Potência ativa da estação e Pressão de recalque (tolerância 6,15 m3/h).",
   "nota": 100,
   "notaMinima": 60,
   "notaMedia": 42.3,
@@ -477,13 +477,13 @@ Resposta **200**:
   "detectores": [
     { "id": "relacaoTags", "nome": "Relação entre tags", "grupo": "regra", "disparou": true, "nota": 100, "peso": null,
       "leiturasQueDisparou": 9, "primeiroDisparo": "2026-12-07T10:30:00",
-      "frase": "Medido 13,65 m3/h abaixo do esperado, com tolerância de 6,15 m3/h." },
+      "frase": "Medido 13,65 m3/h abaixo do esperado (média de 10 min); a tolerância é 6,15 m3/h." },
     { "id": "levelShift", "nome": "Mudança de patamar", "grupo": "media", "disparou": true, "nota": 74.2, "peso": 0.10,
       "leiturasQueDisparou": 6, "primeiroDisparo": "2026-12-07T10:33:00",
-      "frase": "O patamar passou de 118,2 para 105,4 m3/h." },
+      "frase": "O patamar passou de 118,2 m3/h para 105,4 m3/h." },
     { "id": "zScore", "nome": "Z-Score", "grupo": "media", "disparou": false, "nota": 31.0, "peso": 0.15,
       "leiturasQueDisparou": 0, "primeiroDisparo": null,
-      "frase": "1,9 desvio da média; o limite é 3." }
+      "frase": "1,9 desvios da média; o limite é 3." }
   ],
   "relacoes": [
     {
@@ -505,7 +505,7 @@ Resposta **200**:
         { "tagName": "PK2.TAG42", "equipamento": "Bomba B-01", "rotulo": "Operando", "leitura": 2 },
         { "tagName": "PK2.TAG43", "equipamento": "Bomba B-02", "rotulo": "Parada", "leitura": 0 }
       ],
-      "frase": "Com 25 kW e 4,5 bar, a vazão esperada é 118,65 m3/h (± 6,15); foi medido 105 m3/h."
+      "frase": "Com Potência ativa da estação em 25 kW e Pressão de recalque em 4,5 bar, o esperado é 118,65 m3/h (± 6,15 m3/h); foi medido 105 m3/h."
     }
   ],
   "regras": [
@@ -556,14 +556,14 @@ Quando o normal depende do regime, muda só o bloco `faixaNormal` (exemplo da TA
   "origem": "regime",
   "estado": {
     "chave": "TAG43=2|TAG42=0|TAG46=450",
-    "texto": "Bomba B-02 operando, Bomba B-01 parada, TAG46 fora de 380",
+    "texto": "Bomba B-02 = Operando; Bomba B-01 diferente de Operando; TAG46 diferente de 3,8 bar",
     "amostras": 412
   },
   "minimo": { "valor": 16.9, "unidade": "A", "texto": "16,9 A", "leitura": 169 },
   "maximo": { "valor": 18.7, "unidade": "A", "texto": "18,7 A", "leitura": 187 },
   "media": { "valor": 17.8, "unidade": "A", "texto": "17,8 A", "leitura": 178 },
   "posicao": "acima",
-  "frase": "19,6 A está acima da faixa normal com a B-02 operando e a B-01 parada (16,9 a 18,7 A)."
+  "frase": "19,6 A está acima da faixa normal com Bomba B-02 = Operando; Bomba B-01 diferente de Operando; TAG46 diferente de 3,8 bar (16,9 a 18,7 A)."
 }
 ```
 
@@ -571,11 +571,13 @@ Quando o normal depende do regime, muda só o bloco `faixaNormal` (exemplo da TA
 |---|---|
 | `medido`, `faixaNormal`, `relacoes`, `regras` | da leitura do `id` pedido |
 | `detectores` | no episódio, somam as leituras dele (`leiturasQueDisparou`, `primeiroDisparo`; `nota` = a maior). Em `leitura`, só aquela. Detector não aplicável não aparece. Ordem: disparou primeiro, depois maior nota |
-| `origemDecisao` | `regra`, `media` ou `regra_e_media` |
+| `origemDecisao` | `regra`, `media` ou `regra_e_media`; `null` se a decisão veio de outro caminho |
+| `faixaNormal.estado` | `null` fora do regime. "Diferente de" aparece quando o mapa do regime junta os outros valores num só: a IA não sabe qual deles era |
+| `episodio` | `null` no `escopo=leitura`; olha até 24 h para cada lado. A série também mostra no máximo 24 h |
 | `notaMedia` | média ponderada dos detectores do grupo média; `null` em tag "só regras" |
 | `faixaNormal` | `null` em tag "só regras", digital ou sem perfil. Não confundir com a faixa do instrumento, que é a regra `faixaValida`. `origem`: `perfil`, `regime` ou `comportamento`; `posicao`: `abaixo`, `dentro`, `acima` |
-| `relacoes` | `[]` sem relação; a primeira é a `decisiva`. A versão de 7/12 pode trazer só a decisiva |
-| `regras` | as outras regras cadastradas e ligadas para a tag, disparadas ou não. `regra`: `valorCongelado`, `contadorVida`, `estadoEquipamento`, `faixaValida`, `balancoMassa` |
+| `relacoes` | `[]` sem relação; a primeira é a `decisiva`. Nesta versão vem só a decisiva, a única com esperado e desvio gravados |
+| `regras` | as outras regras que avaliaram a leitura, disparadas ou não. `regra`: `valorCongelado`, `contadorVida`, `estadoEquipamento`, `faixaValida`, `balancoMassa` |
 | `equipamentos` | todos os estados cadastrados do cliente, no minuto da leitura; campos `null` se não houver leitura |
 | `outrasTags` | no `escopo=leitura`, as que alarmaram no mesmo minuto; no `episodio`, as que alarmaram em qualquer minuto dele, com `mesmoMinuto` em relação à leitura pedida. Sem a própria tag; até 50 |
 | `serie` | 60 min antes do início até 10 min depois do fim (ou até agora). Bridge fora ou sem dados ⇒ `disponivel: false` e listas vazias; o resto da resposta vem normal |
@@ -587,7 +589,7 @@ Com `detalheDisponivel: false` (anomalia antiga): `detectores`, `relacoes` e `re
 
 | Status | `motivo` |
 |---|---|
-| 400 | `cliente_obrigatorio`, `escopo_invalido` |
+| 400 | `cliente_obrigatorio`, `escopo_invalido`, `intervalo_invalido` (de 1 a 1440) |
 | 404 | `anomalia_nao_encontrada` (não existe, é de outro cliente ou a leitura não é anomalia) |
 
 ---

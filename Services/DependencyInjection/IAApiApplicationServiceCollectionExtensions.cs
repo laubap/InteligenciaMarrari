@@ -70,6 +70,9 @@ public static class IAApiApplicationServiceCollectionExtensions
         services.AddScoped<IAApi.Services.ImportacaoTecnica.ImportacaoTecnicaService>();
         // Painel "Configuração da IA": só leitura.
         services.AddScoped<IAApi.Services.PainelIa.PainelIaService>();
+        // Detalhe técnico da anomalia: captura depois da decisão e consulta.
+        services.AddScoped<IAApi.Services.DetalheTecnico.DetalheTecnicoCaptura>();
+        services.AddScoped<IAApi.Services.DetalheTecnico.DetalheTecnicoService>();
         // Coleta local habilitada apenas quando autorizada explicitamente.
         services.AddIntelligenceLabObservability(configuration);
         services.AddScoped<PredictionService>();

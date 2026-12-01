@@ -34,6 +34,7 @@ public DbSet<TagRegimeOperacionalIa> TagsRegimesOperacionaisIa { get; set; } = n
     public DbSet<TagRelacaoIa> TagsRelacoesIa { get; set; } = null!;
     public DbSet<TagRelacaoVersaoIa> TagsRelacoesVersoesIa { get; set; } = null!;
     public DbSet<AnomaliaDetectada> AnomaliasDetectadas { get; set; } = null!;
+    public DbSet<AnomaliaDetalheTecnicoIa> AnomaliasDetalhesTecnicosIa { get; set; } = null!;
     public DbSet<AnomaliaDependenciaDetectada> AnomaliaDependenciasDetectadas { get; set; } = null!;
     public DbSet<ProcessoIa> ProcessosIa { get; set; } = null!;
     public DbSet<ProcessoTagIa> ProcessoTagsIa { get; set; } = null!;
@@ -242,6 +243,17 @@ modelBuilder.Entity<TagRegimeOperacionalIa>()
         modelBuilder.Entity<TagDependenciaIa>()
             .HasIndex(x => new { x.ClienteId, x.TagName, x.TagDependente })
             .IsUnique();
+
+        // Detalhe técnico da leitura anômala: no máximo um por anomalia.
+        modelBuilder.Entity<AnomaliaDetalheTecnicoIa>(entity =>
+        {
+            entity.ToTable("AnomaliasDetalhesTecnicosIa");
+            entity.HasOne<AnomaliaDetectada>()
+                .WithMany()
+                .HasForeignKey(x => x.AnomaliaDetectadaId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(x => x.AnomaliaDetectadaId).IsUnique();
+        });
 
         modelBuilder.Entity<AnomaliaDependenciaDetectada>()
             .HasOne(x => x.AnomaliaDetectada)

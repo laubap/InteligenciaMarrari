@@ -148,7 +148,6 @@ public sealed class PredictionPostDecisionAnalysisService
                 ? PredictionResponseFormatter.MontarMensagemMultivariada(
                     request,
                     contexto,
-                    riscoProcesso,
                     multivariateOperationalEvidence)
                 : PredictionResponseFormatter.MontarMensagemRegraConfirmada(
                     request,
@@ -158,10 +157,7 @@ public sealed class PredictionPostDecisionAnalysisService
                   ?? PredictionResponseFormatter.MontarMensagemCliente(
                     request,
                     contexto,
-                    ehAnomalia,
-                    score,
-                    riscoProcesso,
-                    tendenciaValor));
+                    ehAnomalia));
 
         return new PredictionPostDecisionAnalysisResult(
             analiseRelacionadas,

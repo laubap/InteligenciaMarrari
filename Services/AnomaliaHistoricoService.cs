@@ -18,7 +18,9 @@ public class AnomaliaHistoricoService
     //
     // A persistência continua INCONDICIONAL: normais, anômalas, continuations
     // e evidências funcionais continuam fazendo parte do histórico.
-    public void Registrar(
+    //
+    // Devolve o id da linha gravada (para o detalhe técnico).
+    public int Registrar(
         string clienteId,
         string tagName,
         string tipoTag,
@@ -93,7 +95,7 @@ public class AnomaliaHistoricoService
         if (analiseRelacionadas == null ||
             !analiseRelacionadas.Resultados.Any())
         {
-            return;
+            return anomalia.Id;
         }
 
         foreach (var dep in analiseRelacionadas.Resultados)
@@ -121,5 +123,7 @@ public class AnomaliaHistoricoService
         }
 
         _context.SaveChanges();
+
+        return anomalia.Id;
     }
 }

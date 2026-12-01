@@ -18,15 +18,17 @@ public class RelacaoDinamicaMigrationTests
     private static readonly string[] Novas = ["MultiplicadorDescontinuidade", "SentidoDescontinuidade", "TauMinutos"];
 
     [Fact]
-    public void T46_EhAUltima_VemLogoDepoisDaT45_5_ESemMudancaPendente()
+    public void T46_VemLogoDepoisDaT45_5_ESemMudancaPendente()
     {
         using var connection = M.AbrirConexao();
         using var context = M.CriarContexto(connection);
 
         var migracoes = context.Database.GetMigrations().ToList();
 
-        Assert.EndsWith("_" + MigracaoT46, migracoes[^1]);
-        Assert.Equal(MigracaoT45_5, migracoes[^2]);
+        // 01/12: a T47_DetalheTecnico veio depois da T46.
+        var t46 = migracoes.FindIndex(m => m.EndsWith("_" + MigracaoT46, StringComparison.Ordinal));
+        Assert.True(t46 > 0);
+        Assert.Equal(MigracaoT45_5, migracoes[t46 - 1]);
         Assert.False(context.Database.HasPendingModelChanges());
     }
 

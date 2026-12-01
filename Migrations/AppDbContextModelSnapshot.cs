@@ -100,6 +100,38 @@ namespace IAApi.Migrations
                     b.ToTable("AnomaliaDependenciasDetectadas");
                 });
 
+            modelBuilder.Entity("AnomaliaDetalheTecnicoIa", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("AnomaliaDetectadaId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ClienteId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("DataHoraLeitura")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DetalheJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TagName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AnomaliaDetectadaId")
+                        .IsUnique();
+
+                    b.ToTable("AnomaliasDetalhesTecnicosIa", (string)null);
+                });
+
             modelBuilder.Entity("AnomaliaDetectada", b =>
                 {
                     b.Property<int>("Id")
@@ -1908,6 +1940,15 @@ namespace IAApi.Migrations
                         .IsRequired();
 
                     b.Navigation("AnomaliaDetectada");
+                });
+
+            modelBuilder.Entity("AnomaliaDetalheTecnicoIa", b =>
+                {
+                    b.HasOne("AnomaliaDetectada", null)
+                        .WithMany()
+                        .HasForeignKey("AnomaliaDetectadaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("EquipamentoTagIa", b =>

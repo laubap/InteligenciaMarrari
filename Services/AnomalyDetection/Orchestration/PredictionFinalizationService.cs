@@ -1,8 +1,10 @@
+using IAApi.IntelligenceLab.Observability;
 using IAApi.Services.AnomalyDetection;
 using IAApi.Services.AnomalyDetection.Interpretation;
 using IAApi.Services.AnomalyDetection.Multivariate;
 using IAApi.Services.AnomalyDetection.Presentation;
 using IAApi.Services.AnomalyDetection.Runtime;
+using IAApi.Services.DetalheTecnico;
 
 namespace IAApi.Services.AnomalyDetection.Orchestration;
 
@@ -14,10 +16,17 @@ public sealed class PredictionFinalizationService
     private readonly PredictionResponseBuilder
         _predictionResponseBuilder;
 
+    private readonly DetalheTecnicoCaptura?
+        _detalheTecnicoCaptura;
+
     public PredictionFinalizationService(
         AnomaliaHistoricoService historicoService,
-        PredictionResponseBuilder predictionResponseBuilder)
+        PredictionResponseBuilder predictionResponseBuilder,
+        DetalheTecnicoCaptura? detalheTecnicoCaptura = null)
     {
+        _detalheTecnicoCaptura =
+            detalheTecnicoCaptura;
+
         _historicoService =
             historicoService;
 
@@ -33,7 +42,8 @@ public sealed class PredictionFinalizationService
         var postDecisionAnalysis =
             input.PostDecisionAnalysis;
 
-        _historicoService.Registrar(
+        var anomaliaId =
+            _historicoService.Registrar(
             input.Request.ClienteId,
             input.Request.TagName,
             input.TipoTag,
@@ -48,6 +58,18 @@ public sealed class PredictionFinalizationService
             postDecisionAnalysis.TendenciaRisco.Tendencia,
             postDecisionAnalysis.TendenciaValor.Tendencia,
             input.RuntimeAudit);
+
+        // Detalhe técnico: só leitura anômala, depois da decisão e da anomalia
+        // gravadas. A captura nunca lança.
+        if (input.EhAnomalia &&
+            input.EntradaDetector is not null)
+        {
+            _detalheTecnicoCaptura?.Gravar(
+                anomaliaId,
+                input.EntradaDetector,
+                input.ResultadoDetector,
+                input.BaselineEfetivo);
+        }
 
         var detectoresExecutados =
             PredictionResponseMapper.MapearDetectores(
@@ -132,4 +154,6 @@ public sealed record PredictionFinalizationInput(
     MultivariateDecisionEvidence? MultivariateOperationalEvidence,
     string RuntimeDecisionSource,
     DetectorResult ResultadoDetector,
-    RuntimeDecisionAuditData RuntimeAudit);
+    RuntimeDecisionAuditData RuntimeAudit,
+    DetectorInput? EntradaDetector = null,
+    BaselineDiagnostic? BaselineEfetivo = null);
