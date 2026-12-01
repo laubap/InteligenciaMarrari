@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Mvc;
-using System.Text.Json;
 
 [ApiController]
 [Route("api/tags/bridge")]
@@ -17,17 +16,7 @@ public class BridgeTagsController : ControllerBase
     {
         try
         {
-            var json = await _bridgeTagsService.BuscarTagsCliente(clienteId);
-
-            var resposta = JsonSerializer.Deserialize<BridgeTagsResponse>(
-                json,
-                new JsonSerializerOptions
-                {
-                    PropertyNameCaseInsensitive = true
-                }
-            );
-
-            return Ok(resposta?.Tags ?? new List<BridgeTagDto>());
+            return Ok(await _bridgeTagsService.ListarTagsDoCliente(clienteId));
         }
         catch (Exception ex)
         {

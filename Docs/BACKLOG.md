@@ -2735,7 +2735,8 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
 - **Esforço:** 39.0 P; 39.1 P; 39.2 P; 39.3 M; 39.5 M (Bridge + IAApi).
 - **Depende de:** aprovação da responsável e da equipe do Bridge; sessão com acesso ao PSi4. Para medir na IAApi: LiveMonitor fechado ou tarefa 34 aceita.
 
-### 40. (Correção, isolamento entre clientes) `GET /api/tags/bridge/{clienteId}` devolve tags de outros clientes cujo nome começa igual (PK2 → PK29) — ⏳ **ABERTA (registrada em 2026-11-18 a pedido da responsável; não corrigir sem aprovação)**
+### 40. (Correção, isolamento entre clientes) `GET /api/tags/bridge/{clienteId}` devolve tags de outros clientes cujo nome começa igual (PK2 → PK29) — 🔶 **`/api/tags/bridge` CORRIGIDO em 2026-12-01 (a pedido da responsável); `/api/clientes/{clienteId}/tags` continua sem filtro**
+- **Feito (01/12):** `BridgeTagsService.ListarTagsDoCliente` fica só com `FullName` começando com `<clienteId>.` (sem diferenciar maiúsculas); o `BridgeTagsController` usa. `ClienteTagsController` repassa o JSON cru como antes (rota não citada no pedido). Conferência com o Bridge real: **não feita**.
 - **Problema** (observado em 18/11 com GETs na API local e confirmado no código): `BridgeTagsService.BuscarTagsCliente` (`Services/BridgeTagsService.cs:21`) repassa `tags?cliente={clienteId}` ao Bridge, e o `BridgeTagsController` (`Controllers/BridgeTagsController.cs:20-30`) devolve a lista sem filtrar.
   - O Bridge filtra pelo começo do nome: `GET /api/tags/bridge/PK2` devolveu **10.200 tags**: 5.200 `PK2.TAG1`…`PK2.TAG5200` e **5.000 `PK29.TAG1`…`PK29.TAG5000`**.
   - O mesmo vale para `GET /api/clientes/{clienteId}/tags` (`ClienteTagsController`), que usa o mesmo serviço e repassa o JSON cru.

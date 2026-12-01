@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using IAApi.Services.DependencyInjection;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -162,6 +163,61 @@ public sealed class BridgeServicesTests
         await Assert.ThrowsAsync<HttpRequestException>(() =>
             Resolver<BridgeTagsService>(provider).BuscarTagsCliente("CP300"));
         Assert.Equal(1, handler.Calls);
+    }
+
+    // BACKLOG 40: catálogo do Bridge como o de 18/11 (pedindo PK2, vêm as do
+    // PK29) e com os outros jeitos de "conter" o cliente.
+    private const string CatalogoMisturado = """
+        {"cliente":"PK2","total":7,"tags":[
+          {"fullName":"PK2.TAG1","name":"TAG1","apelido":"a","unidade":"bar","descricao":"d"},
+          {"fullName":"PK29.TAG1","name":"TAG1"},
+          {"fullName":"pk2.TAG2","name":"TAG2"},
+          {"fullName":"XPK2.TAG1","name":"TAG1"},
+          {"fullName":"OUTRO.PK2.TAG1","name":"PK2.TAG1"},
+          {"fullName":"PK2","name":"PK2"},
+          {"fullName":null,"name":"PK2.TAG3"}]}
+        """;
+
+    [Theory]
+    [InlineData("PK2", new[] { "PK2.TAG1", "pk2.TAG2" })]
+    [InlineData("pk2", new[] { "PK2.TAG1", "pk2.TAG2" })]
+    [InlineData("PK29", new[] { "PK29.TAG1" })]
+    [InlineData("PK", new string[0])]
+    public async Task Catalogo_SoTagsDoClienteExato(string clienteId, string[] esperadas)
+    {
+        var handler = FakeBridgeHandler.Json(CatalogoMisturado);
+        using var provider = CriarProvedor("http://bridge.test", handler);
+
+        var resposta = await new BridgeTagsController(Resolver<BridgeTagsService>(provider))
+            .ListarTagsDoCliente(clienteId);
+
+        var tags = Assert.IsAssignableFrom<IEnumerable<BridgeTagDto>>(
+            Assert.IsType<OkObjectResult>(resposta).Value);
+        Assert.Equal(esperadas, tags.Select(t => t.FullName));
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
+    public async Task Catalogo_CamposDaTagNaoMudam()
+    {
+        using var provider = CriarProvedor(
+            "http://bridge.test", FakeBridgeHandler.Json(CatalogoMisturado));
+
+        var tag = (await Resolver<BridgeTagsService>(provider).ListarTagsDoCliente("PK2"))[0];
+
+        Assert.Equal(
+            ("PK2.TAG1", "TAG1", "a", "bar", "d"),
+            (tag.FullName, tag.Name, tag.Apelido, tag.Unidade, tag.Descricao));
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{"tags":null}""")]
+    public async Task Catalogo_SemTags_ListaVazia(string json)
+    {
+        using var provider = CriarProvedor("http://bridge.test", FakeBridgeHandler.Json(json));
+
+        Assert.Empty(await Resolver<BridgeTagsService>(provider).ListarTagsDoCliente("PK2"));
     }
 
     [Fact]
