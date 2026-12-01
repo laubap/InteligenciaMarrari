@@ -2748,6 +2748,11 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
 - **Aceite:** `GET /api/tags/bridge/PK2` só com `PK2.*` (5.200 no ambiente atual); `PK29` continua com as suas; teste com Bridge falso devolvendo `PK2.*` e `PK29.*`. Depois, o filtro do IAFront pode sair ou ficar como defesa.
 - **Esforço:** P. **Efeito na detecção:** nenhum (só a listagem do catálogo). **Rollback:** reverter o commit.
 
+### 47. (Produto, demo) Importação técnica, painel da IA e detalhe técnico pela tela — 🔶 **EM ANDAMENTO (01/12): contrato em `CONTRATO_TELAS_DEMO.md`; parte A (importação) feita**
+- **A (feita):** `POST /api/importacao-tecnica/{cliente}/simular` e `/aplicar` (`Services/ImportacaoTecnica/`). Usa o mesmo leitor e as mesmas validações do `cadastrar-regras` (`RegrasTagArquivo.Analisar`).
+- **Substituir depois da demo:** `cadastrar-regras` e `cadastrar-regimes` (`tools/Cp300OfflineReplay`) fazem o mesmo direto no arquivo do banco. Com a importação validada, remover os dois subcomandos e ficar só com a montagem em memória do replay.
+- **Pendente:** medir no replay o arquivo da demo com tipo e regime; conferir com a API e o Bridge reais.
+
 ### 41. (Correção, regime) No minuto da troca de estado, a API usa o estado anterior do componente — ⏳ **ABERTA (registrada em 2026-11-23 a pedido da responsável); PRIORIDADE ALTA; só planejar depois; não implementar sem aprovação**
 - **Origem:** sessão C da RC-12, critério 6 (`PLANO_REGIME_COMBINADO.md` §8.4).
 - **Problema [código + dados]:**

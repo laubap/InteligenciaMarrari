@@ -65,6 +65,9 @@ public static class IAApiApplicationServiceCollectionExtensions
         // Consulta das regras por tag (GET api/regras-tags/{clienteId}). Só
         // lê o banco; a detecção não usa.
         services.AddScoped<RegrasTagsConsultaService>();
+        // Importação técnica pela tela e unidades do catálogo. A detecção não usa.
+        services.AddSingleton<IAApi.Services.Unidades.ICatalogoTags, IAApi.Services.Unidades.CatalogoTagsService>();
+        services.AddScoped<IAApi.Services.ImportacaoTecnica.ImportacaoTecnicaService>();
         // Coleta local habilitada apenas quando autorizada explicitamente.
         services.AddIntelligenceLabObservability(configuration);
         services.AddScoped<PredictionService>();

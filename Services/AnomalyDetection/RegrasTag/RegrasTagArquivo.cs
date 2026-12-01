@@ -1,5 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+using IAApi.Services.AnomalyDetection.BehaviorProfiles;
 
 namespace IAApi.Services.AnomalyDetection.RegrasTag;
 
@@ -20,16 +22,20 @@ namespace IAApi.Services.AnomalyDetection.RegrasTag;
 ///                            "sigma1Minuto": 2, "toleranciaDesvio": 12, "multiplicador": 6,
 ///                            "condicaoEstado": "estado=2 (opcional)",
 ///                            "tauMinutos": 45, "sentidoDescontinuidade": "queda",
-///                            "multiplicadorDescontinuidade": 8 } ]   (BACKLOG 45; expoente e os 3 últimos, opcionais: BACKLOG 46)
+///                            "multiplicadorDescontinuidade": 8 } ],   (BACKLOG 45; expoente e os 3 últimos, opcionais: BACKLOG 46)
+///   "tiposTag":          [ { "tag": "...", "tipo": "digital" } ],   (importação técnica)
+///   "regimes":           [ { "tag": "...", "componentes": [ { "tag": "estado", "mapa": "2:2;*:0" } ] } ]   (importação técnica)
 /// }
 /// </code>
-/// Opcionais por entrada: <c>ativo</c> (padrão true) e <c>observacao</c>; os
+/// Opcionais por entrada de regra: <c>ativo</c> (padrão true) e
+/// <c>observacao</c> (<c>regimes</c> só tem <c>ativo</c>; <c>tiposTag</c>, nenhum); os
 /// demais campos opcionais seguem as colunas das tabelas. Comentários e
 /// vírgula final são aceitos; campo desconhecido é recusado (pega erro de
 /// digitação). Os nomes de tag são os do cliente, sem nada fixo no código.
 ///
-/// O mesmo leitor serve ao subcomando <c>cadastrar-regras</c> e, na parte 2,
-/// ao replay (<c>--regras</c>). BACKLOG 45: a seção <c>relacoesTags</c> é só
+/// O mesmo leitor serve à importação técnica pela tela (<see cref="Analisar"/>),
+/// ao subcomando <c>cadastrar-regras</c> e ao replay (<c>--regras</c>).
+/// <c>tiposTag</c> e <c>regimes</c> só são gravadas pela importação. BACKLOG 45: a seção <c>relacoesTags</c> é só
 /// para o replay; o <c>cadastrar-regras</c> a recusa (as relações são criadas
 /// e versionadas pela API).
 /// </summary>
@@ -39,9 +45,25 @@ public static class RegrasTagArquivo
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         ReadCommentHandling = JsonCommentHandling.Skip,
-        AllowTrailingCommas = true,
-        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
+        AllowTrailingCommas = true
     };
+
+    private static readonly JsonDocumentOptions OpcoesDocumento = new()
+    {
+        CommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true
+    };
+
+    /// <summary>
+    /// Tipos de <c>tiposTag</c> que só descrevem a grandeza (os da tela de
+    /// contexto). Não mudam a detecção.
+    /// </summary>
+    private static readonly string[] TiposDescritivos =
+        ["temperatura", "pressao", "vazao", "nivel", "vibracao"];
+
+    /// <summary>O tipo decide quais detectores avaliam a tag (digital, contador, setpoint, analógico).</summary>
+    public static bool TipoDecideDeteccao(string? tipo) =>
+        new DeclaredTagTypeParser().Parse(tipo, "cadastro").IsRecognized;
 
     /// <summary>Lê e valida o arquivo. Erros: <see cref="FormatException"/> com todos eles, um por linha.</summary>
     public static RegrasTagPlano LerArquivo(
@@ -63,33 +85,90 @@ public static class RegrasTagArquivo
         string clienteEsperado,
         Func<string, bool>? tagProibida = null)
     {
+        var leitura = Analisar(json, clienteEsperado, tagProibida);
+        if (leitura.ErroFatal is not null)
+            throw new FormatException(leitura.ErroFatal, leitura.Excecao);
+        if (leitura.Plano is null)
+            throw new FormatException("Cadastro inválido:" + Environment.NewLine +
+                                      string.Join(Environment.NewLine, leitura.Erros.Select(e => "  - " + e)));
+        return leitura.Plano;
+    }
+
+    /// <summary>
+    /// Lê e valida sem lançar: todos os erros de uma vez, cada um com código,
+    /// seção, índice, tag e campo.
+    /// </summary>
+    /// <param name="paraImportacao">
+    /// Importação técnica: <c>relacoesTags</c> é só contada (conteúdo não
+    /// validado), e as conferências que dependem do banco ("só regras" sem
+    /// regra, arquivo sem nada) ficam com quem chama.
+    /// </param>
+    public static RegrasTagLeitura Analisar(
+        string json,
+        string clienteEsperado,
+        Func<string, bool>? tagProibida = null,
+        bool paraImportacao = false)
+    {
         if (string.IsNullOrWhiteSpace(clienteEsperado))
             throw new ArgumentException("Informe o cliente esperado.", nameof(clienteEsperado));
 
-        RegrasTagArquivoDto? dto;
         try
         {
-            dto = JsonSerializer.Deserialize<RegrasTagArquivoDto>(json, Opcoes);
+            using (JsonDocument.Parse(json, OpcoesDocumento))
+            {
+            }
         }
         catch (JsonException ex)
         {
-            throw new FormatException($"JSON inválido: {ex.Message}", ex);
+            var posicao = ex.LineNumber is { } linha
+                ? $" na linha {linha + 1}, coluna {(ex.BytePositionInLine ?? 0) + 1}"
+                : "";
+            return RegrasTagLeitura.Fatal(
+                new RegraTagErro("json_invalido", null, null, null, null, $"O arquivo não é um JSON válido{posicao}."),
+                $"JSON inválido: {ex.Message}", ex);
+        }
+
+        RegrasTagArquivoDto? dto;
+        List<RelacaoTagsDto?>? relacoesDto = null;
+        var totalRelacoes = 0;
+        try
+        {
+            dto = JsonSerializer.Deserialize<RegrasTagArquivoDto>(json, Opcoes);
+            if (dto?.RelacoesTags is { } elemento)
+            {
+                if (!paraImportacao)
+                    relacoesDto = elemento.Deserialize<List<RelacaoTagsDto?>>(Opcoes);
+                totalRelacoes = elemento.ValueKind == JsonValueKind.Array ? elemento.GetArrayLength() : 1;
+            }
+        }
+        catch (JsonException ex)
+        {
+            var (secao, indice, campo) = LerCaminho(ex.Path);
+            return RegrasTagLeitura.Fatal(
+                new RegraTagErro("valor_invalido", secao, indice, null, campo,
+                    $"Valor com o tipo errado em '{ex.Path}' (número, texto ou lista trocados)."),
+                $"JSON inválido: {ex.Message}", ex);
         }
 
         if (dto is null)
-            throw new FormatException("JSON vazio.");
+            return RegrasTagLeitura.Fatal(
+                new RegraTagErro("json_invalido", null, null, null, null, "O arquivo está vazio."), "JSON vazio.", null);
 
-        var erros = new List<string>();
+        var erros = new List<RegraTagErro>();
         var cliente = clienteEsperado.Trim();
         if (string.IsNullOrWhiteSpace(dto.Cliente))
-            erros.Add("Campo 'cliente' é obrigatório.");
+            erros.Add(new RegraTagErro("campo_obrigatorio", null, null, null, "cliente", "Campo 'cliente' é obrigatório."));
         else if (!string.Equals(dto.Cliente.Trim(), cliente, StringComparison.OrdinalIgnoreCase))
-            erros.Add($"O arquivo é do cliente '{dto.Cliente.Trim()}', não de '{cliente}'.");
+            erros.Add(new RegraTagErro("cliente_diferente", null, null, null, "cliente",
+                $"O arquivo é do cliente '{dto.Cliente.Trim()}', não de '{cliente}'."));
+        foreach (var campo in dto.Desconhecidos?.Keys ?? Enumerable.Empty<string>())
+            erros.Add(new RegraTagErro("campo_desconhecido", campo, null, null, campo,
+                $"JSON inválido: a seção '{campo}' não existe."));
 
         var contadores = Mapear(dto.ContadorVida, "contadorVida", cliente, erros, tagProibida, (e, local) =>
         {
             if (e.AvancoEsperadoPorMinuto is null)
-                local.Add("'avancoEsperadoPorMinuto' é obrigatório.");
+                local.Add("campo_obrigatorio", "'avancoEsperadoPorMinuto' é obrigatório.");
             var linha = new TagContadorVidaIa
             {
                 ClienteId = cliente,
@@ -109,9 +188,9 @@ public static class RegrasTagArquivo
         var estados = Mapear(dto.EstadoEquipamento, "estadoEquipamento", cliente, erros, tagProibida, (e, local) =>
         {
             if (string.IsNullOrWhiteSpace(e.Equipamento))
-                local.Add("'equipamento' é obrigatório (nome do equipamento cadastrado).");
+                local.Add("campo_obrigatorio", "'equipamento' é obrigatório (nome do equipamento cadastrado).");
             if (string.IsNullOrWhiteSpace(e.EstadosAnomalos))
-                local.Add("'estadosAnomalos' é obrigatório (valor=rótulo;...).");
+                local.Add("campo_obrigatorio", "'estadosAnomalos' é obrigatório (valor=rótulo;...).");
             var linha = new TagEstadoEquipamentoIa
             {
                 ClienteId = cliente,
@@ -139,7 +218,7 @@ public static class RegrasTagArquivo
         var faixas = Mapear(dto.FaixaValida, "faixaValida", cliente, erros, tagProibida, (e, local) =>
         {
             if (e.Minimo is null || e.Maximo is null)
-                local.Add("'minimo' e 'maximo' são obrigatórios (escala do instrumento, na unidade da tag).");
+                local.Add("campo_obrigatorio", "'minimo' e 'maximo' são obrigatórios (escala do instrumento, na unidade da tag).");
             var padrao = new TagFaixaValidaIa();
             var linha = new TagFaixaValidaIa
             {
@@ -185,17 +264,17 @@ public static class RegrasTagArquivo
             var completo = true;
             if (string.IsNullOrWhiteSpace(e.Fluxos))
             {
-                local.Add("'fluxos' é obrigatório (tag=fator;..., + entrada, - saída).");
+                local.Add("campo_obrigatorio", "'fluxos' é obrigatório (tag=fator;..., + entrada, - saída).");
                 completo = false;
             }
             if (e.Coeficiente is null)
             {
-                local.Add("'coeficiente' é obrigatório (unidades de nível por unidade de vazão × minuto).");
+                local.Add("campo_obrigatorio", "'coeficiente' é obrigatório (unidades de nível por unidade de vazão × minuto).");
                 completo = false;
             }
             if (e.ToleranciaDeficit is null)
             {
-                local.Add("'toleranciaDeficit' é obrigatória (unidades de nível por minuto).");
+                local.Add("campo_obrigatorio", "'toleranciaDeficit' é obrigatória (unidades de nível por minuto).");
                 completo = false;
             }
             var linha = new TagBalancoMassaIa
@@ -220,7 +299,7 @@ public static class RegrasTagArquivo
                 if (FluxosBalancoMapa.TryParse(linha.Fluxos, out var mapa, out _))
                 {
                     foreach (var fluxo in mapa!.Fluxos.Where(f => tagProibida?.Invoke(f.Tag) == true))
-                        local.Add($"a vazão {fluxo.Tag} está na lista de tags proibidas do cliente {cliente} (nunca pode ser entrada da IA).");
+                        local.Add("tag_proibida", $"a vazão {fluxo.Tag} está na lista de tags proibidas do cliente {cliente} (nunca pode ser entrada da IA).");
                     // Grava a forma canônica (mesma lista, mesma ordem).
                     linha.Fluxos = mapa.Formatar();
                 }
@@ -232,14 +311,14 @@ public static class RegrasTagArquivo
         // BACKLOG 45: relação entre tags. A tag da entrada é a prevista; pode
         // repetir com nomes diferentes (uma linha por condição de estado). As
         // entradas e as tags da condição passam pela lista de tags proibidas.
-        var relacoes = Mapear(dto.RelacoesTags, "relacoesTags", cliente, erros, tagProibida, (e, local) =>
+        var relacoes = Mapear(relacoesDto, "relacoesTags", cliente, erros, tagProibida, (e, local) =>
         {
             var completo = true;
             void Exigir(bool presente, string mensagem)
             {
                 if (presente)
                     return;
-                local.Add(mensagem);
+                local.Add("campo_obrigatorio", mensagem);
                 completo = false;
             }
 
@@ -280,13 +359,13 @@ public static class RegrasTagArquivo
                 if (EntradasRelacaoMapa.TryParse(linha.Entradas, out var entradas, out _))
                 {
                     foreach (var entrada in entradas!.Entradas.Where(x => tagProibida?.Invoke(x.Tag) == true))
-                        local.Add($"a entrada {entrada.Tag} está na lista de tags proibidas do cliente {cliente} (nunca pode ser entrada da IA).");
+                        local.Add("tag_proibida", $"a entrada {entrada.Tag} está na lista de tags proibidas do cliente {cliente} (nunca pode ser entrada da IA).");
                     linha.Entradas = entradas.Formatar();
                 }
                 if (linha.CondicaoEstado is not null && CondicaoEstadoMapa.TryParse(linha.CondicaoEstado, out var condicao, out _))
                 {
                     foreach (var c in condicao!.Condicoes.Where(x => tagProibida?.Invoke(x.Tag) == true))
-                        local.Add($"a tag {c.Tag} da condição está na lista de tags proibidas do cliente {cliente} (nunca pode ser entrada da IA).");
+                        local.Add("tag_proibida", $"a tag {c.Tag} da condição está na lista de tags proibidas do cliente {cliente} (nunca pode ser entrada da IA).");
                     linha.CondicaoEstado = condicao.Formatar();
                 }
             }
@@ -309,35 +388,148 @@ public static class RegrasTagArquivo
                 balancos.Any(l => string.Equals(l.Linha.TagName, tag, StringComparison.OrdinalIgnoreCase) && l.Linha.Ativo) ||
                 relacoes.Any(l => string.Equals(l.Linha.TagName, tag, StringComparison.OrdinalIgnoreCase) && l.Linha.Ativo);
             var ativo = e.Ativo ?? true;
-            if (ativo && !temRegra)
-                local.Add("a tag não tem nenhuma regra ativa neste arquivo (contadorVida, estadoEquipamento, faixaValida, valorCongelado, balancoMassa ou relacoesTags); só com evidência independente ela ficaria sem nenhum detector.");
+            if (ativo && !temRegra && !paraImportacao)
+                local.Add("somente_regras_sem_regra", "a tag não tem nenhuma regra ativa neste arquivo (contadorVida, estadoEquipamento, faixaValida, valorCongelado, balancoMassa ou relacoesTags); só com evidência independente ela ficaria sem nenhum detector.");
             return new RegrasTagSomenteEvidenciaPlanejada(tag, ativo, Limpar(e.Observacao));
         });
 
-        if (erros.Count == 0 && contadores.Count + estados.Count + faixas.Count + congelados.Count + balancos.Count + relacoes.Count == 0)
-            erros.Add("O arquivo não tem nenhuma regra (contadorVida, estadoEquipamento, faixaValida, valorCongelado, balancoMassa ou relacoesTags).");
-
-        if (erros.Count > 0)
-            throw new FormatException("Cadastro inválido:" + Environment.NewLine + string.Join(Environment.NewLine, erros.Select(e => "  - " + e)));
-
-        return new RegrasTagPlano(cliente, contadores, estados, faixas, congelados)
+        // Importação técnica: tipo da tag e regime de operação.
+        var tipos = Mapear(dto.TiposTag, "tiposTag", cliente, erros, tagProibida, (e, local) =>
         {
-            SomenteEvidenciaIndependente = somenteEvidencia,
-            BalancosMassa = balancos,
-            Relacoes = relacoes
+            var tipo = e.Tipo?.Trim().ToLowerInvariant() ?? "";
+            if (tipo.Length == 0)
+                local.Add("campo_obrigatorio", "'tipo' é obrigatório.");
+            else if (!TipoDecideDeteccao(tipo) && !TiposDescritivos.Contains(tipo))
+                local.Add("tipo_desconhecido", $"Tipo '{e.Tipo!.Trim()}' não existe. Use analogico, digital, contador ou setpoint.", "tipo");
+            return new RegrasTagTipoPlanejado(e.Tag!.Trim(), tipo);
+        });
+
+        var regimes = Mapear(dto.Regimes, "regimes", cliente, erros, tagProibida, (e, local) =>
+            MapearRegime(e, cliente, tagProibida, local));
+
+        if (!paraImportacao && erros.Count == 0 &&
+            contadores.Count + estados.Count + faixas.Count + congelados.Count + balancos.Count + relacoes.Count == 0)
+            erros.Add(new RegraTagErro("nada_a_importar", null, null, null, null,
+                "O arquivo não tem nenhuma regra (contadorVida, estadoEquipamento, faixaValida, valorCongelado, balancoMassa ou relacoesTags)."));
+
+        return new RegrasTagLeitura
+        {
+            Erros = erros,
+            TotalRelacoes = totalRelacoes,
+            Plano = erros.Count > 0
+                ? null
+                : new RegrasTagPlano(cliente, contadores, estados, faixas, congelados)
+                {
+                    SomenteEvidenciaIndependente = somenteEvidencia,
+                    BalancosMassa = balancos,
+                    Relacoes = relacoes,
+                    TiposTag = tipos,
+                    Regimes = regimes,
+                    Secoes = SecoesPresentes(dto)
+                }
         };
+    }
+
+    private static HashSet<string> SecoesPresentes(RegrasTagArquivoDto dto)
+    {
+        var secoes = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (nome, lista) in new (string, object?)[]
+                 {
+                     ("tiposTag", dto.TiposTag), ("regimes", dto.Regimes), ("contadorVida", dto.ContadorVida),
+                     ("estadoEquipamento", dto.EstadoEquipamento), ("faixaValida", dto.FaixaValida),
+                     ("valorCongelado", dto.ValorCongelado), ("somenteEvidenciaIndependente", dto.SomenteEvidenciaIndependente),
+                     ("balancoMassa", dto.BalancoMassa)
+                 })
+        {
+            if (lista is not null)
+                secoes.Add(nome);
+        }
+
+        return secoes;
+    }
+
+    private static RegrasTagRegimePlanejado MapearRegime(
+        RegimeDto e, string cliente, Func<string, bool>? tagProibida, ErrosDaEntrada local)
+    {
+        const string codigo = "regime_invalido";
+        var padrao = new TagRegimeOperacionalIa();
+        var tag = e.Tag!.Trim();
+        var componentes = new List<RegrasTagRegimeComponente>();
+        var mapaIgnorado = false;
+        if (e.Componentes is not { Count: > 0 })
+            local.Add("campo_obrigatorio", "'componentes' é obrigatório (pelo menos uma tag).");
+        else
+        {
+            var vistas = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var c in e.Componentes)
+            {
+                var nome = c?.Tag?.Trim() ?? "";
+                foreach (var campo in c?.Desconhecidos?.Keys ?? Enumerable.Empty<string>())
+                    local.Add("campo_desconhecido", $"JSON inválido: o campo '{campo}' não existe no componente.", campo);
+                if (nome.Length == 0)
+                {
+                    local.Add("campo_obrigatorio", "'tag' é obrigatória em cada componente.", "componentes");
+                    continue;
+                }
+                if (nome.Contains(OperationalRegimeKey.ComponentSeparator) || nome.Contains(OperationalRegimeKey.ValueSeparator))
+                    local.Add(codigo, $"a tag {nome} do componente tem '|' ou '='.", "componentes");
+                if (!vistas.Add(nome))
+                    local.Add(codigo, $"a tag {nome} está repetida nos componentes.", "componentes");
+                if (string.Equals(nome, tag, StringComparison.OrdinalIgnoreCase))
+                    local.Add(codigo, "a tag não pode ser regime dela mesma.", "componentes");
+                if (tagProibida?.Invoke(nome) == true)
+                    local.Add("tag_proibida", $"o componente {nome} está na lista de tags proibidas do cliente {cliente} (nunca pode ser entrada da IA).", "componentes");
+                var tolerancia = c!.ToleranciaEstado ?? padrao.ToleranciaEstado;
+                if (!double.IsFinite(tolerancia) || tolerancia < 0)
+                    local.Add(codigo, $"a tolerância do componente {nome} deve ser 0 ou maior.", "componentes");
+                var mapa = Limpar(c.Mapa);
+                if (mapa is not null && !OperationalRegimeStateMap.TryParse(mapa, out _, out var erroMapa))
+                    local.Add(codigo, $"mapa do componente {nome}: {erroMapa}", "componentes");
+                componentes.Add(new RegrasTagRegimeComponente(nome, mapa, tolerancia));
+            }
+
+            // O runtime ignora o mapa de um regime com um componente só; não é gravado (como no cadastrar-regimes).
+            if (componentes is [{ Mapa: not null } unico])
+            {
+                componentes[0] = unico with { Mapa = null };
+                mapaIgnorado = true;
+            }
+        }
+
+        int Inteiro(int? valor, int seVazio, int minimo, string campo)
+        {
+            if (valor is { } v && (v < minimo || v > RegrasTagValidacao.MinutosMaximos))
+                local.Add(codigo, $"'{campo}' deve estar entre {minimo} e {RegrasTagValidacao.MinutosMaximos}.", campo);
+            return valor ?? seVazio;
+        }
+
+        return new RegrasTagRegimePlanejado(tag, e.Ativo ?? true,
+            Inteiro(e.LagMinutos, padrao.LagMinutos, 0, "lagMinutos"),
+            Inteiro(e.ToleranciaAlinhamentoMinutos, padrao.ToleranciaAlinhamentoMinutos, 0, "toleranciaAlinhamentoMinutos"),
+            Inteiro(e.MinimoAmostras, padrao.MinimoAmostrasPorRegime, 1, "minimoAmostras"),
+            componentes, mapaIgnorado);
+    }
+
+    private static (string? Secao, int? Indice, string? Campo) LerCaminho(string? caminho)
+    {
+        var m = Regex.Match(caminho ?? "", @"^\$\.(\w+)(?:\[(\d+)\])?(?:.*\.(\w+))?");
+        return m.Success
+            ? (m.Groups[1].Value,
+                m.Groups[2].Success ? int.Parse(m.Groups[2].Value) : null,
+                m.Groups[3].Success ? m.Groups[3].Value : null)
+            : (null, null, null);
     }
 
     private static List<TLinha> Mapear<TEntrada, TLinha>(
         List<TEntrada?>? entradas,
         string secao,
         string cliente,
-        List<string> erros,
+        List<RegraTagErro> erros,
         Func<string, bool>? tagProibida,
-        Func<TEntrada, List<string>, TLinha> criar,
+        Func<TEntrada, ErrosDaEntrada, TLinha> criar,
         Func<TEntrada, string>? chave = null,
         string mensagemRepetida = "tag repetida nesta seção.")
-        where TEntrada : RegrasTagEntradaDto
+        where TEntrada : RegrasTagTagDto
     {
         var linhas = new List<TLinha>();
         if (entradas is null)
@@ -349,27 +541,28 @@ public static class RegrasTagArquivo
             var entrada = entradas[i];
             if (entrada is null)
             {
-                erros.Add($"{secao}[{i}]: entrada vazia.");
+                erros.Add(new RegraTagErro("valor_invalido", secao, i, null, null, "entrada vazia."));
                 continue;
             }
 
             if (string.IsNullOrWhiteSpace(entrada.Tag))
             {
-                erros.Add($"{secao}[{i}]: 'tag' é obrigatória.");
+                erros.Add(new RegraTagErro("campo_obrigatorio", secao, i, null, "tag", "'tag' é obrigatória."));
                 continue;
             }
 
             var tag = entrada.Tag.Trim();
-            var prefixo = $"{secao}[{i}] ({tag})";
-            var locais = new List<string>();
+            var locais = new ErrosDaEntrada(secao, i, tag, typeof(TEntrada));
+            foreach (var campo in entrada.Desconhecidos?.Keys ?? Enumerable.Empty<string>())
+                locais.Add("campo_desconhecido", $"JSON inválido: o campo '{campo}' não existe nesta seção.", campo);
             if (!vistas.Add(chave?.Invoke(entrada) ?? tag))
-                locais.Add(mensagemRepetida);
+                locais.Add("tag_repetida", mensagemRepetida, "tag");
             if (tagProibida?.Invoke(tag) == true)
-                locais.Add($"a tag está na lista de tags proibidas do cliente {cliente} (nunca pode ser entrada da IA).");
+                locais.Add("tag_proibida", $"a tag está na lista de tags proibidas do cliente {cliente} (nunca pode ser entrada da IA).", "tag");
 
             var linha = criar(entrada, locais);
-            if (locais.Count > 0)
-                erros.AddRange(locais.Select(e => $"{prefixo}: {e}"));
+            if (locais.Lista.Count > 0)
+                erros.AddRange(locais.Lista);
             else
                 linhas.Add(linha);
         }
@@ -379,6 +572,61 @@ public static class RegrasTagArquivo
 
     private static string? Limpar(string? texto) =>
         string.IsNullOrWhiteSpace(texto) ? null : texto.Trim();
+
+    /// <summary>Erros de uma entrada do arquivo, com a posição dela.</summary>
+    private sealed class ErrosDaEntrada(string secao, int indice, string tag, Type tipo)
+    {
+        public List<RegraTagErro> Lista { get; } = [];
+
+        public void Add(string codigo, string mensagem, string? campo = null) =>
+            Lista.Add(new RegraTagErro(codigo, secao, indice, tag, campo ?? CampoDaMensagem(mensagem), mensagem));
+
+        public void Add(string mensagem) => Add("valor_invalido", mensagem);
+
+        public void AddRange(IEnumerable<string> mensagens)
+        {
+            foreach (var mensagem in mensagens)
+                Add(mensagem);
+        }
+
+        // As validações começam com o nome da coluna ("Maximo deve...") ou com
+        // o campo entre aspas ("'minimo' e ..."). Só vale se for campo da seção.
+        private string? CampoDaMensagem(string mensagem)
+        {
+            var m = Regex.Match(mensagem, @"^'?(\w+)");
+            if (!m.Success)
+                return null;
+            var nome = JsonNamingPolicy.CamelCase.ConvertName(m.Groups[1].Value);
+            return tipo.GetProperties().Any(p => JsonNamingPolicy.CamelCase.ConvertName(p.Name) == nome) ? nome : null;
+        }
+    }
+}
+
+/// <summary>Um erro do arquivo. O texto é o mesmo que o <c>cadastrar-regras</c> sempre mostrou.</summary>
+public sealed record RegraTagErro(
+    string Codigo, string? Secao, int? Indice, string? Tag, string? Campo, string Mensagem)
+{
+    public override string ToString() =>
+        Indice is null ? Mensagem : $"{Secao}[{Indice}]{(Tag is null ? "" : $" ({Tag})")}: {Mensagem}";
+}
+
+/// <summary>Resultado de <see cref="RegrasTagArquivo.Analisar"/>: o plano, ou os erros.</summary>
+public sealed record RegrasTagLeitura
+{
+    public RegrasTagPlano? Plano { get; init; }
+
+    public IReadOnlyList<RegraTagErro> Erros { get; init; } = [];
+
+    /// <summary>Relações no arquivo (na importação, ignoradas).</summary>
+    public int TotalRelacoes { get; init; }
+
+    /// <summary>Texto da <see cref="FormatException"/> quando nem dá para ler o JSON.</summary>
+    public string? ErroFatal { get; init; }
+
+    public Exception? Excecao { get; init; }
+
+    public static RegrasTagLeitura Fatal(RegraTagErro erro, string texto, Exception? excecao) =>
+        new() { Erros = [erro], ErroFatal = texto, Excecao = excecao };
 }
 
 /// <summary>Linhas planejadas a partir do arquivo, já validadas (sem consultar o banco).</summary>
@@ -404,6 +652,17 @@ public sealed record RegrasTagPlano(
     public IReadOnlyList<RegrasTagRelacaoPlanejada> Relacoes { get; init; } =
         Array.Empty<RegrasTagRelacaoPlanejada>();
 
+    /// <summary>Importação técnica: tipo da tag (<c>TagContextoIa.TipoRepresentacao</c>).</summary>
+    public IReadOnlyList<RegrasTagTipoPlanejado> TiposTag { get; init; } =
+        Array.Empty<RegrasTagTipoPlanejado>();
+
+    /// <summary>Importação técnica: regime de operação.</summary>
+    public IReadOnlyList<RegrasTagRegimePlanejado> Regimes { get; init; } =
+        Array.Empty<RegrasTagRegimePlanejado>();
+
+    /// <summary>Seções escritas no arquivo, mesmo vazias (sem <c>relacoesTags</c>).</summary>
+    public IReadOnlySet<string> Secoes { get; init; } = new HashSet<string>();
+
     /// <summary>
     /// Tags que recebem regra (têm de estar em <c>TagsIaConfig</c>). As vazões
     /// dos balanços não entram: só são lidas no histórico. As relações (45)
@@ -427,12 +686,30 @@ public sealed record RegrasTagBalancoPlanejado(TagBalancoMassaIa Linha, string? 
 /// <summary>BACKLOG 43 (A5): opção "só evidência independente" de uma tag (vai para <c>TagsIaConfig</c>).</summary>
 public sealed record RegrasTagSomenteEvidenciaPlanejada(string TagName, bool Ativo, string? Observacao);
 
+/// <summary>Importação técnica: tipo de uma tag, em minúsculas.</summary>
+public sealed record RegrasTagTipoPlanejado(string TagName, string Tipo);
+
+/// <summary>Importação técnica: regime de uma tag; o primeiro componente é a <c>TagRegime</c> da configuração.</summary>
+public sealed record RegrasTagRegimePlanejado(
+    string TagName, bool Ativo, int LagMinutos, int ToleranciaAlinhamentoMinutos, int MinimoAmostras,
+    IReadOnlyList<RegrasTagRegimeComponente> Componentes, bool MapaIgnorado);
+
+public sealed record RegrasTagRegimeComponente(string Tag, string? Mapa, double ToleranciaEstado);
+
 /// <summary>Linha de estado com o nome do equipamento, a resolver no banco.</summary>
 public sealed record RegrasTagEstadoPlanejado(TagEstadoEquipamentoIa Linha, string Equipamento);
 
-internal class RegrasTagEntradaDto
+internal class RegrasTagTagDto
 {
     public string? Tag { get; set; }
+
+    /// <summary>Campos que não existem na seção: viram erro (pega erro de digitação).</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Desconhecidos { get; set; }
+}
+
+internal class RegrasTagEntradaDto : RegrasTagTagDto
+{
     public bool? Ativo { get; set; }
     public string? Observacao { get; set; }
 }
@@ -446,7 +723,32 @@ internal sealed class RegrasTagArquivoDto
     public List<ValorCongeladoDto?>? ValorCongelado { get; set; }
     public List<RegrasTagEntradaDto?>? SomenteEvidenciaIndependente { get; set; }
     public List<BalancoMassaDto?>? BalancoMassa { get; set; }
-    public List<RelacaoTagsDto?>? RelacoesTags { get; set; }
+    public JsonElement? RelacoesTags { get; set; }
+    public List<TipoTagDto?>? TiposTag { get; set; }
+    public List<RegimeDto?>? Regimes { get; set; }
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Desconhecidos { get; set; }
+}
+
+internal sealed class TipoTagDto : RegrasTagTagDto
+{
+    public string? Tipo { get; set; }
+}
+
+internal sealed class RegimeDto : RegrasTagTagDto
+{
+    public bool? Ativo { get; set; }
+    public int? LagMinutos { get; set; }
+    public int? ToleranciaAlinhamentoMinutos { get; set; }
+    public int? MinimoAmostras { get; set; }
+    public List<RegimeComponenteDto?>? Componentes { get; set; }
+}
+
+internal sealed class RegimeComponenteDto : RegrasTagTagDto
+{
+    public string? Mapa { get; set; }
+    public double? ToleranciaEstado { get; set; }
 }
 
 internal sealed class RelacaoTagsDto : RegrasTagEntradaDto

@@ -132,6 +132,11 @@ public static class CadastroRegrasTag
                     $"O arquivo tem {plano.Relacoes.Count} relacao(oes) entre tags (secao relacoesTags). " +
                     "O cadastrar-regras nao grava relacoes: elas sao criadas e versionadas pela API " +
                     "(api/relacoes-tags, BACKLOG 45). Tire a secao do arquivo; o replay continua lendo a secao (--regras). Nada foi feito.");
+            // tiposTag e regimes so pela importacao tecnica (api/importacao-tecnica).
+            if (plano.TiposTag.Count + plano.Regimes.Count > 0)
+                throw new ArgumentException(
+                    "O arquivo tem as secoes tiposTag ou regimes. O cadastrar-regras nao as grava: use a importacao tecnica " +
+                    "da tela (api/importacao-tecnica) ou tire as secoes do arquivo. Nada foi feito.");
         }
         else if (!string.IsNullOrWhiteSpace(options.ArquivoPath))
         {

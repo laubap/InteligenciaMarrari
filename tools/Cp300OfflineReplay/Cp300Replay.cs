@@ -1313,6 +1313,10 @@ public static class Cp300Replay
                             string.Join(" ", relacoes.Select(r =>
                                 $"{r.TagName} [{r.Nome}]: {r.Entradas}" + (r.CondicaoEstado is null ? "" : $" se {r.CondicaoEstado}"))) + ")"
                           : ""));
+        // Sem as secoes no arquivo, o log fica igual ao de antes.
+        if (plano.TiposTag.Count + plano.Regimes.Count > 0)
+            log.WriteLine($"AVISO Regras: tiposTag ({plano.TiposTag.Count}) e regimes ({plano.Regimes.Count}) do arquivo nao sao usados " +
+                          "pelo --regras; use --tipo-representacao e --regime.");
         foreach (var fora in plano.Tags.Concat(plano.Relacoes.Select(r => r.Linha.TagName))
                      .Where(t => !noReplay.Contains(t)).Distinct(StringComparer.OrdinalIgnoreCase)
                      .Order(StringComparer.Ordinal))

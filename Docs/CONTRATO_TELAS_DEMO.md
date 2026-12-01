@@ -1,6 +1,6 @@
 # Contrato das telas da demo (IAApi ↔ IAFront)
 
-Data: 01/12/2026 · Demo: 07/12/2026 · Situação: **proposta, nada implementado**
+Data: 01/12/2026 · Demo: 07/12/2026 · Situação: **aprovado em 01/12; A implementada, B e C em andamento**
 
 Três rotas novas para o IAFront construir com dados de exemplo enquanto a IAApi implementa:
 
@@ -83,10 +83,10 @@ O formato do `regras_PK2.json` (comentários `//` e vírgula final aceitos; camp
 
 | Seção nova | Campos | Grava em |
 |---|---|---|
-| `tiposTag` | `tag`, `tipo`: `analogico`, `digital`, `contador` ou `setpoint` | `TagContextoIa.TipoRepresentacao` (o resto do contexto não muda) |
-| `regimes` | `tag`; `componentes` (1 ou mais, na ordem): `tag`, `mapa` (opcional), `toleranciaEstado` (0,001). Opcionais: `lagMinutos` (0), `toleranciaAlinhamentoMinutos` (2), `minimoAmostras` (30) | `TagsRegimesOperacionaisIa` + `TagsRegimesComponentesIa` |
+| `tiposTag` | `tag`, `tipo`: `analogico`, `digital`, `contador` ou `setpoint`. Os da tela de contexto (`temperatura`, `pressao`, `vazao`, `nivel`, `vibracao`) também são aceitos, mas não mudam a detecção | `TagContextoIa.TipoRepresentacao` (o resto do contexto não muda). Reimportar só remove tipo que muda a detecção; `temperatura` e afins são da tela de contexto |
+| `regimes` | `tag`; `componentes` (1 ou mais, na ordem): `tag`, `mapa` (opcional), `toleranciaEstado` (0,001). Opcionais: `lagMinutos` (0), `toleranciaAlinhamentoMinutos` (2), `minimoAmostras` (30), `ativo` (true) | `TagsRegimesOperacionaisIa` + `TagsRegimesComponentesIa` |
 
-- `ativo` e `observacao` valem como hoje nas seções de regra. Nas duas seções novas não existem.
+- `ativo` e `observacao` valem como hoje nas seções de regra. Nas novas, só `regimes` tem `ativo`.
 - Os valores do arquivo ficam na escala da **leitura** (como hoje). Só a tela converte.
 - Regime de **um** componente não usa mapa (a detecção não lê): `mapa` nesse caso gera aviso e não é gravado.
 - `relacoesTags` é aceita e ignorada (aviso); o conteúdo dela não é validado.
@@ -259,7 +259,7 @@ Outros status: **400** `corpo_vazio`, `arquivo_grande`; **500** `banco_sem_migra
 
 | `codigo` | Quando |
 |---|---|
-| `json_invalido` | não é JSON; `mensagem` traz a linha e a coluna |
+| `json_invalido` | não é JSON; `mensagem` traz a linha e a coluna. Neste erro e em valor com o tipo errado (texto no lugar de número), só esse erro aparece |
 | `cliente_diferente` | o `cliente` do arquivo não é o da tela |
 | `campo_desconhecido` | campo ou seção que não existe (erro de digitação) |
 | `campo_obrigatorio`, `valor_invalido` | validações de hoje |
@@ -268,7 +268,7 @@ Outros status: **400** `corpo_vazio`, `arquivo_grande`; **500** `banco_sem_migra
 | `tag_proibida` | tag da lista proibida do cliente, em qualquer papel |
 | `regime_invalido` | componente repetido, igual à própria tag, ou mapa com sintaxe errada |
 | `equipamento_ambiguo` | dois equipamentos com o mesmo nome |
-| `somente_regras_sem_regra` | tag "só regras" sem nenhuma regra ativa no arquivo (relação ignorada não conta) |
+| `somente_regras_sem_regra` | tag "só regras" ficaria sem nenhuma regra ativa, contando o arquivo, as seções não tocadas e as relações já criadas na tela |
 | `nada_a_importar` | nenhuma entrada sobrou |
 
 **Avisos** (não impedem):
@@ -596,16 +596,16 @@ Com `detalheDisponivel: false` (anomalia antiga): `detectores`, `relacoes` e `re
 
 1. **Ligar e desligar detector não é pela tela.** As seis chaves de regra são lidas na subida da API (o `Subir-Demo.ps1` liga para o PK2). A importação grava as regras e o painel mostra o que está ligado.
 2. **Tipo e regime mudam a detecção** das tags importadas. O efeito com o arquivo da demo precisa ser medido no replay antes de 7/12.
-3. **A `mensagem` do sino** (`GET /api/anomalias`) continua a de hoje, que pode trazer "Risco". Só o detalhe muda.
-4. O replay (`--regras`) lê o mesmo arquivo e hoje recusa seção desconhecida; a implementação faz o leitor aceitar `tiposTag` e `regimes`.
+3. **A `mensagem` do sino** (`GET /api/anomalias`) deixa de trazer "Risco" nas anomalias novas. As já gravadas não mudam.
+4. O replay (`--regras`) aceita o arquivo com `tiposTag` e `regimes`, avisa e não as usa (para medir: `--tipo-representacao` e `--regime`). O `cadastrar-regras` recusa o arquivo com essas seções.
 
-## Decisões a confirmar
+## Decisões (confirmadas em 01/12)
 
-| # | Pergunta | Proposta neste contrato |
+| # | Pergunta | Decisão |
 |---|---|---|
 | 1 | Tag do arquivo não cadastrada: erro ou aviso? | Aviso, e só aquela entrada fica de fora |
 | 2 | Equipamento citado que não existe (banco vazio) | Criar junto, mostrando na prévia |
 | 3 | Seção ausente no arquivo, ao reimportar | Não mexe. `[]` tira tudo |
 | 4 | Item que sai | Apaga a linha; `arquivoAnterior` permite desfazer |
 | 5 | Tabela nova para o detalhe técnico (migration) | Sim; sem ela não há como saber depois quem disparou |
-| 6 | Tirar o "Risco" também da mensagem do sino | Não agora (muda a mensagem gravada) |
+| 6 | Tirar o "Risco" também da mensagem do sino | Sim, só nas anomalias novas |
