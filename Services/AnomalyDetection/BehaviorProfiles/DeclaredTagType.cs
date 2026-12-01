@@ -27,9 +27,6 @@ public sealed record DeclaredTagType
             DeclaredTagTypeStatus.EmptyOrWhitespace =>
                 BehaviorProfileUnknownCause.MissingDeclaration,
 
-            DeclaredTagTypeStatus.LegacyMissing =>
-                BehaviorProfileUnknownCause.MissingDeclaration,
-
             DeclaredTagTypeStatus.InvalidOrUnrecognized =>
                 BehaviorProfileUnknownCause.InvalidOrUnrecognizedDeclaration,
 

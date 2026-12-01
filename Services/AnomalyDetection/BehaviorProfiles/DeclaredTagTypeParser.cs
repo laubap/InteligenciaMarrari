@@ -6,8 +6,6 @@ namespace IAApi.Services.AnomalyDetection.BehaviorProfiles;
 /// </summary>
 public sealed class DeclaredTagTypeParser
 {
-    public const string LegacyMissingSentinel = "perfil-comportamental";
-
     public DeclaredTagType Parse(
         string? rawValue,
         string source)
@@ -29,14 +27,6 @@ public sealed class DeclaredTagTypeParser
         }
 
         var normalized = rawValue.Trim().ToLowerInvariant();
-
-        if (normalized == LegacyMissingSentinel)
-        {
-            return Unknown(
-                rawValue,
-                source,
-                DeclaredTagTypeStatus.LegacyMissing);
-        }
 
         var kind = normalized switch
         {

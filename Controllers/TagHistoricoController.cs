@@ -38,13 +38,11 @@ public class TagHistoricoController : ControllerBase
 
             if (leituras is null)
             {
-                const string tipoTag = "perfil-comportamental";
-
                 var historico = _historicoService
                     .BuscarHistorico(
                         clienteId,
                         tagName,
-                        tipoTag)
+                        tipoTag: "")
                     .Where(x =>
                         !float.IsNaN(x.Valor) &&
                         !float.IsInfinity(x.Valor))

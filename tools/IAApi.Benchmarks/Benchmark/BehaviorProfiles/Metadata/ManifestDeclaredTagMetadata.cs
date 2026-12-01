@@ -11,6 +11,5 @@ public sealed record ManifestDeclaredTagMetadata
     public string SourceReference { get; init; } = "";
     public bool MetadataWasAbsent { get; init; }
     public bool MetadataWasInvalid { get; init; }
-    public bool MetadataWasLegacy { get; init; }
     public DeclaredTagType Declaration { get; init; } = new();
 }

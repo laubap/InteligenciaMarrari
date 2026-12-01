@@ -181,7 +181,7 @@ public class PredictionService
 
                 var tipoTag =
                     contexto?.TipoRepresentacao
-                    ?? "perfil-comportamental";
+                    ?? "";
 
                 var preparation =
                     await PerformanceDiagnostics.MeasureAsync(

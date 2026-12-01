@@ -100,8 +100,7 @@ public class IsolationForestTrainingService
                 _dadosTreinamentoService.Obter(
                     clienteId,
                     tagName,
-                    "perfil-comportamental"
-                    );
+                    tipoTag: "");
 
             if (dadosTreinamento.Leituras == null ||
                 dadosTreinamento.Leituras.Count == 0)

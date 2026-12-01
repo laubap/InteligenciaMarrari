@@ -169,8 +169,8 @@ public sealed record Cp300ReplayOptions
     /// <summary>
     /// BACKLOG 43: tag -> TipoRepresentacao, gravado como TagContextoIa no banco
     /// em memoria (como o cadastro do cliente). A producao e o detalhamento leem
-    /// o tipo dali. Vazio (padrao) = sem TagContextoIa, tipo
-    /// "perfil-comportamental", saida igual a de antes.
+    /// o tipo dali. Vazio (padrao) = sem TagContextoIa, tipo vazio, saida
+    /// igual a de antes.
     /// </summary>
     public IReadOnlyDictionary<string, string>? TiposRepresentacao { get; init; }
 
@@ -242,7 +242,7 @@ public sealed record Cp300ReplaySummary(
 
 public static class Cp300Replay
 {
-    public const string TipoTagPadrao = "perfil-comportamental";
+    public const string TipoTagPadrao = "";
 
     public static readonly string[] Colunas =
     [
@@ -539,8 +539,8 @@ public static class Cp300Replay
         await using var db = new AppDbContext(dbOptions);
         await db.Database.EnsureCreatedAsync();
 
-        // Sem TagContextoIa: o tipo fica no padrao de producao
-        // ("perfil-comportamental") e a classificacao real decide o roteamento.
+        // Sem TagContextoIa: o tipo fica no padrao de producao (vazio) e a
+        // classificacao real decide o roteamento.
         foreach (var tag in tags)
             db.TagsIaConfig.Add(new TagIaConfig { ClienteId = clienteId, TagName = tag, IaAtiva = true });
         // BACKLOG 43 (--tipo-representacao): contexto da tag como no cadastro do cliente.

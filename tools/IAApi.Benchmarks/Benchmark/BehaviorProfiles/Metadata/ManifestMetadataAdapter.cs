@@ -54,7 +54,6 @@ public sealed class ManifestMetadataAdapter
             SourceReference = $"{_manifestPath}#tags[{tag}].{FieldName}",
             MetadataWasAbsent = !found || raw is null,
             MetadataWasInvalid = declaration.Status == DeclaredTagTypeStatus.InvalidOrUnrecognized,
-            MetadataWasLegacy = declaration.Status == DeclaredTagTypeStatus.LegacyMissing,
             Declaration = declaration
         };
     }

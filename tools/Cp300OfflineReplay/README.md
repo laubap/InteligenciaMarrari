@@ -277,7 +277,7 @@ Formato do arquivo (comentários e vírgula final aceitos; campo desconhecido é
 
 - `PredictionService.Detectar` real, com `PredictionContextLoader`, preparação, ensemble, decisão, pós-decisão e gravação em `AnomaliaDetectada` (no SQLite em memória).
 - 6 detectores na ordem da injeção de dependências. Pesos e limiares vêm do `appsettings.json`, validados por `AnomalyDetectionOptionsValidator`.
-- Classificação real do tipo da tag: sem `TagContextoIa`, o tipo é `"perfil-comportamental"`, como em produção quando não há contexto cadastrado.
+- Classificação real do tipo da tag: sem `TagContextoIa`, o tipo é vazio, como em produção quando não há contexto cadastrado.
 - Histórico de detecção = últimas `HorasHistorico` horas antes da leitura, que é o equivalente a `GET /historico?horas=N` no instante da leitura.
 
 ## 4. O que não é reproduzido

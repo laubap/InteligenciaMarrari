@@ -211,6 +211,11 @@ public sealed class PredictionServiceDeadbandWiringTests
         Assert.False(
             captured.VariacaoMinimaDefinidaPeloCliente);
 
+        // Sem TagContextoIa, o tipo chega vazio aos detectores.
+        Assert.Equal(
+            "",
+            captured.TipoTag);
+
         /*
          * Também validamos a consequência funcional:
          *

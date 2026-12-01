@@ -23,13 +23,11 @@ public class TagTendenciaController : ControllerBase
     {
         try
         {
-            const string tipoTag = "perfil-comportamental";
-
             var historico = _historicoService
                 .BuscarHistorico(
                     clienteId,
                     tagName,
-                    tipoTag)
+                    tipoTag: "")
                 .Where(x =>
                     !float.IsNaN(x.Valor) &&
                     !float.IsInfinity(x.Valor))
