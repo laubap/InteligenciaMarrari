@@ -448,7 +448,11 @@ public IActionResult ListarTagsVisaoCliente()
             perfil.TagName,
 
             perfilTreinado = true,
-            monitoramentoIa = true,
+            // Tag desativada (POST /api/tags/configurar) aparece como inativa.
+            monitoramentoIa = _context.TagsIaConfig.Any(t =>
+                t.ClienteId == perfil.ClienteId &&
+                t.TagName == perfil.TagName &&
+                t.IaAtiva),
 
             ultimoValor = _context.AnomaliasDetectadas
                 .Where(a =>

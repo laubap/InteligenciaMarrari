@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 // Controller para gerenciar configurações de IA por tag.
 // Ele permite criar, atualizar, listar, buscar e remover configurações
@@ -16,7 +17,8 @@ public class TagConfigController : ControllerBase
 
     [HttpPost("configurar")]
     // Endpoint: POST /api/tags/configurar
-    // Cria ou atualiza a configuração de IA para a tag informada.
+    // Cria ou atualiza a configuração de IA para a tag informada. Numa tag já
+    // cadastrada só muda iaAtiva: é a rota de desativar e reativar.
     public IActionResult ConfigurarTag([FromBody] TagIaConfig config)
     {
         var existente = _context.TagsIaConfig
@@ -71,19 +73,41 @@ public class TagConfigController : ControllerBase
 
     [HttpDelete("{clienteId}/{tagName}")]
     // Endpoint: DELETE /api/tags/{clienteId}/{tagName}
-    // Remove a configuração de IA da tag especificada.
-    public IActionResult Remover(string clienteId, string tagName)
+    // Apaga a tag só se não houver nada ligado a ela (UsoDaTag); senão 409 com
+    // a lista, e nada muda. Para tirar da IA guardando o histórico:
+    // POST /api/tags/configurar com iaAtiva = false.
+    public async Task<IActionResult> Remover(string clienteId, string tagName)
     {
-        var config = _context.TagsIaConfig
-            .FirstOrDefault(x =>
-                x.ClienteId == clienteId &&
+        var cliente = await ClienteBanco.ResolverAsync(_context, clienteId);
+
+        // A conferência e a remoção na mesma transação (nada entra no meio).
+        await using var transacao = await _context.Database.BeginTransactionAsync();
+
+        var config = await _context.TagsIaConfig
+            .FirstOrDefaultAsync(x =>
+                x.ClienteId == cliente &&
                 x.TagName == tagName);
 
         if (config == null)
-            return NotFound();
+            return NotFound(new
+            {
+                erro = "Esta tag não está cadastrada.",
+                motivo = "tag_nao_cadastrada"
+            });
+
+        var itens = await UsoDaTag.ListarAsync(_context, cliente, tagName);
+
+        if (itens.Count > 0)
+            return Conflict(new
+            {
+                erro = "A tag não pode ser apagada: já tem configuração ou histórico. Para tirá-la da IA, desative.",
+                motivo = "tag_em_uso",
+                itens
+            });
 
         _context.TagsIaConfig.Remove(config);
-        _context.SaveChanges();
+        await _context.SaveChangesAsync();
+        await transacao.CommitAsync();
 
         return Ok(new
         {

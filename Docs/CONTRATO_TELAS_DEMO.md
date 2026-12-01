@@ -2,15 +2,16 @@
 
 Data: 01/12/2026 · Demo: 07/12/2026 · Situação: **aprovado em 01/12; implementado**
 
-Três rotas novas para o IAFront construir com dados de exemplo enquanto a IAApi implementa:
+Rotas para o IAFront construir com dados de exemplo enquanto a IAApi implementa:
 
 | # | Tela | Rota | Grava? |
 |---|---|---|---|
 | A | Importação técnica | `POST /api/importacao-tecnica/{clienteId}/simular` e `/aplicar` | só o `aplicar` |
 | B | Configuração da IA | `GET /api/configuracao-ia/{clienteId}/painel` | não |
 | C | Detalhe técnico | `GET /api/anomalias/{id}/detalhe-tecnico` | não |
+| D | Desativar, reativar e apagar tag | `POST /api/tags/configurar` e `DELETE /api/tags/{clienteId}/{tagName}` (as duas já existiam) | sim |
 
-Nenhuma rota existente muda. Os números dos exemplos são **ilustrativos**: não são medições nem validam cenário do CP300. Os limites de regra são os do `config/regras/regras_PK2.json`.
+A, B e C são novas. Das existentes, muda só o que está em D. Os números dos exemplos são **ilustrativos**: não são medições nem validam cenário do CP300. Os limites de regra são os do `config/regras/regras_PK2.json`.
 
 ## Convenções
 
@@ -598,6 +599,65 @@ Com `detalheDisponivel: false` (anomalia antiga): `detectores`, `relacoes` e `re
 |---|---|
 | 400 | `cliente_obrigatorio`, `escopo_invalido`, `intervalo_invalido` (de 1 a 1440) |
 | 404 | `anomalia_nao_encontrada` (não existe, é de outro cliente ou a leitura não é anomalia) |
+
+---
+
+## D. Desativar, reativar e apagar tag
+
+### D.1 Desativar e reativar
+
+`POST /api/tags/configurar` (rota de hoje, sem mudança):
+
+```json
+{ "clienteId": "PK2", "tagName": "PK2.TAG22", "iaAtiva": false }
+```
+
+- `false` desativa, `true` reativa. Numa tag cadastrada só muda o `iaAtiva`: perfil, regras, relações, contexto e anomalias ficam.
+- Vale no próximo ciclo da IA (cerca de 1 minuto): a tag desativada não é lida nem avaliada. As anomalias que ela já tem continuam na tela.
+- Uma tag desativada continua servindo de **entrada** para as outras (regime, relação, balanço): isso vem do histórico do Bridge, não do cadastro.
+- **200** `{ "mensagem": "Configuração atualizada com sucesso." }`.
+- **Atenção:** a rota cria a tag que não existe. Envie `clienteId` e `tagName` exatamente como vieram do `GET /api/tags` e sempre com `iaAtiva` (ausente vale `true`).
+- A tela **Cadastrar tags** envia `iaAtiva: true`: cadastrar de novo uma tag desativada a reativa.
+
+Situação atual: `iaAtiva` no `GET /api/tags`, e `monitoramentoIa` no `GET /api/tags/visao-cliente` (**mudou:** vinha sempre `true`; agora é `false` na tag desativada).
+
+### D.2 Apagar
+
+`DELETE /api/tags/{clienteId}/{tagName}` (a rota já existia e apagava sem conferir).
+
+- Só apaga a tag que não tem **nada** no banco. Confere e apaga na mesma transação. Não apaga nem altera nenhuma outra tabela.
+- `tagName` exato, como no `GET /api/tags`.
+
+**200** `{ "mensagem": "Configuração removida." }`
+
+**409**, e nada muda:
+
+```json
+{
+  "erro": "A tag não pode ser apagada: já tem configuração ou histórico. Para tirá-la da IA, desative.",
+  "motivo": "tag_em_uso",
+  "itens": [
+    { "tipo": "perfil", "quantidade": 1, "frase": "Perfil treinado" },
+    { "tipo": "relacao", "quantidade": 2, "frase": "Usada na relação de PK2.TAG34, PK2.TAG36" },
+    { "tipo": "contexto", "quantidade": 1, "frase": "Contexto da tag (tipo, equipamento, descrição)" },
+    { "tipo": "anomalia", "quantidade": 12, "frase": "12 anomalias registradas" }
+  ]
+}
+```
+
+A tela mostra as `frase` na ordem em que vêm e oferece **Desativar**. O mesmo `tipo` pode vir duas vezes: o que é da tag e o uso por outras tags.
+
+| Grupo | `tipo` |
+|---|---|
+| Perfil e treino | `perfil`, `perfilVersao`, `modelo`, `janelaTreinamento`, `comportamento` |
+| Regras | `contadorVida`, `estadoEquipamento`, `faixaValida`, `valorCongelado`, `somenteEvidenciaIndependente`, `balancoMassa`*, `regime`* |
+| Relações | `relacao`*, `relacaoVersao` |
+| Contexto e vínculos | `contexto`, `dependencia`, `equipamento`, `processo`, `grupo` |
+| Histórico | `anomalia`, `leitura` (leitura normal analisada), `feedback` |
+
+\* também quando a tag só é usada por outra. Item inativo conta.
+
+**404** `tag_nao_cadastrada`.
 
 ---
 
