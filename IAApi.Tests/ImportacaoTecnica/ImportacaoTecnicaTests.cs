@@ -441,6 +441,48 @@ public sealed class ImportacaoTecnicaTests
         Assert.Equal(["tiposTag", "regimes", "valorCongelado"], p.Avisos.Where(a => a.Codigo == "secao_ausente").Select(a => a.Secao));
     }
 
+    /// <summary>Arquivo técnico da demo num banco sem nada além das tags: entra inteiro, sem relações.</summary>
+    [Fact]
+    public async Task ArquivoDaDemo_BancoNovoComAs20Tags_EntraInteiro_EReimportarNaoMuda()
+    {
+        await using var amb = await Ambiente.CriarAsync();
+        var raiz = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(raiz!.FullName, "IAApi.csproj")))
+            raiz = raiz.Parent;
+        var arquivo = await File.ReadAllTextAsync(Path.Combine(raiz.FullName, "config", "regras", "tecnica_PK2_demo.json"));
+        foreach (var n in Enumerable.Range(22, 16).Concat([40, 42, 43, 45]))
+            amb.Contexto.TagsIaConfig.Add(new TagIaConfig { ClienteId = "PK2", TagName = $"PK2.TAG{n}" });
+        await amb.SalvarAsync();
+
+        var p = (await amb.Servico().SimularAsync("PK2", arquivo)).Previa!;
+        Assert.Empty(p.Erros);
+        Assert.Equal((37, 0, 0, 0), (p.Resumo.Entra, p.Resumo.Muda, p.Resumo.Sai, p.Resumo.Ignorado));
+        Assert.Equal(["Bomba B-01", "Bomba B-02", "Válvula de entrada XV-01"], p.Equipamentos.Select(e => e.Nome));
+        Assert.DoesNotContain(p.Avisos, a => a.Codigo is "relacoes_ignoradas" or "tag_nao_cadastrada" or "mapa_ignorado");
+        Assert.Equal("valorCongelado", Assert.Single(p.Avisos, a => a.Codigo == "secao_ausente").Secao);
+
+        var r = (await amb.Servico().AplicarAsync("PK2", arquivo, p.Hash!)).Resultado!;
+        Assert.True(r.Alterado);
+        var c = amb.Contexto;
+        Assert.Equal(
+            [("PK2.TAG40", "contador"), ("PK2.TAG42", "digital"), ("PK2.TAG43", "digital"), ("PK2.TAG45", "digital")],
+            (await c.TagsContextoIa.OrderBy(x => x.TagName).ToListAsync()).Select(x => (x.TagName, x.TipoRepresentacao!)));
+        // Os 8 regimes da RC-12, como no banco: tag de regime, mapa e os componentes 2 e 3.
+        var componentes = await c.TagsRegimesComponentesIa.OrderBy(x => x.Ordem).ToListAsync();
+        var regimes = (await c.TagsRegimesOperacionaisIa.OrderBy(x => x.TagName).ToListAsync()).Select(x =>
+            $"{x.TagName}={x.TagRegime}[{x.MapaEstados}]" + string.Concat(componentes.Where(k => k.ConfiguracaoId == x.Id).Select(k => $"+{k.TagRegime}[{k.MapaEstados}]")) +
+            $" {x.LagMinutos}/{x.ToleranciaAlinhamentoMinutos}/{x.MinimoAmostrasPorRegime}/{x.Ativo}");
+        static string Bomba(int tag, int uma, int outra) =>
+            $"PK2.TAG{tag}=PK2.TAG{uma}[2:2;*:0]+PK2.TAG{outra}[2:2;*:0]+PK2.TAG46[380:380;*:450] 0/2/30/True";
+        Assert.Equal(
+            ["PK2.TAG24=PK2.TAG46[] 0/2/30/True", "PK2.TAG26=PK2.TAG45[] 0/2/30/True",
+             Bomba(27, 42, 43), Bomba(28, 43, 42), Bomba(29, 42, 43), Bomba(30, 43, 42), Bomba(31, 42, 43), Bomba(32, 43, 42)], regimes);
+        Assert.Empty(await c.TagsRelacoesIa.ToListAsync());
+
+        var de_novo = (await amb.Servico().SimularAsync("PK2", arquivo)).Previa!;
+        Assert.Equal((0, 37), (de_novo.Resumo.Tags, de_novo.Resumo.Igual));
+    }
+
     // ------------------------------------------------------------------
     // Controller
     // ------------------------------------------------------------------

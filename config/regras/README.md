@@ -9,6 +9,15 @@
 - **Comentários dentro do JSON:** os caminhos relativos (por exemplo `../relacao/regras_PK2_antes_45.json`) são da pasta original, `dados/27_2/estado/`.
 - **Tudo vem do simulador:** nada foi validado em planta. Os documentos do CLP citados estão em `Docs/Simulador/`.
 
+## `tecnica_PK2_demo.json` (importação técnica da demo, 01/12/2026)
+
+Arquivo para a tela de importação (`Docs/CONTRATO_TELAS_DEMO.md`, A). SHA-256 com LF: `3a3c86429959a4c78d255b0777af9e597815c63937dbb8995dfd44bfc1e6471b`. Montado sem olhar resultado:
+
+- **Regras:** copiadas do `regras_PK2.json` sem mudança. Sem `relacoesTags`: as relações são criadas pela tela. **Se uma regra mudar no `regras_PK2.json`, mudar aqui também.**
+- **`tiposTag`:** dicionário do CLP. TAG40 contador; TAG42, TAG43 e TAG45 digital. São os mesmos tipos das medições.
+- **`regimes`:** os 8 do `ia_config.db` (RC-12, cadastrados em 19/11), lidos de uma cópia em 01/12.
+- **Medição no replay (01/12, `dados/27_2/demo_0712/saida_20261201_143507`, pré-registro em `demo_0712.sha256`), contra a `c27`:** CSV igual byte a byte em 30/11 14:30–16:20 (2.220 leituras) e em 27/11 09:00–16:53 (9.480), nas duas comparações: com as 7 relações dos dois lados e sem relações dos dois lados. Sem as relações, o arquivo perde os alarmes que só elas dão: 14 min da TAG25 em 30/11; em 27/11, 65 da TAG34, 33 da TAG35 e 32 da TAG37.
+
 ## Origem de cada seção
 
 | Seção | Tags | De onde vêm os valores | Situação |

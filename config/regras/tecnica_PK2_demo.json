@@ -1,0 +1,134 @@
+// Arquivo tecnico do PK2 para a demo de 07/12 (importacao tecnica pela tela, Docs/CONTRATO_TELAS_DEMO.md, A).
+// Montado em 01/12 sem olhar resultado nenhum:
+//   - regras: copiadas sem mudanca do regras_PK2.json, sem a secao relacoesTags (as relacoes sao criadas pela tela);
+//   - tiposTag: dicionario do CLP (Docs/Simulador/Tags_CP300_SIM_ANOMALIAS.csv);
+//   - regimes: os 8 do ia_config.db (RC-12, cadastrados em 19/11), lidos de uma copia em 01/12.
+// Origem de cada secao e o que esta "a confirmar no CLP": README.md desta pasta.
+{
+  "cliente": "PK2",
+  // TAG40 = HBT (contador 0...59999); TAG42/TAG43 = estado da B-01/B-02 (W41/W42); TAG45 = estado da XV-01 (W44).
+  "tiposTag": [
+    { "tag": "TAG40", "tipo": "contador" },
+    { "tag": "TAG42", "tipo": "digital" },
+    { "tag": "TAG43", "tipo": "digital" },
+    { "tag": "TAG45", "tipo": "digital" }
+  ],
+  // TAG24 e TAG26 tem um componente so: a deteccao nao usa mapa neles (no banco o mapa esta vazio).
+  "regimes": [
+    { "tag": "TAG24", "lagMinutos": 0, "toleranciaAlinhamentoMinutos": 2, "minimoAmostras": 30,
+      "componentes": [
+        { "tag": "TAG46", "toleranciaEstado": 0.001 } ] },
+    { "tag": "TAG26", "lagMinutos": 0, "toleranciaAlinhamentoMinutos": 2, "minimoAmostras": 30,
+      "componentes": [
+        { "tag": "TAG45", "toleranciaEstado": 0.001 } ] },
+    { "tag": "TAG27", "lagMinutos": 0, "toleranciaAlinhamentoMinutos": 2, "minimoAmostras": 30,
+      "componentes": [
+        { "tag": "TAG42", "mapa": "2:2;*:0", "toleranciaEstado": 0.001 },
+        { "tag": "TAG43", "mapa": "2:2;*:0", "toleranciaEstado": 0.001 },
+        { "tag": "TAG46", "mapa": "380:380;*:450", "toleranciaEstado": 0.001 } ] },
+    { "tag": "TAG28", "lagMinutos": 0, "toleranciaAlinhamentoMinutos": 2, "minimoAmostras": 30,
+      "componentes": [
+        { "tag": "TAG43", "mapa": "2:2;*:0", "toleranciaEstado": 0.001 },
+        { "tag": "TAG42", "mapa": "2:2;*:0", "toleranciaEstado": 0.001 },
+        { "tag": "TAG46", "mapa": "380:380;*:450", "toleranciaEstado": 0.001 } ] },
+    { "tag": "TAG29", "lagMinutos": 0, "toleranciaAlinhamentoMinutos": 2, "minimoAmostras": 30,
+      "componentes": [
+        { "tag": "TAG42", "mapa": "2:2;*:0", "toleranciaEstado": 0.001 },
+        { "tag": "TAG43", "mapa": "2:2;*:0", "toleranciaEstado": 0.001 },
+        { "tag": "TAG46", "mapa": "380:380;*:450", "toleranciaEstado": 0.001 } ] },
+    { "tag": "TAG30", "lagMinutos": 0, "toleranciaAlinhamentoMinutos": 2, "minimoAmostras": 30,
+      "componentes": [
+        { "tag": "TAG43", "mapa": "2:2;*:0", "toleranciaEstado": 0.001 },
+        { "tag": "TAG42", "mapa": "2:2;*:0", "toleranciaEstado": 0.001 },
+        { "tag": "TAG46", "mapa": "380:380;*:450", "toleranciaEstado": 0.001 } ] },
+    { "tag": "TAG31", "lagMinutos": 0, "toleranciaAlinhamentoMinutos": 2, "minimoAmostras": 30,
+      "componentes": [
+        { "tag": "TAG42", "mapa": "2:2;*:0", "toleranciaEstado": 0.001 },
+        { "tag": "TAG43", "mapa": "2:2;*:0", "toleranciaEstado": 0.001 },
+        { "tag": "TAG46", "mapa": "380:380;*:450", "toleranciaEstado": 0.001 } ] },
+    { "tag": "TAG32", "lagMinutos": 0, "toleranciaAlinhamentoMinutos": 2, "minimoAmostras": 30,
+      "componentes": [
+        { "tag": "TAG43", "mapa": "2:2;*:0", "toleranciaEstado": 0.001 },
+        { "tag": "TAG42", "mapa": "2:2;*:0", "toleranciaEstado": 0.001 },
+        { "tag": "TAG46", "mapa": "380:380;*:450", "toleranciaEstado": 0.001 } ] }
+  ],
+  // Contador de vida (A2): heartbeat da publicacao. Dicionario do CLP
+  // (Docs/Simulador/Tags_CP300_SIM_ANOMALIAS.csv, TAG40 = HBT, W39): "0...59999, +1 por
+  // publicacao de 1 s" => +60 por minuto, volta a 0 depois de 59999 (conta modulo 60000).
+  // Tolerancia e janela: padroes da chave (10 %, 3 min).
+  "contadorVida": [
+    { "tag": "TAG40", "avancoEsperadoPorMinuto": 60, "valorMaximo": 59999,
+      "observacao": "Dicionario do CLP, W39 (HBT): 0...59999, +1 por publicacao de 1 s." }
+  ],
+  "estadoEquipamento": [
+    { "tag": "TAG42", "equipamento": "Bomba B-01", "estadosAnomalos": "4=Falha",
+      "rotulosEstados": "0=Parada;1=Partindo;2=Operando;3=Parando;4=Falha;5=Manutenção",
+      "observacao": "Dicionario do CLP, W41 (estado da B-01). Rotulos: dicionario do CLP (Tags_CP300_SIM_ANOMALIAS.csv, W41: 0=Parada 1=Partindo 2=Operando 3=Parando 4=Falha 5=Manutencao)." },
+    { "tag": "TAG43", "equipamento": "Bomba B-02", "estadosAnomalos": "4=Falha",
+      "rotulosEstados": "0=Parada;1=Partindo;2=Operando;3=Parando;4=Falha;5=Manutenção",
+      "observacao": "Dicionario do CLP, W42 (estado da B-02). Rotulos: dicionario do CLP (Tags_CP300_SIM_ANOMALIAS.csv, W42: idem W41)." },
+    { "tag": "TAG45", "equipamento": "Válvula de entrada XV-01", "estadosAnomalos": "4=Falha",
+      "rotulosEstados": "0=Fechada;1=Abrindo;2=Aberta;3=Fechando;4=Falha",
+      "observacao": "Dicionario do CLP, W44 (estado da XV-01). Rotulos: dicionario do CLP (Tags_CP300_SIM_ANOMALIAS.csv, W44: 0=Fechada 1=Abrindo 2=Aberta 3=Fechando 4=Falha)." }
+  ],
+  // Faixa valida (A4; decisao 6): escalas de FABRICA comentadas no programa do CLP
+  // (Docs/Simulador/SIM_ANOMALIAS_CP300.c, "ENTRADAS ANALOGICAS" e F5 RLO/RHI), convertidas
+  // para a unidade da tag do PSi4 (Tags_CP300_SIM_ANOMALIAS.csv; TAG24 = MPD/10, bar x100).
+  // As reais ficam nos registradores RLO/RHI: "a confirmar no CLP".
+  // Minimo indicando falha so onde o processo nunca le zero (regra do proprio CLP,
+  // MAQUINA_3 estado 11: EA21-EA23 com 0 ou 4095; os demais so 4095). Maximo indica falha
+  // em todas. Tolerancia e retencao: padroes (0 e a chave, 0 min pela decisao 4).
+  "faixaValida": [
+    { "tag": "TAG22", "minimo": 0, "maximo": 1000, "minimoIndicaFalha": true, "maximoIndicaFalha": true,
+      "observacao": "valor de fábrica, a confirmar no CLP" },
+    { "tag": "TAG23", "minimo": 0, "maximo": 2500, "minimoIndicaFalha": true, "maximoIndicaFalha": true,
+      "observacao": "valor de fábrica, a confirmar no CLP" },
+    { "tag": "TAG24", "minimo": 0, "maximo": 1000, "minimoIndicaFalha": true, "maximoIndicaFalha": true,
+      "observacao": "valor de fábrica, a confirmar no CLP" },
+    { "tag": "TAG25", "minimo": 0, "maximo": 1500, "minimoIndicaFalha": false, "maximoIndicaFalha": true,
+      "observacao": "valor de fábrica, a confirmar no CLP" },
+    { "tag": "TAG26", "minimo": 0, "maximo": 1500, "minimoIndicaFalha": false, "maximoIndicaFalha": true,
+      "observacao": "valor de fábrica, a confirmar no CLP" },
+    { "tag": "TAG27", "minimo": 0, "maximo": 500, "minimoIndicaFalha": false, "maximoIndicaFalha": true,
+      "observacao": "valor de fábrica, a confirmar no CLP" },
+    { "tag": "TAG28", "minimo": 0, "maximo": 500, "minimoIndicaFalha": false, "maximoIndicaFalha": true,
+      "observacao": "valor de fábrica, a confirmar no CLP" },
+    { "tag": "TAG29", "minimo": 0, "maximo": 2000, "minimoIndicaFalha": false, "maximoIndicaFalha": true,
+      "observacao": "valor de fábrica, a confirmar no CLP" },
+    { "tag": "TAG30", "minimo": 0, "maximo": 2000, "minimoIndicaFalha": false, "maximoIndicaFalha": true,
+      "observacao": "valor de fábrica, a confirmar no CLP" },
+    { "tag": "TAG31", "minimo": 0, "maximo": 600, "minimoIndicaFalha": false, "maximoIndicaFalha": true,
+      "observacao": "valor de fábrica, a confirmar no CLP" },
+    { "tag": "TAG32", "minimo": 0, "maximo": 600, "minimoIndicaFalha": false, "maximoIndicaFalha": true,
+      "observacao": "valor de fábrica, a confirmar no CLP" },
+    { "tag": "TAG33", "minimo": 0, "maximo": 500, "minimoIndicaFalha": false, "maximoIndicaFalha": true,
+      "observacao": "valor de fábrica, a confirmar no CLP" },
+    // A5 (24/11): PT100 TT-01/TT-02 (EA13/EA14, 0...200.0 'C) e TT-03/TT-04 (EA15/EA16,
+    // 0...150.0 'C), em 'C x10. MAQUINA_3 estado 11: EA13-EA16 com 0 ou 4095 = falha.
+    { "tag": "TAG34", "minimo": 0, "maximo": 2000, "minimoIndicaFalha": true, "maximoIndicaFalha": true,
+      "observacao": "valor de fábrica, a confirmar no CLP" },
+    { "tag": "TAG35", "minimo": 0, "maximo": 2000, "minimoIndicaFalha": true, "maximoIndicaFalha": true,
+      "observacao": "valor de fábrica, a confirmar no CLP" },
+    { "tag": "TAG36", "minimo": 0, "maximo": 1500, "minimoIndicaFalha": true, "maximoIndicaFalha": true,
+      "observacao": "valor de fábrica, a confirmar no CLP" },
+    { "tag": "TAG37", "minimo": 0, "maximo": 1500, "minimoIndicaFalha": true, "maximoIndicaFalha": true,
+      "observacao": "valor de fábrica, a confirmar no CLP" }
+  ],
+  // A5 (25/11, medicao s20): TAG34-TAG37 "so regras" (decisao da responsavel, 24/11): avaliadas
+  // so pela evidencia independente (valor congelado + faixa valida); os 6 da media bloqueados.
+  // Copia anterior: ../tag34_37/regras_PK2_antes_s20.json.
+  "somenteEvidenciaIndependente": [
+    { "tag": "TAG34" },
+    { "tag": "TAG35" },
+    { "tag": "TAG36" },
+    { "tag": "TAG37" }
+  ],
+  // BACKLOG 44 (25/11): balanco de massa do reservatorio (nivel TAG22; entrada FT-02 TAG26,
+  // saida FT-01 TAG25). Valores aprovados pela responsavel em 25/11; nada ajustado ao placar.
+  // Copia anterior: ../balanco/regras_PK2_antes_44.json.
+  "balancoMassa": [
+    { "tag": "TAG22", "fluxos": "TAG26=+1;TAG25=-1", "coeficiente": 0.03333, "vies": 0,
+      "toleranciaDeficit": 2.95, "saltoMaximoPorMinuto": 30.7, "nivelMaximoAplicavel": null,
+      "observacao": "Coeficiente pela fisica (programa do CLP: reservatorio de 50 m3 na escala 0-1000 do nivel; vazoes em 0,1 m3/h: 0,1/60/0,05 = 1/30), conferido no periodo normal 12/11 15:00-13/11 15:00 (0,03327; -0,2 %). Tolerancia = 6 sigma robusto do residuo de 10 min nesse periodo (0,492); salto = 8 sigma do residuo de 1 min (3,83). Vies 0. nivelMaximoAplicavel a confirmar (o dicionario do CLP nao tem o valor do LSH). A confirmar na planta." }
+  ]
+}

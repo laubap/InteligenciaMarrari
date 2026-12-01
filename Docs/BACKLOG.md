@@ -2753,7 +2753,8 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
 - **B (feita):** `GET /api/configuracao-ia/{cliente}/painel` (`Services/PainelIa/`), só leitura.
 - **C (feita):** `GET /api/anomalias/{id}/detalhe-tecnico` (`Services/DetalheTecnico/`). Migration `T47_DetalheTecnico` (só cria `AnomaliasDetalhesTecnicosIa`), **não aplicada em nenhum banco**. Sem ela a detecção segue igual e o detalhe vem como de anomalia antiga, com um aviso no log por anomalia. A mensagem das anomalias novas não traz mais "Risco". **Rollback:** reverter o commit; a tabela pode ficar.
 - **Substituir depois da demo:** `cadastrar-regras` e `cadastrar-regimes` (`tools/Cp300OfflineReplay`) fazem o mesmo direto no arquivo do banco. Com a importação validada, remover os dois subcomandos e ficar só com a montagem em memória do replay.
-- **Pendente:** medir no replay o arquivo da demo com tipo e regime; conferir com a API e o Bridge reais.
+- **Arquivo da demo (01/12):** `config/regras/tecnica_PK2_demo.json`, 0 diferença contra a `c27` no replay (detalhe no README da pasta).
+- **Pendente:** banco da demo com a T47; conferir com a API, o Bridge e o IAFront reais.
 
 ### 41. (Correção, regime) No minuto da troca de estado, a API usa o estado anterior do componente — ⏳ **ABERTA (registrada em 2026-11-23 a pedido da responsável); PRIORIDADE ALTA; só planejar depois; não implementar sem aprovação**
 - **Origem:** sessão C da RC-12, critério 6 (`PLANO_REGIME_COMBINADO.md` §8.4).
