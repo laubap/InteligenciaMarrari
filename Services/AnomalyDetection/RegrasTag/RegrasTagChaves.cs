@@ -48,6 +48,13 @@ public sealed class RegrasTagChaves
 
     public bool ContadorVidaPara(string? clienteId) => _contadorVida.EstaHabilitadoPara(clienteId);
 
+    /// <summary>Opções do contador de vida, do estado e da faixa (para o painel da IA).</summary>
+    public ContadorVidaOptions ContadorVida => _contadorVida;
+
+    public EstadoEquipamentoOptions EstadoEquipamento => _estadoEquipamento;
+
+    public FaixaValidaOptions FaixaValida => _faixaValida;
+
     public bool EstadoEquipamentoPara(string? clienteId) => _estadoEquipamento.EstaHabilitadoPara(clienteId);
 
     public bool FaixaValidaPara(string? clienteId) => _faixaValida.EstaHabilitadoPara(clienteId);

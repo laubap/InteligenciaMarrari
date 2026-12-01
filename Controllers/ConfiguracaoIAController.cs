@@ -32,6 +32,15 @@ public class ConfiguracaoIAController : ControllerBase
         return Ok(configuracao);
     }
 
+    [HttpGet("{clienteId}/painel")]
+    // Painel "Configuração da IA" (Docs/CONTRATO_TELAS_DEMO.md, B). Só leitura.
+    public async Task<IActionResult> Painel(
+        string clienteId,
+        [FromServices] IAApi.Services.PainelIa.PainelIaService painel)
+    {
+        return Ok(await painel.ObterAsync(clienteId));
+    }
+
     [HttpPut("{clienteId}")]
     public async Task<IActionResult> Atualizar(
         string clienteId,

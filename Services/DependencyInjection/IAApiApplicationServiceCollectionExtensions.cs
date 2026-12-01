@@ -68,6 +68,8 @@ public static class IAApiApplicationServiceCollectionExtensions
         // Importação técnica pela tela e unidades do catálogo. A detecção não usa.
         services.AddSingleton<IAApi.Services.Unidades.ICatalogoTags, IAApi.Services.Unidades.CatalogoTagsService>();
         services.AddScoped<IAApi.Services.ImportacaoTecnica.ImportacaoTecnicaService>();
+        // Painel "Configuração da IA": só leitura.
+        services.AddScoped<IAApi.Services.PainelIa.PainelIaService>();
         // Coleta local habilitada apenas quando autorizada explicitamente.
         services.AddIntelligenceLabObservability(configuration);
         services.AddScoped<PredictionService>();

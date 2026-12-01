@@ -185,7 +185,7 @@ public sealed class ImportacaoTecnicaService
 
     private async Task<Montagem> MontarAsync(string clienteRota, string arquivo)
     {
-        var montagem = new Montagem { ClienteId = await ClienteDoBancoAsync(clienteRota) };
+        var montagem = new Montagem { ClienteId = await ClienteBanco.ResolverAsync(_context, clienteRota) };
         var cliente = montagem.ClienteId;
         var previa = montagem.Previa;
         previa.ClienteId = cliente;
@@ -717,14 +717,6 @@ public sealed class ImportacaoTecnicaService
     // ------------------------------------------------------------------
     // Banco
     // ------------------------------------------------------------------
-
-    /// <summary>Grafia do cliente como no cadastro das tags; sem tag nenhuma, como veio.</summary>
-    private async Task<string> ClienteDoBancoAsync(string clienteRota)
-    {
-        var pedido = clienteRota.Trim();
-        var grafias = await _context.TagsIaConfig.AsNoTracking().Select(t => t.ClienteId).Distinct().ToListAsync();
-        return grafias.FirstOrDefault(c => c == pedido) ?? grafias.FirstOrDefault(c => Igual(c, pedido)) ?? pedido;
-    }
 
     private async Task<Estado> LerBancoAsync(string cliente)
     {

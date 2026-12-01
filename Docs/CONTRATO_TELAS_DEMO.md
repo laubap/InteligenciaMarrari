@@ -1,6 +1,6 @@
 # Contrato das telas da demo (IAApi ↔ IAFront)
 
-Data: 01/12/2026 · Demo: 07/12/2026 · Situação: **aprovado em 01/12; A implementada, B e C em andamento**
+Data: 01/12/2026 · Demo: 07/12/2026 · Situação: **aprovado em 01/12; A e B implementadas, C em andamento**
 
 Três rotas novas para o IAFront construir com dados de exemplo enquanto a IAApi implementa:
 

@@ -4,6 +4,9 @@ using Microsoft.EntityFrameworkCore;
 
 public class MonitoramentoTagsService : BackgroundService
 {
+    /// <summary>Pausa entre um ciclo e o próximo.</summary>
+    public const int IntervaloMinutos = 1;
+
     private readonly PerformanceDiagnostics? _performanceDiagnostics;
 
     private readonly IServiceScopeFactory _scopeFactory;
@@ -164,7 +167,7 @@ public class MonitoramentoTagsService : BackgroundService
 
             try
             {
-                await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken);
+                await Task.Delay(TimeSpan.FromMinutes(IntervaloMinutos), stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

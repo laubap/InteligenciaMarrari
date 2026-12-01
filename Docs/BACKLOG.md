@@ -2748,8 +2748,9 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
 - **Aceite:** `GET /api/tags/bridge/PK2` só com `PK2.*` (5.200 no ambiente atual); `PK29` continua com as suas; teste com Bridge falso devolvendo `PK2.*` e `PK29.*`. Depois, o filtro do IAFront pode sair ou ficar como defesa.
 - **Esforço:** P. **Efeito na detecção:** nenhum (só a listagem do catálogo). **Rollback:** reverter o commit.
 
-### 47. (Produto, demo) Importação técnica, painel da IA e detalhe técnico pela tela — 🔶 **EM ANDAMENTO (01/12): contrato em `CONTRATO_TELAS_DEMO.md`; parte A (importação) feita**
+### 47. (Produto, demo) Importação técnica, painel da IA e detalhe técnico pela tela — 🔶 **EM ANDAMENTO (01/12): contrato em `CONTRATO_TELAS_DEMO.md`; partes A (importação) e B (painel) feitas**
 - **A (feita):** `POST /api/importacao-tecnica/{cliente}/simular` e `/aplicar` (`Services/ImportacaoTecnica/`). Usa o mesmo leitor e as mesmas validações do `cadastrar-regras` (`RegrasTagArquivo.Analisar`).
+- **B (feita):** `GET /api/configuracao-ia/{cliente}/painel` (`Services/PainelIa/`), só leitura.
 - **Substituir depois da demo:** `cadastrar-regras` e `cadastrar-regimes` (`tools/Cp300OfflineReplay`) fazem o mesmo direto no arquivo do banco. Com a importação validada, remover os dois subcomandos e ficar só com a montagem em memória do replay.
 - **Pendente:** medir no replay o arquivo da demo com tipo e regime; conferir com a API e o Bridge reais.
 
