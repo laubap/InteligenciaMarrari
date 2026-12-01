@@ -1,5 +1,7 @@
 # Checklist do ensaio de 30/11 (45.7, na cópia do banco)
 
+**01/12:** o passo 7 passou a ser o fluxo da demo no banco novo (`dados\demo_0712`). As seções 1 a 6 continuam sendo as do ensaio de 30/11.
+
 Base: parte A do [ROTEIRO_T43_T46.md](ROTEIRO_T43_T46.md) (comandos completos de cada fase) e [tools/Subir-Demo.ps1](../tools/Subir-Demo.ps1). Cada fase precisa de aprovação no dia. **Nada aqui toca o banco original.**
 
 Variáveis usadas (as da fase A0 do roteiro):
@@ -57,7 +59,7 @@ No resumo de cada subida:
 
 **IAFront.** O Subir-Demo só define `IAAPI_URL = http://localhost:5145` e `VITE_CLIENTE_ID = PK2`. As demais variáveis vêm do `.env.local`, que você confere à mão. O Vite só lê esse arquivo na subida: depois de mudar algo, rode `Parar-Demo` e `Subir-Demo` de novo.
 
-| Variável | Esperado nas fases A5 a A9 (no passo 7, as três `GRAVAR` ficam em `1`) | Por quê |
+| Variável | Esperado nas fases A5 a A9 (o passo 7 tem a lista dele, em 7.2) | Por quê |
 |---|---|---|
 | `VITE_PERMITIR_GRAVAR_RELACAO` | `1` | A8 pela tela (aplicar relação, na cópia) |
 | `VITE_PERMITIR_GRAVAR_PERFIL` | ausente ou ≠ `1` | o perfil da A5 é gravado pela API (PowerShell), não pela tela |
@@ -108,30 +110,91 @@ Só o valor exato `"1"` liga cada trava ou modo FAKE (conferido no código do IA
 - [ ] Se o original aparecer **DIFERENTE**: não suba mais nada, guarde os logs e restaure a partir de `$B` (fase 2 do D3c) só com aprovação.
 - [ ] Rode esta seção também ao fim dos passos 7 e 8.
 
-## 7. Ensaio do fluxo da demo pela tela
+## 7. Ensaio do fluxo da demo pela tela (banco novo)
 
-Roda na mesma cópia (`$W\ensaio`), com as chaves ligadas, depois da A8. A A9 trabalha numa 3ª cópia, então a `ensaio` continua com tudo. Se a demo já estiver parada, suba de novo com `.\tools\Subir-Demo.ps1 -Banco "$W\ensaio\ia_config.db"`.
+Atualizado em 01/12. Roda no **banco da demo**, criado do zero, e não na cópia `ensaio`. Ordem: **cadastrar → importar → treinar → relacionar → notificação → detalhe técnico**.
 
-- [ ] **Escolher a tag:** uma tag de processo que ainda não foi cadastrada nem treinada, fora das 20 da A5/A7. Nunca um rótulo TAG60–TAG81, que a lista de tags proibidas recusa. Tag escolhida: `________`
-- [ ] Confirmar que ela não existe na cópia: não aparece em `GET $U/tags/visao-cliente` nem em `GET $U/regras-tags/PK2`.
-- [ ] **Travas em `1`** no `.env.local`: `VITE_PERMITIR_GRAVAR_CADASTRO`, `VITE_PERMITIR_GRAVAR_PERFIL` e `VITE_PERMITIR_GRAVAR_RELACAO`, com os 4 modos FAKE desligados. Depois, `.\tools\Parar-Demo.ps1` e o mesmo `Subir-Demo -Banco`: o script não reinicia só o IAFront, e o Vite só lê o arquivo na subida.
-- [ ] Na tela, os botões de gravar aparecem **habilitados**, sem a mensagem "Ligue VITE_PERMITIR_GRAVAR_… para liberar".
+- **Por que importar antes de treinar:** tag sem perfil não é avaliada. Com a importação antes, quando o treino grava o perfil a tag já tem tipo, regime e regras. Na ordem inversa, ela seria avaliada sem eles entre um passo e outro, o que pode gerar falso no sino.
+- **Esperado até treinar:** o log mostra `Falha ao monitorar tag …` (perfil ainda não treinado) para cada tag cadastrada, a cada ciclo. Não é erro.
 
-| Etapa | Na tela | O que foi gravado (endpoint) |
+### 7.1 Banco
+
+```powershell
+$D = Join-Path $R 'dados\demo_0712'          # banco\ (uso), banco_vazio\ (só leitura), SHA256SUMS.txt
+```
+
+- [ ] `banco\ia_config.db`: 41 migrations (até `T47_DetalheTecnico`), nenhuma linha nas outras tabelas. Vazio, o SHA-256 é `92ee43e0e9d99a6fee661a10619b7a441d6a333da52d2d1dbec8b660f9765ce1`, igual ao de `banco_vazio`.
+- [ ] **Recomeçar do zero** (entre ensaios e na véspera), com a API parada:
+
+```powershell
+.\tools\Parar-Demo.ps1
+$g = "$D\guardado_$(Get-Date -Format yyyyMMdd_HHmmss)"; New-Item -ItemType Directory $g | Out-Null
+Get-ChildItem "$D\banco" -Filter 'ia_config.db*' | Move-Item -Destination $g       # guarda o usado
+Copy-Item "$D\banco_vazio\ia_config.db" "$D\banco\ia_config.db"
+Set-ItemProperty "$D\banco\ia_config.db" IsReadOnly $false                          # a cópia vazia é só leitura
+(Get-FileHash "$D\banco\ia_config.db").Hash.ToLower()                               # = o SHA-256 acima
+```
+
+### 7.2 Antes de subir
+
+- [ ] **IAApi:** `git status` vazio e HEAD com `9ca24f3` ou depois. Commit do dia: `________`
+- [ ] **IAFront:** `feat/demo-front`, com as telas Configuração técnica e Configuração da IA e o Detalhe técnico. Commit do dia: `________`
+- [ ] **`.env.local` do IAFront:** em `1`, as quatro travas `VITE_PERMITIR_GRAVAR_CADASTRO`, `VITE_PERMITIR_GRAVAR_TECNICA`, `VITE_PERMITIR_GRAVAR_PERFIL` e `VITE_PERMITIR_GRAVAR_RELACAO`. `VITE_PERIODO_VALIDADO=2026-11-26T09:00/2026-11-27T09:00`.
+- [ ] **Desligados (ausentes ou ≠ `1`)**, os 8 modos FAKE: `VITE_ANOMALIAS_FAKE`, `VITE_CADASTRO_TAG_FAKE`, `VITE_DETALHE_TECNICO_FAKE`, `VITE_IMPORTACAO_TECNICA_FAKE`, `VITE_PAINEL_IA_FAKE`, `VITE_REGRAS_TAGS_FAKE`, `VITE_RELACOES_TAGS_FAKE`, `VITE_TREINO_PERFIL_FAKE`.
+- [ ] Subir com as chaves ligadas: `.\tools\Subir-Demo.ps1 -Banco "$D\banco\ia_config.db"`. No resumo: banco `…\dados\demo_0712\banco\ia_config.db (COPIA)`, originais **IGUAL**.
+- [ ] `GET $U/regras-tags/PK2` = `[]`, e a tela Tags vazia.
+
+### 7.3 Passos
+
+| Etapa | Na tela | Conferir |
 |---|---|---|
-| 1. Cadastrar | "Tags" → "Cadastrar tag" (`/tags/cadastrar`); preencher e gravar; mensagem de sucesso | `POST $U/tags/configurar` (`iaAtiva = true`) → 200; a tag aparece em `GET $U/tags/visao-cliente` |
-| 2. Treinar | "Configuração" → "Treino do perfil" (`/configuracao/treino-perfil`); escolher a tag e o **período** (o da D2, 26/11 09:00 → 27/11 09:00, ou outro aprovado); ver a prévia, os avisos e os bloqueios; "Aplicar" | `POST $U/tags/treinar-perfil` (simular, depois gravar) → 200; o perfil aparece em `GET $U/tags/perfis/PK2/<tag>` |
-| 3. Relacionar | "Configuração" → "Relações entre tags" (`/configuracao/relacoes-tags`) → nova; entradas, condição (opcional) e período; ver a prévia (R², folga, aplicabilidade); "Aplicar" | `POST $U/relacoes-tags/simular` e `/aplicar` → 200; a relação fica ativa em `GET $U/relacoes-tags/PK2`, e `GET $U/regras-tags/PK2` mostra a tag como `prevista` |
-| 4. Ver a IA vigiando | "Tags" com a tag na lista e as "Regras desta tag"; "Anomalias", se houver alarme | a tag aparece em `Predição finalizada cliente PK2` no log a cada ciclo; anomalias em `GET $U/anomalias?clienteId=PK2&desde=…` |
+| 1. Cadastrar | "Tags" → "Cadastrar tag", as **20**: TAG22 a TAG37, TAG40, TAG42, TAG43 e TAG45. Nunca TAG60–TAG81 | a lista de tags do Bridge só tem `PK2.`; `GET $U/tags` mostra as 20 |
+| 2. Importar | "Configuração" → "Configuração técnica" → arquivo `config\regras\tecnica_PK2_demo.json` → prévia → "Aplicar" | **37 entra**, 0 muda, 0 sai, 0 ignorado; 3 equipamentos criados; nenhum erro nem `detector_desligado`. Avisos esperados: `tag_sem_perfil` (20), `tipo_muda_deteccao`, `equipamento_sera_criado` (3), `secao_ausente` (valor congelado). Gerar a prévia de novo: tudo igual |
+| 3. Configuração da IA | "Configuração" → "Configuração da IA" | **12 de 13** detectores ligados (o Isolation Forest não tem modelo); histórico causal e regime combinado ligados |
+| 4. Treinar | "Configuração" → "Treino do perfil", as 20, período 26/11 09:00 → 27/11 09:00 | sem bloqueio; `GET $U/tags/perfis` com as 20. Anotar avisos por tag: `________` |
+| 5. Relacionar | "Configuração" → "Relações entre tags", as **7** da seção 7.4 | `GET $U/relacoes-tags/PK2` com 7 ativas; `GET $U/regras-tags/PK2` com TAG25 e TAG34–TAG37 como `prevista` |
+| 6. IA vigiando | "Tags" com as regras de cada tag | 15 min depois: as 20 em `Predição finalizada … Concluída`; regime `APLICADO` nas 8 tags; 0 `RELACAO ENTRE TAGS NAO APLICADA`; 0 `Detalhe técnico da anomalia … não foi gravado` |
+| 7. Notificação | sino (injeção da seção 8) | um aviso por episódio, só do PK2; a mensagem **não** traz "Risco" |
+| 8. Detalhe técnico | Ver detalhes | detectores com nota, medido × faixa, relação esperado × medido, estado dos equipamentos, outras tags e gráfico com a faixa; valores na escala de engenharia; `detalheDisponivel = true` |
 
-- [ ] **Relação criada ao vivo na frente do público:** usar uma **sem o aviso `r2_baixo`** (R² ≥ 0,9 na prévia). Anotar qual foi no ensaio: prevista `________`, entradas `________`, período `________`, R² `____`. As 4 de temperatura entram pela API no A8 e mostram `r2_baixo` (aviso, não bloqueio); não usar nenhuma delas nesta etapa.
-- [ ] Conferir com dados reais: sino só com avisos do PK2, um por episódio; Ver detalhes abre o episódio; gráfico "Momento da anomalia" marca a hora certa numa anomalia com mais de 6 h (IAFront eb60684).
-- [ ] Anotar o tempo de cada etapa e o que a tela mostrou de diferente do esperado: `________`
-- [ ] **No fim:** desligar no `.env.local` as travas que **não** serão usadas na demo (apagar a linha ou deixar ≠ `1`) e, se for continuar, rodar `Parar-Demo` e `Subir-Demo` de novo. Travas que ficam ligadas para a demo: `________`
+- [ ] Anotar o tempo de cada etapa e o que a tela mostrou de diferente: `________`
+
+### 7.4 As 7 relações, para digitar
+
+Período de todas: **26/11/2026 09:00 → 27/11/2026 09:00**. Os coeficientes não se digitam: saem da prévia. As colunas "visto em 30/11" são do ensaio pela API, com o mesmo período, e servem para conferir a prévia.
+
+**Vazão (3):** tag prevista `PK2.TAG25`; entradas `PK2.TAG33` e `PK2.TAG24`; tempo de resposta vazio.
+
+| # | Nome | Condição | R² visto em 30/11 | Tolerância vista (leitura / m3/h) |
+|---|---|---|---|---|
+| 1 | Vazão pela potência e pressão (só B-01) | TAG42 = 2 (Operando) e TAG43 = 0 (Parada) | 0,991 | 71,5 / 7,15 |
+| 2 | Vazão pela potência e pressão (só B-02) | TAG42 = 0 (Parada) e TAG43 = 2 (Operando) | 0,993 | 61,7 / 6,17 |
+| 3 | Vazão pela potência e pressão (B-01 e B-02) | TAG42 = 2 e TAG43 = 2 (Operando) | 0,978 | 58,9 / 5,89 |
+
+**Temperatura (4):** sem condição. Na entrada, **digitar o texto inteiro com `^2` e teclar Enter** (não escolher da lista): o `^2` é o quadrado da corrente.
+
+| # | Tag prevista | Nome | Entrada | Tempo de resposta τ (min) | Sentido | Multiplicador | R² visto em 30/11 | Tolerância vista (leitura / °C) |
+|---|---|---|---|---|---|---|---|---|
+| 4 | `PK2.TAG34` | Temperatura do enrolamento pela corrente do motor (resposta lenta) | `PK2.TAG27^2` | **44,8** | Queda | **8** | 0,884 | 326,8 / 32,7 |
+| 5 | `PK2.TAG35` | Temperatura do enrolamento pela corrente do motor (resposta lenta) | `PK2.TAG28^2` | **30,5** | Queda | **8** | 0,876 | 306,8 / 30,7 |
+| 6 | `PK2.TAG36` | Temperatura do mancal pela corrente do motor (resposta lenta) | `PK2.TAG27^2` | **65,1** | Queda | **8** | 0,797 | 155,6 / 15,6 |
+| 7 | `PK2.TAG37` | Temperatura do mancal pela corrente do motor (resposta lenta) | `PK2.TAG28^2` | **34,9** | Queda | **8** | 0,713 | 166,1 / 16,6 |
+
+- τ arredondado como no ensaio de 30/11 (D3). Os da conferência são 44,786 (TAG34), 30,530 (TAG35), 65,097 (TAG36) e 34,903 (TAG37). Em 30/11 o multiplicador ficou vazio, e o padrão da API é 8.
+- [ ] Prévias da temperatura: **nenhuma descontinuidade** no período. Avisos esperados `r2_baixo` e `estados_misturados`, que não bloqueiam.
+- [ ] **Se a tela recusar o `^2`**, criar as 4 pela API (bloco D3 da fase A8 do [ROTEIRO_T43_T46.md](ROTEIRO_T43_T46.md)) e anotar.
+- [ ] **Ao vivo, na frente do público:** usar só uma das 3 da vazão (sem `r2_baixo`). As 4 de temperatura já devem estar criadas. Escolhida: `________`
+- [ ] Sem a relação da TAG34, a 08 na B-01 perde o aviso dela (medido no replay de 27/11).
+
+### 7.5 Ponto em aberto: perfis treinados na D2
+
+As medições (`c27`) usaram os perfis antigos do banco real na TAG22–TAG33. No banco novo, as 20 tags são treinadas na D2, e **essa combinação não foi medida**. A decisão de 23/11 era retreinar só a TAG29; com outro período, o retreino piorou a TAG23 (falsos da madrugada de 20 para 34). As mais expostas são as sem regime: TAG22, TAG23, TAG25 e TAG33.
+
+- [ ] Decisão da responsável: medir no replay antes do ensaio (perfis da D2 contra a `c27`) / aceitar sem medir: `________`
 
 ## 8. Injeção de uma falha ao vivo
 
-Roda na cópia, com as chaves ligadas e a tela aberta em "Anomalias". A injeção é feita **pelo operador, no simulador**, com autorização no dia. A IAApi nunca escreve no CLP.
+Roda no banco do passo 7, com as chaves ligadas e a tela aberta em "Anomalias". A injeção é feita **pelo operador, no simulador**, com autorização no dia. A IAApi nunca escreve no CLP.
 
 - [ ] **Duas candidatas em rampa, uma de cada vez** (seção "A IA percebe antes" de [DEMO_COBERTURA_22.md](DEMO_COBERTURA_22.md)):
   - **03 (filtro de sucção entupindo), rampa de 30 min**, como no preset 2 (bomba principal, 900 ‰). Esperado: **+9**, com a falha a 284 ‰. Repetiu nas duas bombas (P2 e P2b). O catálogo prevê um possível trip por baixa sucção; no P2 e no P2b não houve, mas se houver, anote.

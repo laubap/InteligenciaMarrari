@@ -101,7 +101,7 @@ Janelas da demo (abertas pelo Subir-Demo): "Demo - Bridge", "Demo - IAApi (log)"
 
 - [ ] **Gravação de tela de uma detecção real** (1–2 min): injeção da 01 ou da 27 no ensaio de 30/11 ou na operação acompanhada de 1/12, com a lista de Anomalias, o episódio aparecendo e o diagnóstico aberto, com a mensagem em português.
 - [ ] **Prints** da mesma detecção (lista, diagnóstico e Regras desta tag) e da tela de cadastro → treino → relação, para colar nos slides se o vídeo não abrir.
-- [ ] **Gravação do fluxo pela tela** (passo 7 do checklist): cadastrar → treinar → relacionar → ver a IA vigiando.
+- [ ] **Gravação do fluxo pela tela** (passo 7 do checklist): cadastrar → importar → treinar → relacionar → ver a IA vigiando.
 - [ ] **Atalho para o modo FAKE:** um `.ps1` ou um texto salvo com o comando acima, testado uma vez, com o tempo medido (alvo: < 2 min).
 - [ ] **Slide com a tabela da cobertura** e as frases de destaque, para usar mesmo sem nenhuma tela ao vivo.
 - [ ] **Um gráfico de uma falha detectada** (valor da tag × minuto, com a hora da injeção e a do alarme), tirado de um replay já gravado. Hoje nenhuma ferramenta desenha isso; precisa ser feito à parte.
