@@ -451,7 +451,7 @@ Resposta **200**:
   "escopo": "episodio",
   "detalheDisponivel": true,
   "unidadesDisponiveis": true,
-  "tag": { "tagName": "PK2.TAG25", "descricao": "Vazão de recalque", "tipo": null, "unidade": "m3/h", "unidadeCatalogo": "m3/h x10" },
+  "tag": { "tagName": "PK2.TAG25", "descricao": "Vazão de recalque", "tipo": null, "unidade": "m3/h", "unidadeCatalogo": "m3/h x10", "equipamento": "Estação de recalque" },
   "ehAnomalia": true,
   "dataHoraLeitura": "2026-12-07T10:32:00",
   "dataDeteccao": "2026-12-07T10:32:06",
@@ -569,6 +569,7 @@ Quando o normal depende do regime, muda só o bloco `faixaNormal` (exemplo da TA
 
 | Campo | Regra |
 |---|---|
+| `tag.equipamento` | o do contexto da tag; senão, o vínculo em Equipamentos; senão, o da regra de estado da própria tag. `null` sem nenhum |
 | `medido`, `faixaNormal`, `relacoes`, `regras` | da leitura do `id` pedido |
 | `detectores` | no episódio, somam as leituras dele (`leiturasQueDisparou`, `primeiroDisparo`; `nota` = a maior). Em `leitura`, só aquela. Detector não aplicável não aparece. Ordem: disparou primeiro, depois maior nota |
 | `origemDecisao` | `regra`, `media` ou `regra_e_media`; `null` se a decisão veio de outro caminho |

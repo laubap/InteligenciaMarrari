@@ -68,7 +68,8 @@ public sealed class DetalheTecnicoService
             Escopo = episodio ? "episodio" : "leitura",
             DetalheDisponivel = g is not null,
             UnidadesDisponiveis = catalogo is not null,
-            Tag = new TagDetalhe(tag, Descricao(tag), string.IsNullOrWhiteSpace(tipo) ? null : tipo, u.Base, u.Catalogo),
+            Tag = new TagDetalhe(tag, Descricao(tag), string.IsNullOrWhiteSpace(tipo) ? null : tipo, u.Base, u.Catalogo,
+                await EquipamentoAsync(cliente, tag, contextos, rotulos)),
             EhAnomalia = true,
             DataHoraLeitura = pedida.HoraDaLeitura ? pedida.Hora : null,
             DataDeteccao = anomalia.DataDeteccao,
@@ -352,6 +353,23 @@ public sealed class DetalheTecnicoService
         (await _context.TagsEstadosEquipamentoIa.AsNoTracking().Include(e => e.EquipamentoIa)
             .Where(e => e.ClienteId == cliente && e.Ativo).OrderBy(e => e.TagName).ToListAsync())
         .ToDictionary(e => e.TagName, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Equipamento da tag: o do contexto (escrito na tela); senão, o vínculo em
+    /// Equipamentos; senão, o da regra de estado da própria tag. Nulo sem nenhum.
+    /// </summary>
+    private async Task<string?> EquipamentoAsync(
+        string cliente, string tag, List<TagContextoIa> contextos, Dictionary<string, TagEstadoEquipamentoIa> rotulos)
+    {
+        if (contextos.FirstOrDefault(c => Igual(c.TagName, tag))?.Equipamento is { } doContexto && !string.IsNullOrWhiteSpace(doContexto))
+            return doContexto.Trim();
+        var vinculado = await _context.EquipamentoTagsIa.AsNoTracking()
+            .Where(v => v.ClienteId == cliente && v.TagName == tag && v.EquipamentoIa!.ClienteId == cliente)
+            .OrderBy(v => v.Id)
+            .Select(v => v.EquipamentoIa!.Nome)
+            .FirstOrDefaultAsync();
+        return vinculado ?? rotulos.GetValueOrDefault(tag)?.EquipamentoIa?.Nome;
+    }
 
     private static string? Rotulo(Dictionary<string, TagEstadoEquipamentoIa> rotulos, string tag, double? valor)
     {

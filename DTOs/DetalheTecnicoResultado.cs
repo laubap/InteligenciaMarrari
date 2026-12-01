@@ -29,7 +29,7 @@ public sealed class DetalheTecnicoAnomalia
     public SerieDetalhe Serie { get; set; } = new();
 }
 
-public sealed record TagDetalhe(string TagName, string? Descricao, string? Tipo, string Unidade, string? UnidadeCatalogo);
+public sealed record TagDetalhe(string TagName, string? Descricao, string? Tipo, string Unidade, string? UnidadeCatalogo, string? Equipamento);
 
 public sealed record EpisodioDetalhe(
     DateTime Inicio, DateTime Fim, bool EmAndamento, int Leituras, int IdPrimeira, int IdMaisRecente, double NotaMaxima);

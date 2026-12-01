@@ -106,7 +106,7 @@ public sealed class DetalheTecnicoTests
         var d = (await amb.ObterAsync(id))!;
 
         Assert.True(d.DetalheDisponivel);
-        Assert.Equal(new TagDetalhe("CLI.VAZAO", "Vazao de Recalque", null, "m3/h", "m3/h x10"), d.Tag);
+        Assert.Equal(new TagDetalhe("CLI.VAZAO", "Vazao de Recalque", null, "m3/h", "m3/h x10", null), d.Tag);
         Assert.Equal("regra_e_media", d.OrigemDecisao);
         Assert.Equal((T, true), (d.DataHoraLeitura, d.EhAnomalia));
         Assert.Equal(new Medida(105, "m3/h", "105 m3/h", 1050), d.Medido);
@@ -211,6 +211,34 @@ public sealed class DetalheTecnicoTests
         Assert.Equal(
             [new EquipamentoDetalhe("CLI.BOMBA", "Bomba 1", 2, "Operando", false, T),
              new EquipamentoDetalhe("CLI.SEM_LEITURA", "Bomba 2", null, null, null, null)], e);
+    }
+
+    [Fact]
+    public async Task EquipamentoDaTag_ContextoDepoisVinculoDepoisRegraDeEstado()
+    {
+        await using var amb = await Ambiente.CriarAsync();
+        var vazao = amb.AnomaliaSalva("CLI.VAZAO", T, Gravado());
+        var bomba = amb.AnomaliaSalva("CLI.BOMBA", T, Gravado());
+        async Task<string?> De(AnomaliaDetectada a) => (await amb.ObterAsync(a.Id))!.Tag.Equipamento;
+
+        Assert.Null(await De(vazao));
+        Assert.Equal("Bomba 1", await De(bomba));
+
+        var estacao = new EquipamentoIa { ClienteId = Cli, Nome = "Estação" };
+        var alheio = new EquipamentoIa { ClienteId = "CLI2", Nome = "Alheio" };
+        amb.Contexto.AddRange(alheio, estacao);
+        await amb.Contexto.SaveChangesAsync();
+        amb.Contexto.AddRange(
+            new EquipamentoTagIa { EquipamentoIaId = alheio.Id, ClienteId = "CLI2", TagName = "CLI.VAZAO" },
+            new EquipamentoTagIa { EquipamentoIaId = estacao.Id, ClienteId = Cli, TagName = "CLI.VAZAO" });
+        await amb.SalvarAsync();
+        Assert.Equal("Estação", await De(vazao));
+
+        amb.Contexto.Add(new TagContextoIa { ClienteId = Cli, TagName = "CLI.VAZAO", Equipamento = " Recalque " });
+        amb.Contexto.Add(new TagContextoIa { ClienteId = Cli, TagName = "CLI.BOMBA", Equipamento = " " });
+        await amb.SalvarAsync();
+        Assert.Equal("Recalque", await De(vazao));
+        Assert.Equal("Bomba 1", await De(bomba));
     }
 
     [Fact]
