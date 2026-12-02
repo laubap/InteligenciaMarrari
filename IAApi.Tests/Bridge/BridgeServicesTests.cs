@@ -1,10 +1,13 @@
 using System.Collections.Concurrent;
 using System.Net;
+using IAApi.Services.AnomalyDetection;
+using IAApi.Services.AnomalyDetection.DependencyInjection;
 using IAApi.Services.DependencyInjection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace IAApi.Tests.Bridge;
 
@@ -188,13 +191,66 @@ public sealed class BridgeServicesTests
         var handler = FakeBridgeHandler.Json(CatalogoMisturado);
         using var provider = CriarProvedor("http://bridge.test", handler);
 
-        var resposta = await new BridgeTagsController(Resolver<BridgeTagsService>(provider))
+        var resposta = await new BridgeTagsController(
+                Resolver<BridgeTagsService>(provider),
+                Options.Create(new OperationalRegimeForbiddenTagsOptions()))
             .ListarTagsDoCliente(clienteId);
 
         var tags = Assert.IsAssignableFrom<IEnumerable<BridgeTagDto>>(
             Assert.IsType<OkObjectResult>(resposta).Value);
         Assert.Equal(esperadas, tags.Select(t => t.FullName));
         Assert.Equal(1, handler.Calls);
+    }
+
+    private const string CatalogoComProibidas = """
+        {"cliente":"CLI","tags":[
+          {"fullName":"CLI.T1","name":"T1"},
+          {"fullName":"CLI.ROTULO","name":"ROTULO"},
+          {"fullName":"CLI.CONTROLE","name":"CONTROLE"},
+          {"fullName":"CLI.T2","name":"T2"},
+          {"fullName":"OUTRO.ROTULO","name":"ROTULO"}]}
+        """;
+
+    // A lista vem da configuração (mesma seção e mesmo registro da API), por
+    // nome curto ou completo, sem diferenciar maiúsculas; outro cliente não
+    // é afetado pela lista do CLI.
+    [Theory]
+    [InlineData("CLI", new[] { "CLI.T1", "CLI.T2" })]
+    [InlineData("cli", new[] { "CLI.T1", "CLI.T2" })]
+    [InlineData("OUTRO", new[] { "OUTRO.ROTULO" })]
+    public async Task Catalogo_EscondeTagsProibidasDaConfiguracao(string clienteId, string[] esperadas)
+    {
+        var configuracao = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["AnomalyDetection:RegimeOperacional:TagsProibidasPorCliente:CLI:0"] = "rotulo",
+                ["AnomalyDetection:RegimeOperacional:TagsProibidasPorCliente:CLI:1"] = " CLI.CONTROLE ",
+            })
+            .Build();
+        var servicos = new ServiceCollection();
+        servicos.AddAnomalyDetectionConfiguration(configuracao);
+        using var opcoes = servicos.BuildServiceProvider();
+        using var provider = CriarProvedor("http://bridge.test", FakeBridgeHandler.Json(CatalogoComProibidas));
+
+        var resposta = await new BridgeTagsController(
+                Resolver<BridgeTagsService>(provider),
+                opcoes.GetRequiredService<IOptions<OperationalRegimeForbiddenTagsOptions>>())
+            .ListarTagsDoCliente(clienteId);
+
+        var tags = Assert.IsAssignableFrom<IEnumerable<BridgeTagDto>>(
+            Assert.IsType<OkObjectResult>(resposta).Value);
+        Assert.Equal(esperadas, tags.Select(t => t.FullName));
+    }
+
+    // O catálogo interno (unidade e descrição das telas) continua completo.
+    [Fact]
+    public async Task Catalogo_ServicoNaoFiltraProibidas()
+    {
+        using var provider = CriarProvedor("http://bridge.test", FakeBridgeHandler.Json(CatalogoComProibidas));
+
+        var tags = await Resolver<BridgeTagsService>(provider).ListarTagsDoCliente("CLI");
+
+        Assert.Equal(4, tags.Count);
     }
 
     [Fact]

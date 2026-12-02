@@ -135,7 +135,7 @@ Fonte: leitura do código do IAFront (só leitura). Os caminhos têm o prefixo `
 
 | Método e rota | Tela (IAFront) | Controller | Serviços e classes usados |
 |---|---|---|---|
-| GET `/tags/bridge/{clienteId}` | todas (ClienteProvider, 1×) | `BridgeTagsController` | `BridgeTagsService` → Bridge `GET /tags` |
+| GET `/tags/bridge/{clienteId}` | todas (ClienteProvider, 1×) | `BridgeTagsController` | `BridgeTagsService` → Bridge `GET /tags`; o controller esconde as tags de `TagsProibidasPorCliente` (PK2: TAG60–81) |
 | GET `/anomalias?clienteId&desde` | Sino e Anomalias (30 s) | `AnomaliaController` (GET) | `AppDbContext.AnomaliasDetectadas`. O controller também injeta `PredictionService`, `CurrentValuePredictionService` e `FeedbackAnomaliaAnaliseService` (usados pelos POSTs `tag` e `tag/valor-atual`, que o IAFront não chama) |
 | GET/POST `/anomalias/{id}/feedback` | Anomalias (diagnóstico e diálogo) | `FeedbackAnomaliaController` | `AppDbContext` (`FeedbackAnomaliasIa`) |
 | GET `/tags/historico/{c}/{tag}?horas` | Anomalias (gráfico) | `TagHistoricoController` | `IHistoricoService` → `BridgeHistoricoService` (Bridge `GET /historico`) |
