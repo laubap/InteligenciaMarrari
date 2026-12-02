@@ -2756,7 +2756,12 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
 - **Substituir depois da demo:** `cadastrar-regras` e `cadastrar-regimes` (`tools/Cp300OfflineReplay`) fazem o mesmo direto no arquivo do banco. Com a importação validada, remover os dois subcomandos e ficar só com a montagem em memória do replay.
 - **Arquivo da demo (01/12):** `config/regras/tecnica_PK2_demo.json`, 0 diferença contra a `c27` no replay (detalhe no README da pasta).
 - **Banco da demo (01/12):** `dados/demo_0712/banco/ia_config.db`, novo, 41 migrations, vazio; cópia só leitura em `banco_vazio`. Ordem da demo e as 7 relações: passo 7 do `CHECKLIST_ENSAIO_3011.md`.
-- **Pendente:** conferir com a API, o Bridge e o IAFront reais; decidir o treino das 20 tags na D2 (medido em 01/12; checklist, 7.5).
+- **Madrugada de 01/12 17:30 → 02/12 09:00 (medida em 02/12; replay offline, simulador; script pré-registrado `dados/27_2/demo_0712/rodar_tag23_noite.py`, CSV `dados/cp300_0212.csv`, SHA-256 `1650771a…edc9c`; saída `tag23_noite_20261202_132438`).** São 931 min, todos sem falha (TAG73 = 0 e nenhum slot ocupado). Falsos `c27` → as 20 na D2:
+  - **total 5,8 → 7,8 /h** (90 → 121);
+  - **TAG23 1,0 → 3,0 /h** (16 → 47): 14 → 27 em 17:30–22:00, 2 → 13 em 22:00–06:00 e 0 → 7 em 06:00–09:00;
+  - **TAG26 ~2 /h nos dois** (31 → 30), a maior da `c27`; as outras não mudam ou mudam em 1 ou 2 (TAG22 0 → 2, TAG25 1 → 0).
+- **Decisão da responsável (02/12):** as 19 na D2; **TAG23 treinada em 12/11 15:00 → 13/11 15:00**. Esse não é o perfil da TAG23 na `c27` (lá é o de 30/10, σ 71,3); o de 12–13/11 (`cand_1215_1315.json`, σ 56,6) fica perto do D2 (σ 53,6) e ainda não foi medido na madrugada. Pré-registrado em 02/12 para a madrugada de **02/12 17:30 → 03/12 09:00**, "19 na D2 + TAG23 em 12–13/11" × `c27`: `rodar_tag23_noite_0312.py` (hashes em `tag23_noite_0312.sha256`). Checklist, 7.3 (passo 4) e 7.5.
+- **Pendente:** conferir com a API, o Bridge e o IAFront reais; rodar a medição de 03/12; conferir se a tela de treino aceita 12–13/11 para a TAG23 e se o Bridge ainda devolve esse histórico.
 
 ### 41. (Correção, regime) No minuto da troca de estado, a API usa o estado anterior do componente — ⏳ **ABERTA (registrada em 2026-11-23 a pedido da responsável); PRIORIDADE ALTA; só planejar depois; não implementar sem aprovação**
 - **Origem:** sessão C da RC-12, critério 6 (`PLANO_REGIME_COMBINADO.md` §8.4).
