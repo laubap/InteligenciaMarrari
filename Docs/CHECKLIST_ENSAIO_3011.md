@@ -151,7 +151,7 @@ Set-ItemProperty "$D\banco\ia_config.db" IsReadOnly $false                      
 | 1. Cadastrar | "Tags" → "Cadastrar tag", as **20**: TAG22 a TAG37, TAG40, TAG42, TAG43 e TAG45. Nunca TAG60–TAG81 | a lista de tags do Bridge só tem `PK2.`; `GET $U/tags` mostra as 20 |
 | 2. Importar | "Configuração" → "Configuração técnica" → arquivo `config\regras\tecnica_PK2_demo.json` → prévia → "Aplicar" | **57 entra**, 0 muda, 0 sai, 0 ignorado; 3 equipamentos criados; nenhum erro nem `detector_desligado`. Avisos esperados: `tag_sem_perfil` (20), `tipo_muda_deteccao`, `equipamento_sera_criado` (3), `secao_ausente` (valor congelado). Gerar a prévia de novo: tudo igual |
 | 3. Configuração da IA | "Configuração" → "Configuração da IA" | **12 de 13** detectores ligados (o Isolation Forest não tem modelo); histórico causal e regime combinado ligados |
-| 4. Treinar | "Configuração" → "Treino do perfil" (decisão de 02/12, seção 7.5): **as 19** sem a TAG23 no período 26/11 09:00 → 27/11 09:00 (D2); **a TAG23 sozinha** em 12/11 15:00 → 13/11 15:00 | sem bloqueio; `GET $U/tags/perfis` com as 20. TAG23: `DataTreinamento` 13/11 15:00, σ ≈ 56,6 (as outras como a D2). Anotar avisos por tag: `________` |
+| 4. Treinar | "Configuração" → "Treino do perfil" (decisão de 02/12, seção 7.5): **as 19** sem a TAG23 no período 26/11 09:00 → 27/11 09:00 (D2); **a TAG23 sozinha** em 29/10 15:22 → 30/10 15:22 (o perfil da `c27`; o Bridge só tem dados de 30/10 10:54 em diante, 230 pontos). ⚠ **Hoje a tela recusa a TAG23** (230 < 720 pontos mínimos); ver 7.5 | sem bloqueio nas 19; `GET $U/tags/perfis` com as 20. TAG23: média 1346,80, σ 71,28, deadband 21 (as outras como a D2). Anotar avisos por tag: `________` |
 | 5. Relacionar | "Configuração" → "Relações entre tags", as **7** da seção 7.4 | `GET $U/relacoes-tags/PK2` com 7 ativas; `GET $U/regras-tags/PK2` com TAG25 e TAG34–TAG37 como `prevista` |
 | 6. IA vigiando | "Tags" com as regras de cada tag | 15 min depois: as 20 em `Predição finalizada … Concluída`; regime `APLICADO` nas 8 tags; 0 `RELACAO ENTRE TAGS NAO APLICADA`; 0 `Detalhe técnico da anomalia … não foi gravado` |
 | 7. Notificação | sino (injeção da seção 8) | um aviso por episódio, só do PK2; a mensagem **não** traz "Risco" |
@@ -186,7 +186,7 @@ Período de todas: **26/11/2026 09:00 → 27/11/2026 09:00**. Os coeficientes n�
 - [ ] **Ao vivo, na frente do público:** usar só uma das 3 da vazão (sem `r2_baixo`). As 4 de temperatura já devem estar criadas. Escolhida: `________`
 - [ ] Sem a relação da TAG34, a 08 na B-01 perde o aviso dela (medido no replay de 27/11).
 
-### 7.5 Perfis: 19 na D2 e TAG23 em 12–13/11 (decisão de 02/12)
+### 7.5 Perfis: 19 na D2 e TAG23 com o perfil da c27 (decisão de 02/12)
 
 As medições (`c27`) usaram os perfis antigos (30/10 na TAG22–TAG33; 10/11 nas outras). Medido no replay em 01/12, só trocando os perfis das 20 pelos da D2 (`dados/27_2/demo_0712/perfis_d2_20261201_151408`; script pré-registrado):
 
@@ -199,10 +199,11 @@ Em 27/11, o aumento está dentro das falhas 11 e 08: TAG25 +25, TAG33 +24, TAG23
 
 **Madrugada de 01/12 17:30 → 02/12 09:00** (931 min, todos sem falha; script pré-registrado `rodar_tag23_noite.py`, CSV `dados/cp300_0212.csv`): falsos **5,8 → 7,8 /h** no total (90 → 121). A diferença é quase toda da **TAG23: 1,0 → 3,0 /h** (16 → 47), também de noite (22:00–06:00: 2 → 13). A TAG26 fica em ~2 /h nos dois (31 → 30); as outras não mudam ou mudam em 1 ou 2.
 
-- [x] **Decisão da responsável (02/12):** as 19 na D2; a **TAG23 treinada em 12/11 15:00 → 13/11 15:00**.
-  - Esse **não** é o perfil da TAG23 na `c27` (lá é o de 30/10, σ 71,3, 202 registros). O de 12–13/11 (`dados/27_2/cand_1215_1315.json`, σ 56,6, 1.435 registros) fica perto do da D2 (σ 53,6). **Não medido ainda** na madrugada.
-  - Medição pré-registrada em 02/12 para a madrugada de **02/12 17:30 → 03/12 09:00**, "19 na D2 + TAG23 em 12–13/11" × `c27`: `dados/27_2/demo_0712/rodar_tag23_noite_0312.py` (hashes em `tag23_noite_0312.sha256`; perfis em `perfis_mix_0212/perfis_mix.json`). Exportar depois das 09:01 de 03/12 com o comando do cabeçalho do script, com o Bridge aberto. Resultado: `________`
-- [ ] Antes do ensaio: a tela de treino aceita 12/11 15:00 → 13/11 15:00 para a TAG23 (o `VITE_PERIODO_VALIDADO` é o da D2), e o Bridge ainda devolve o histórico de 12–13/11. Se não der: `________`
+- [x] **Decisão da responsável (02/12, corrigida no mesmo dia):** as 19 na D2; a **TAG23 com o perfil que a `c27` usou** (30/10, σ 71,3). A primeira versão (TAG23 em 12/11 15:00 → 13/11 15:00) foi trocada antes de rodar.
+  - **Período exato:** o treino de 30/10 foi o de "últimas 24 h" às 15:22:03, ou seja 29/10 15:22:03 → 30/10 15:22. O Bridge **ainda devolve** esse histórico: 30/10 10:54 a 15:21, 230 pontos, TAG73 = 0 (lido em 02/12).
+  - **Reproduzido:** o `SimularPerfilPorPeriodo` de produção nesse período dá **todos os campos iguais** aos do perfil da `c27` (média 1346,80; σ 71,28; 230 → 202 pontos; 28 removidos; deadband 21; confiança 75). Com fim 15:22:03 entra o ponto das 15:22 (231): média 1346,92, σ 71,12. Evidência em `dados/27_2/demo_0712/perfil_tag23_3010/`.
+  - ⚠ **Bloqueio na tela:** a prévia pela API (`POST /api/tags/treinar-perfil` com início e fim, sem gravar; IAApi num banco descartável) responde **400: "O período tem 231 pontos; o mínimo é 720."** Sem prévia não há gravação pela tela. Para gravar pela tela seria preciso `TreinoPerfil:LimitesPorCliente:PK2:PontosMinimos` ≤ 230, que é mudança de configuração e de trava do treino, **não feita, depende de decisão**. Decisão: `________`
+  - Medição pré-registrada (refeita em 02/12, antes de existir o dado) para a madrugada de **02/12 17:30 → 03/12 09:00**, "19 na D2 + TAG23 com o perfil da `c27`" × `c27`: `dados/27_2/demo_0712/rodar_tag23_noite_0312.py` (hashes em `tag23_noite_0312.sha256`; perfis em `perfis_mix_c27_0212/perfis_mix.json`). Exportar depois das 09:01 de 03/12 com o comando do cabeçalho do script, com o Bridge aberto. Resultado: `________`
 
 ## 8. Injeção de uma falha ao vivo
 
