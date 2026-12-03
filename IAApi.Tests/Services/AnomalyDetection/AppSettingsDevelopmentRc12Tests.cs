@@ -78,6 +78,17 @@ public class AppSettingsDevelopmentRc12Tests
         Assert.Equal(2 + 44, acrescentadas.Count);
     }
 
+    [Fact]
+    public void HistoricoPeriodoIncluiFim_LigadaSoNoDevelopment_ODaDemo()
+    {
+        // BACKLOG 41.B: o Subir-Demo sobe a API em Development; fora dele, a chave fica desligada.
+        var baseConfig = new ConfigurationBuilder().AddJsonFile(Arquivo("appsettings.json"), optional: false).Build();
+
+        Assert.False(BridgeHistoricoService.LerHistoricoPeriodoIncluiFim(baseConfig));
+        Assert.True(BridgeHistoricoService.LerHistoricoPeriodoIncluiFim(Configuracao("Development")));
+        Assert.Equal(baseConfig["Bridge:BaseUrl"], Configuracao("Development")["Bridge:BaseUrl"]);
+    }
+
     /// <summary>Mesma ordem do host da API: appsettings.json e depois appsettings.{ambiente}.json (opcional).</summary>
     private static IConfiguration Configuracao(string ambiente) =>
         new ConfigurationBuilder()
