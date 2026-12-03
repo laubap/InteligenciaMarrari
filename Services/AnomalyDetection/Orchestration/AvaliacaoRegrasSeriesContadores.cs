@@ -34,6 +34,22 @@ public sealed record AvaliacaoRegraSeriesSituacao(
     int? RelacoesCadastradas,
     int? RelacoesAplicaveisNaUltima);
 
+/// <summary>Corpo do GET api/relacoes-tags/{cliente}/status (contrato da tela).</summary>
+public sealed record StatusRegrasSeries(string Desde, IReadOnlyList<ItemStatusRegraSeries> Itens);
+
+/// <summary>Um item do status: uma tag prevista com relação, ou o nível de um balanço.</summary>
+public sealed record ItemStatusRegraSeries(
+    string Tipo,
+    string TagPrevista,
+    long Avaliadas,
+    long NaoAvaliaveis,
+    string? UltimaAvaliacao,
+    string? UltimoResultado,
+    string? UltimoMotivo,
+    string? UltimoDetalhe,
+    int RelacoesAplicaveis,
+    int RelacoesTotal);
+
 /// <summary>
 /// BACKLOG 41.B: contadores em memória e log de "avaliada / não avaliável
 /// (motivo)" das regras de relação entre tags e de balanço de massa, por
@@ -64,6 +80,42 @@ public sealed class AvaliacaoRegrasSeriesContadores
     /// resumo.
     /// </summary>
     public bool LogarCadaAvaliacao { get; init; } = true;
+
+    /// <summary>Quando os contadores começaram (a API ligou). Horário local.</summary>
+    public DateTime Desde { get; init; } = DateTime.Now;
+
+    /// <summary>
+    /// GET api/relacoes-tags/{cliente}/status: um item por tag e regra
+    /// (relação ou balanço) do cliente, no contrato da tela (datas locais,
+    /// sem fuso). Motivo e detalhe só quando a última leitura foi não
+    /// avaliável. Balanço: 1 de 1 aplicável quando avaliado.
+    /// </summary>
+    public StatusRegrasSeries Status(string clienteId) =>
+        new(
+            Texto(Desde)!,
+            Situacoes()
+                .Where(s => string.Equals(s.ClienteId, clienteId, StringComparison.OrdinalIgnoreCase))
+                .Select(s =>
+                {
+                    var balanco = s.Detector == DetectorBalanco;
+                    var total = balanco ? 1 : s.RelacoesCadastradas ?? 0;
+                    var aplicaveis = !s.UltimaFoiAvaliada ? 0 : balanco ? 1 : s.RelacoesAplicaveisNaUltima ?? total;
+                    return new ItemStatusRegraSeries(
+                        balanco ? "balanco" : "relacao",
+                        s.TagName,
+                        s.Avaliadas,
+                        s.NaoAvaliaveis,
+                        Texto(s.UltimaLeitura),
+                        s.UltimaFoiAvaliada ? "avaliada" : "nao_avaliavel",
+                        s.UltimaFoiAvaliada ? null : s.UltimoMotivo,
+                        s.UltimaFoiAvaliada ? null : s.UltimoDetalhe,
+                        aplicaveis,
+                        total);
+                })
+                .ToList());
+
+    private static string? Texto(DateTime? instante) =>
+        instante?.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
 
     /// <summary>
     /// Registra a leitura para cada regra de séries que a tag tem. Não lança.

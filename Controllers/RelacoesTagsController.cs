@@ -1,3 +1,4 @@
+using IAApi.Services.AnomalyDetection.Orchestration;
 using Microsoft.AspNetCore.Mvc;
 
 // BACKLOG 45 (plano 45.P): relação entre tags.
@@ -12,13 +13,32 @@ public class RelacoesTagsController : ControllerBase
 {
     private readonly RelacaoTagsCalibracaoService _calibracao;
     private readonly RelacaoTagsGravacaoService _gravacao;
+    private readonly AvaliacaoRegrasSeriesContadores? _contadores;
 
     public RelacoesTagsController(
         RelacaoTagsCalibracaoService calibracao,
-        RelacaoTagsGravacaoService gravacao)
+        RelacaoTagsGravacaoService gravacao,
+        AvaliacaoRegrasSeriesContadores? contadores = null)
     {
         _calibracao = calibracao;
         _gravacao = gravacao;
+        _contadores = contadores;
+    }
+
+    [HttpGet("{clienteId}/status")]
+    // Endpoint: GET /api/relacoes-tags/{clienteId}/status
+    // BACKLOG 41.B: situação ao vivo das relações e do balanço do cliente,
+    // pelos contadores em memória (zeram quando a API reinicia). Só leitura.
+    // 200 { desde, itens: [ { tipo, tagPrevista, avaliadas, naoAvaliaveis,
+    // ultimaAvaliacao, ultimoResultado, ultimoMotivo, ultimoDetalhe,
+    // relacoesAplicaveis, relacoesTotal } ] }; sem contadores, itens vazio.
+    public IActionResult Status(string clienteId)
+    {
+        if (string.IsNullOrWhiteSpace(clienteId))
+            return BadRequest(new { erro = "clienteId é obrigatório." });
+
+        var contadores = _contadores ?? new AvaliacaoRegrasSeriesContadores();
+        return Ok(contadores.Status(clienteId));
     }
 
     [HttpGet("{clienteId}")]
