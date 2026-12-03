@@ -89,19 +89,21 @@ Versão de 30/11/2026, com as injeções manuais de 27/11 (05, 08, 09 e 11) e a 
 
 ### ★ Caso principal de previsão da demo: 03 ao vivo em 02/12, até o desarme das bombas
 
-**A IA alarmou 24 min antes de o CLP desarmar as bombas (22 min pela regra do placar), com a falha ainda a 186 ‰ e sem nenhum alarme do CLP antes do desarme.** Ensaio ao vivo no simulador, com a configuração da demo: as 20 tags treinadas pela tela na D2 às 15:38:44, mesmo dia.
+**IA 24 min antes da parada (primeiro alarme ao vivo 17:11, desarme 17:35), com a falha ainda a 186 ‰ e sem nenhum alarme do CLP antes do desarme.** Ensaio ao vivo no simulador, com a configuração da demo: as 20 tags treinadas pela tela na D2 às 15:38:44, mesmo dia.
 
 | Horário (02/12) | O que aconteceu | Fonte |
 |---|---|---|
 | **17:05** | Falha 03 (filtro de sucção entupindo) injetada no slot A (TAG61 = 3, TAG73 = 1). Força 6 ‰, subindo 30 ‰ por minuto. Sem cancelamento (W09 = 2, "Cancelar Todas", não foi enviado), a falha rodou até 17:44 | `cp300_0212_tarde.csv` |
 | **17:11** | **1º alarme da IA:** TAG23 (pressão de sucção) com **1253 mbar** (~1335 antes da falha), pela taxa de variação. Força 186 ‰ | log da API (`iaapi_20261202_150925.log`) |
-| **17:13** | **Alarme firme pela regra do placar** (≥ 3 min seguidos, confirmado às 17:15). Força 246 ‰. A partir de 17:15, também Z-Score e MAD | replay `excl` da validação 2c, igual ao log ao vivo em 1480 de 1480 decisões |
+| **17:13** | **Alarme contínuo** (≥ 3 min seguidos, confirmado às 17:15). Força 246 ‰. A partir de 17:15, também Z-Score e MAD | replay `excl` da validação 2c, igual ao log ao vivo em 1480 de 1480 decisões |
 | 17:10–17:34 | CLP sem nenhum alarme ativo (TAG49 = 0) | `cp300_0212_tarde_clp.csv`, `cp300_0212_queda_bombas.csv` |
 | **17:34** | TAG23 com **56 mbar** (o trip por baixa sucção do CLP é < 350 mbar) | `cp300_0212_queda_bombas.csv` |
 | **17:35** | **CLP desarma B-01 e B-02** (TAG42 = TAG43 = 4, "Falha"). TAG48 = 2 (último alarme: "Falha Bomba B-02"), TAG49 = 2 alarmes ativos. **Sem o alarme 10** ("Pressão de Sucção Baixa") | `cp300_0212_queda_bombas.csv` |
 | 17:44 | Último minuto com a falha ativa (17:45: TAG61 = TAG73 = 0). As bombas ficaram em Falha a noite toda, sem rearme | `cp300_0212_queda_bombas.csv`, `cp300_0312.csv` |
 
-- **Antecedência sobre o desarme:** 24 min a partir do 1º alarme (17:11 → 17:35); 22 min pela regra do placar (17:13 → 17:35).
+- **Antecedência sobre o desarme:** 24 min, do primeiro alarme ao vivo (17:11) ao desarme (17:35).
+- **O placar formal NÃO conta esta rodada:** a TAG23 alarmou com a falha 27 (sensor de sucção saturado, 16:39–16:48) nos 20 min anteriores à injeção da 03, e o placar exclui a tag que já alarmava antes da falha (`tags_excluidas_alarme_antes` TAG23 = 4 min; medição 41.B de 03/12). A 03 desta rodada entra na demo como caso ao vivo, não como detecção do placar.
+- **Lição para a demo:** injetar a 03 sem nenhuma falha nos 20 min anteriores, para a rodada valer também no placar.
 - **A parada da B-01 às 17:11 (volta às 17:20) foi ciclo normal** (TAG42 de 2 para 0, sem passar por 4), e não explica o alarme. A TAG23 usa a média estatística global (não depende do estado das bombas), o replay deu o mesmo alarme com e sem o estado do minuto, e a pressão continuou caindo depois que a B-01 voltou (874 mbar às 17:20, 56 às 17:34).
 - **Ressalvas:** simulador, não planta real; uma rodada só. O CLP mostra só o **último** alarme (TAG48); que o 2º alarme ativo às 17:35 seja o 01 ("Falha Bomba B-01") é inferência. O desarme por baixa sucção é compatível com o dado (56 mbar às 17:34), mas o CLP registrou falha de bomba, não o código 10. Na mesma tarde, a 27 (sensor de sucção saturado, 16:39–16:48) foi alarmada pelo próprio CLP (código 18, "Falha de Sensor (Fora de Faixa)").
 
