@@ -18,6 +18,41 @@ public class BridgeHistoricoService : IHistoricoService
     private readonly HttpClient _httpClient;
     private readonly IConfiguration _configuration;
 
+    /// <summary>
+    /// BACKLOG 41.B: o <c>GET /historico?inicio&amp;fim</c> do Bridge devolve
+    /// [inicio, fim) — o ponto do minuto <c>fim</c> não vem (confirmado com
+    /// GETs em 02/12/2026). Ligada, a consulta por período pede ao Bridge
+    /// <c>fim + <see cref="MargemFimMinutos"/></c> e o filtro de
+    /// <see cref="DentroDoPeriodo"/> descarta qualquer ponto depois de
+    /// <c>fim</c>: o período fica [inicio, fim], como o código e o replay
+    /// supõem. Desligada (padrão), a consulta é a de sempre.
+    /// </summary>
+    public const string ChaveHistoricoPeriodoIncluiFim = "Bridge:HistoricoPeriodoIncluiFim";
+
+    /// <summary>BACKLOG 41.B: quanto além do fim a consulta pede ao Bridge.</summary>
+    public const int MargemFimMinutos = 1;
+
+    /// <summary>BACKLOG 41.B: a chave; ausente ou inválida = desligada.</summary>
+    public static bool LerHistoricoPeriodoIncluiFim(IConfiguration configuration) =>
+        bool.TryParse(configuration?[ChaveHistoricoPeriodoIncluiFim], out var ligada) && ligada;
+
+    /// <summary>
+    /// BACKLOG 41.B: o fim enviado ao Bridge. Compartilhado com o replay
+    /// (<c>tools/Cp300OfflineReplay</c>), que espelha o Bridge com
+    /// <c>--historico-periodo-fim-exclusivo</c>.
+    /// </summary>
+    public static DateTime FimPedidoAoBridge(DateTime fim, bool incluiFim) =>
+        incluiFim && fim < DateTime.MaxValue.AddMinutes(-MargemFimMinutos)
+            ? fim.AddMinutes(MargemFimMinutos)
+            : fim;
+
+    /// <summary>
+    /// O período devolvido ao chamador: [inicio, fim]. Nenhum ponto depois
+    /// de <paramref name="fim"/> entra, com ou sem a chave.
+    /// </summary>
+    public static bool DentroDoPeriodo(DateTime dataHora, DateTime inicio, DateTime fim) =>
+        dataHora >= inicio && dataHora <= fim;
+
     public BridgeHistoricoService(IConfiguration configuration,
         PerformanceDiagnostics? performanceDiagnostics = null)
     {
@@ -124,8 +159,13 @@ public class BridgeHistoricoService : IHistoricoService
                 CultureInfo.InvariantCulture
             );
 
+        // BACKLOG 41.B: com a chave ligada, o Bridge recebe fim + margem (ele
+        // exclui o próprio fim); o filtro abaixo continua cortando em fim.
+        var incluiFim = LerHistoricoPeriodoIncluiFim(_configuration);
+        var fimPedido = FimPedidoAoBridge(fim, incluiFim);
+
         var fimFormatado =
-            fim.ToString(
+            fimPedido.ToString(
                 "O",
                 CultureInfo.InvariantCulture
             );
@@ -146,6 +186,13 @@ public class BridgeHistoricoService : IHistoricoService
         Console.WriteLine(
             $"Fim: {fim:yyyy-MM-dd HH:mm:ss}"
         );
+        if (fimPedido != fim)
+        {
+            Console.WriteLine(
+                $"Fim pedido ao Bridge: {fimPedido:yyyy-MM-dd HH:mm:ss} " +
+                $"({ChaveHistoricoPeriodoIncluiFim} ligada; pontos depois do fim descartados)"
+            );
+        }
         Console.WriteLine($"URL: {url}");
         Console.WriteLine("================================");
 
@@ -158,14 +205,14 @@ public class BridgeHistoricoService : IHistoricoService
         );
 
         /*
-         * O Bridge já consulta o período exato.
-         * Mesmo assim, este filtro final protege contra algum registro
-         * retornado fora dos limites ou com valor inválido.
+         * O Bridge consulta [inicio, fimPedido).
+         * Este filtro final corta em fim (BACKLOG 41.B: com a chave ligada,
+         * descarta o que veio depois do minuto pedido) e protege contra algum
+         * registro retornado fora dos limites ou com valor inválido.
          */
         var resultado = historico
             .Where(leitura =>
-                leitura.DataHora >= inicio
-                && leitura.DataHora <= fim
+                DentroDoPeriodo(leitura.DataHora, inicio, fim)
                 && !float.IsNaN(leitura.Valor)
                 && !float.IsInfinity(leitura.Valor)
             )

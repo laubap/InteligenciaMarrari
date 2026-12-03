@@ -274,6 +274,78 @@ public sealed partial class Cp300OfflineReplayTests : IDisposable
     }
 
     [Fact]
+    public async Task Regime_ComPeriodoFimExclusivo_UsaOEstadoDoMinutoAnterior_ComoOBridgeReal()
+    {
+        // BACKLOG 41: o Bridge real devolve [inicio, fim). O regime pede fim = t,
+        // entao o ponto t do componente fica de fora e vale o estado de t - 1.
+        // Trocas de estado (blocos de 15 min) dentro do replay: 02:00, 02:15, 02:30, 02:45.
+        var input = WriteRegimeCsv();
+        var regimes = Cp300Replay.ParseRegimes(["TAG30=TAG43"]);
+        var inclusivo = Path.Combine(_root, $"regime-incl-{Guid.NewGuid():N}.csv");
+        var exclusivo = Path.Combine(_root, $"regime-excl-{Guid.NewGuid():N}.csv");
+        var logExcl = new StringWriter();
+
+        await Cp300Replay.RunAsync(Options(input, inclusivo, tags: ["TAG30"], regimes: regimes));
+        var summary = await Cp300Replay.RunAsync(Options(input, exclusivo, tags: ["TAG30"], regimes: regimes) with
+        {
+            HistoricoPeriodoFimExclusivo = true,
+            Log = logExcl
+        });
+        var rowsIncl = ReadOutput(inclusivo);
+        var rowsExcl = ReadOutput(exclusivo);
+
+        Assert.Equal(60, summary.Leituras);
+        Assert.Equal(0, summary.LeiturasComErro);
+        Assert.Contains("Historico por periodo: fim exclusivo", logExcl.ToString());
+        Assert.Equal(rowsIncl.Select(At), rowsExcl.Select(At));
+        Assert.All(rowsExcl, r =>
+        {
+            Assert.Equal("OperationalRegime", r["origem_baseline"]);
+            Assert.Equal(EstadoRegime(At(r).AddMinutes(-1)), D(r["valor_regime"]));
+        });
+
+        // A saida tem uma linha por detector e leitura: um minuto aparece varias vezes.
+        var trocas = rowsExcl.Where(r => EstadoRegime(At(r)) != EstadoRegime(At(r).AddMinutes(-1))).Select(At).Distinct().ToList();
+        Assert.Equal([T, T.AddMinutes(15), T.AddMinutes(30), T.AddMinutes(45)], trocas);
+
+        // So os minutos de troca mudam de estado; nos outros, o regime e o mesmo nos dois modos.
+        for (var i = 0; i < rowsIncl.Count; i++)
+        {
+            var t = At(rowsIncl[i]);
+            if (trocas.Contains(t))
+                Assert.NotEqual(rowsIncl[i]["valor_regime"], rowsExcl[i]["valor_regime"]);
+            else
+                Assert.Equal(rowsIncl[i]["valor_regime"], rowsExcl[i]["valor_regime"]);
+        }
+    }
+
+    [Fact]
+    public async Task Regime_FimExclusivo_ComCorrecaoA_VoltaAoEstadoDoMinutoDaLeitura()
+    {
+        // Tarefa 41, correcao A: com o Bridge de fim exclusivo e a chave
+        // IncluirMinutoDaLeitura, o regime ve o minuto t de novo; a saida fica
+        // igual a do replay inclusivo (sem as duas flags).
+        var input = WriteRegimeCsv();
+        var regimes = Cp300Replay.ParseRegimes(["TAG30=TAG43"]);
+        var inclusivo = Path.Combine(_root, $"regime-incl-{Guid.NewGuid():N}.csv");
+        var corrigido = Path.Combine(_root, $"regime-excl-a-{Guid.NewGuid():N}.csv");
+        var log = new StringWriter();
+
+        await Cp300Replay.RunAsync(Options(input, inclusivo, tags: ["TAG30"], regimes: regimes));
+        await Cp300Replay.RunAsync(Options(input, corrigido, tags: ["TAG30"], regimes: regimes) with
+        {
+            HistoricoPeriodoFimExclusivo = true,
+            RegimeIncluiMinutoDaLeitura = true,
+            Log = log
+        });
+
+        Assert.Contains("IncluirMinutoDaLeitura ligada", log.ToString());
+        var rows = ReadOutput(corrigido);
+        Assert.All(rows, r => Assert.Equal(EstadoRegime(At(r)), D(r["valor_regime"])));
+        Assert.Equal(File.ReadAllText(inclusivo), File.ReadAllText(corrigido));
+    }
+
+    [Fact]
     public async Task Regime_RecusaRotuloComoTagDeRegime_ETagDeSiMesma()
     {
         var input = WriteRegimeCsv();

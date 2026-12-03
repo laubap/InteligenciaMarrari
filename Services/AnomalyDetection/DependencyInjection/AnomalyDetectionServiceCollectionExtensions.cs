@@ -175,6 +175,12 @@ public static IServiceCollection AddOperationalRegimeServices(
     IAApi.Services.AnomalyDetection.Orchestration
         .SeriesRegrasService>();
 
+    // BACKLOG 41.B: contadores em memória de relação/balanço avaliados (uma
+    // instância por API, para a futura consulta da tela).
+    services.AddSingleton<
+    IAApi.Services.AnomalyDetection.Orchestration
+        .AvaliacaoRegrasSeriesContadores>();
+
     
 
     return services;

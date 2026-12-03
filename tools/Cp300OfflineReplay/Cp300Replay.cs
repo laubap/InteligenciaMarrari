@@ -78,6 +78,37 @@ public sealed record Cp300ReplayOptions
     public bool HistoricoIncluiLeituraAtual { get; init; }
 
     /// <summary>
+    /// Se true, a consulta por periodo (BuscarHistoricoPorPeriodo) devolve
+    /// [inicio, fim), como o GET /historico?inicio&amp;fim do Bridge real
+    /// (confirmado em 02/12/2026; BACKLOG 41). Padrao false: [inicio, fim],
+    /// o comportamento historico do replay. Nao muda BuscarHistorico (horas).
+    /// </summary>
+    public bool HistoricoPeriodoFimExclusivo { get; init; }
+
+    /// <summary>
+    /// Liga Bridge:HistoricoPeriodoIncluiFim (BACKLOG 41.B) na fonte do replay,
+    /// com a mesma funcao do BridgeHistoricoService: a consulta por periodo pede
+    /// fim + 1 min e descarta o que passar de fim. Com
+    /// --historico-periodo-fim-exclusivo, o periodo volta a ser [inicio, fim].
+    /// Padrao false: fonte como antes.
+    /// </summary>
+    public bool HistoricoPeriodoIncluiFim { get; init; }
+
+    /// <summary>
+    /// BACKLOG 41.B: no fim do log, uma linha por tag com relacao entre tags ou
+    /// balanco de massa: avaliadas, nao avaliaveis e ultimo motivo (os mesmos
+    /// contadores da API). Padrao false: log como antes.
+    /// </summary>
+    public bool ContadoresRelacaoBalanco { get; init; }
+
+    /// <summary>
+    /// Liga AnomalyDetection:RegimeOperacional:IncluirMinutoDaLeitura (correcao A
+    /// da tarefa 41) no provider de regime da producao e do detalhamento.
+    /// Padrao false: provider construido exatamente como antes.
+    /// </summary>
+    public bool RegimeIncluiMinutoDaLeitura { get; init; }
+
+    /// <summary>
     /// Liga a chave AnomalyDetection:HistoricoCausal (P31) na preparacao de
     /// producao e na do detalhamento, com a tolerancia padrao. Sem
     /// --historico-inclui-atual o CSV ja serve so pontos anteriores a leitura,
@@ -531,7 +562,15 @@ public static class Cp300Replay
                       $"Persist={detectionOptions.PersistenceWeight} LevelShift={detectionOptions.LevelShiftWeight} " +
                       $"Limiar={detectionOptions.EnsembleThreshold} | Isolation Forest: desligado");
 
-        var history = new CsvHistorySource(dataset.Readings, horasHistorico, options.HistoricoIncluiLeituraAtual);
+        // Linha so com a opcao ligada: sem ela, o log fica identico ao de antes (Compare-Replay).
+        if (options.HistoricoPeriodoFimExclusivo)
+            log.WriteLine("Historico por periodo: fim exclusivo [inicio, fim), como o Bridge real (BACKLOG 41).");
+        if (options.HistoricoPeriodoIncluiFim)
+            log.WriteLine("Historico por periodo: Bridge:HistoricoPeriodoIncluiFim ligada (pede fim + 1 min, descarta o que passar de fim; BACKLOG 41.B).");
+        if (options.RegimeIncluiMinutoDaLeitura)
+            log.WriteLine("Regime: AnomalyDetection:RegimeOperacional:IncluirMinutoDaLeitura ligada (correcao A, BACKLOG 41).");
+        var history = new CsvHistorySource(dataset.Readings, horasHistorico, options.HistoricoIncluiLeituraAtual,
+            options.HistoricoPeriodoFimExclusivo, options.HistoricoPeriodoIncluiFim);
 
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
@@ -738,14 +777,17 @@ public static class Cp300Replay
         }
 
         var regimeCombinadoCliente = regimeCombinado ? clienteId : null;
+        // BACKLOG 41.B: os contadores da API, sem linha por leitura (resumo no fim, com a opcao).
+        var contadoresRegras = new AvaliacaoRegrasSeriesContadores { LogarCadaAvaliacao = false };
         var production = BuildPredictionService(db, history, detectionOptions, regimes.Count > 0, options.HistoricoCausal,
-            regimeCombinadoCliente, valorCongelado, evidencias, regrasChaves);
+            regimeCombinadoCliente, valorCongelado, evidencias, regrasChaves, options.RegimeIncluiMinutoDaLeitura,
+            contadoresRegras);
         // Detalhamento: as mesmas regras que o PredictionService le.
         var detailContext = new PredictionContextLoader(db, new ProcessoAnaliseService(db), regrasChaves);
         // Detalhamento: mesmas classes de producao, instancias separadas, sobre
         // o mesmo DetectorInput. A decisao oficial continua vindo do PredictionService.
         var detailPreparation = BuildPreparation(db, history, regimes.Count > 0, options.HistoricoCausal,
-            regimeCombinadoCliente);
+            regimeCombinadoCliente, options.RegimeIncluiMinutoDaLeitura);
         var detailEnsemble = BuildEnsemble(detectionOptions, valorCongelado, evidencias);
         var detailSeries = new SeriesRegrasService(history, regrasChaves);
         var resolver = new TagBehaviorProfileResolver();
@@ -838,6 +880,14 @@ public static class Cp300Replay
         };
         log.WriteLine($"Leituras: {leituras} | Anomalias: {anomalias} | Erros: {erros} | " +
                       $"Divergencias: {divergencias} | Valores descartados no CSV: {dataset.DiscardedValues}");
+        if (options.ContadoresRelacaoBalanco)
+        {
+            var situacoes = contadoresRegras.Situacoes();
+            if (situacoes.Count == 0)
+                log.WriteLine("Contadores de relacao/balanco: nenhuma tag com relacao entre tags ou balanco de massa.");
+            foreach (var situacao in situacoes)
+                log.WriteLine(AvaliacaoRegrasSeriesContadores.Resumo(situacao));
+        }
         return summary;
     }
 
@@ -1169,7 +1219,7 @@ public static class Cp300Replay
     /// </summary>
     private static PredictionDetectionPreparationService BuildPreparation(
         AppDbContext db, CsvHistorySource history, bool comRegime, bool historicoCausal,
-        string? regimeCombinadoCliente)
+        string? regimeCombinadoCliente, bool regimeIncluiMinuto)
     {
         var causal = historicoCausal
             ? Options.Create(new HistoricoCausalOptions { Habilitado = true })
@@ -1183,8 +1233,12 @@ public static class Cp300Replay
             new TagProfileStatisticsCalculator(new HistoricoLimpezaService()));
         // Sem --regime-combinado: provider construido exatamente como antes
         // (chave desligada, lista de tags proibidas vazia).
+        // Correcao A (tarefa 41) so com --regime-inclui-minuto-leitura; sem ela, como antes.
         var provider = regimeCombinadoCliente is null
-            ? new OperationalRegimeBaselineProvider(db, history, baselineService)
+            ? regimeIncluiMinuto
+                ? new OperationalRegimeBaselineProvider(db, history, baselineService,
+                    Options.Create(new OperationalRegimeForbiddenTagsOptions { IncluirMinutoDaLeitura = true }))
+                : new OperationalRegimeBaselineProvider(db, history, baselineService)
             : new OperationalRegimeBaselineProvider(
                 db,
                 history,
@@ -1195,7 +1249,8 @@ public static class Cp300Replay
                     TagsProibidasPorCliente = new Dictionary<string, List<string>>
                     {
                         [regimeCombinadoCliente] = Enumerable.Range(60, 22).Select(n => $"TAG{n}").ToList()
-                    }
+                    },
+                    IncluirMinutoDaLeitura = regimeIncluiMinuto
                 }),
                 Options.Create(new RegimeCombinadoOptions { Habilitado = true }));
         return new PredictionDetectionPreparationService(history, provider, historicoCausal: causal);
@@ -1348,7 +1403,8 @@ public static class Cp300Replay
     private static PredictionService BuildPredictionService(
         AppDbContext db, CsvHistorySource history, AnomalyDetectionOptions options, bool comRegime,
         bool historicoCausal, string? regimeCombinadoCliente, ValorCongeladoOptions? valorCongelado,
-        EvidenciasDeRegra evidencias, IAApi.Services.AnomalyDetection.RegrasTag.RegrasTagChaves regrasChaves)
+        EvidenciasDeRegra evidencias, IAApi.Services.AnomalyDetection.RegrasTag.RegrasTagChaves regrasChaves,
+        bool regimeIncluiMinuto, AvaliacaoRegrasSeriesContadores contadoresRegras)
     {
         var ensemble = BuildEnsemble(options, valorCongelado, evidencias);
         var interpretation = new PredictionInterpretationService(
@@ -1378,11 +1434,12 @@ public static class Cp300Replay
         return new PredictionService(
             new PredictionContextLoader(db, new ProcessoAnaliseService(db), regrasChaves),
             postDecision, finalization, decision,
-            BuildPreparation(db, history, comRegime, historicoCausal, regimeCombinadoCliente),
+            BuildPreparation(db, history, comRegime, historicoCausal, regimeCombinadoCliente, regimeIncluiMinuto),
             multivariateShadowRuntimeCoordinator: null,
             // BACKLOG 44 e 45: series das regras pelo historico do CSV (sem balanco
             // nem relacao lidos, nada e consultado).
-            seriesRegras: new SeriesRegrasService(history, regrasChaves));
+            seriesRegras: new SeriesRegrasService(history, regrasChaves),
+            avaliacaoRegrasSeries: contadoresRegras);
     }
 
     private static void FillDetail(
@@ -1676,12 +1733,16 @@ internal static class Cp300Csv
 /// <summary>
 /// IHistoricoService offline. BuscarHistorico devolve a janela de
 /// HorasHistorico horas que termina no relogio atual (a leitura em replay),
-/// imitando GET /historico?horas=N do Bridge.
+/// imitando GET /historico?horas=N do Bridge. BuscarHistoricoPorPeriodo serve
+/// [inicio, fim] por padrao; com periodoFimExclusivo, [inicio, fim), como o
+/// GET /historico?inicio&amp;fim do Bridge real (BACKLOG 41).
 /// </summary>
 internal sealed class CsvHistorySource(
     IReadOnlyDictionary<string, LeituraBruta[]> readings,
     int horas,
-    bool incluiLeituraAtual) : IHistoricoService
+    bool incluiLeituraAtual,
+    bool periodoFimExclusivo = false,
+    bool periodoIncluiFim = false) : IHistoricoService
 {
     public DateTime Clock { get; set; }
 
@@ -1693,7 +1754,14 @@ internal sealed class CsvHistorySource(
 
     public List<LeituraBruta> BuscarHistoricoPorPeriodo(
         string clienteId, string tagName, DateTime inicio, DateTime fim)
-        => Slice(tagName, inicio, fim, inclusiveEnd: true);
+    {
+        // BACKLOG 41.B: a mesma regra do BridgeHistoricoService (fim pedido e corte em fim).
+        var fimPedido = BridgeHistoricoService.FimPedidoAoBridge(fim, periodoIncluiFim);
+        var pontos = Slice(tagName, inicio, fimPedido, inclusiveEnd: !periodoFimExclusivo);
+        return periodoIncluiFim
+            ? pontos.Where(p => BridgeHistoricoService.DentroDoPeriodo(p.DataHora, inicio, fim)).ToList()
+            : pontos;
+    }
 
     private List<LeituraBruta> Slice(string tag, DateTime inicio, DateTime fim, bool inclusiveEnd)
     {

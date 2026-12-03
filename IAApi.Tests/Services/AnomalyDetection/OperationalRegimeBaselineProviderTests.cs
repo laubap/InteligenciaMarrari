@@ -737,7 +737,8 @@ public class OperationalRegimeBaselineProviderTests
     private static async Task<(SqliteConnection Connection, AppDbContext Context)> SeedRc8Async(
         bool comComponentes,
         string? mapaComponente1 = "2:2;*:0",
-        string tagComponente3 = "TAG46")
+        string tagComponente3 = "TAG46",
+        int lagMinutos = 1)
     {
         var connection = new SqliteConnection("DataSource=:memory:");
         await connection.OpenAsync();
@@ -758,7 +759,7 @@ public class OperationalRegimeBaselineProviderTests
                 TagRegime = "TAG42",
                 MapaEstados = mapaComponente1,
                 Ativo = true,
-                LagMinutos = 1,
+                LagMinutos = lagMinutos,
                 ToleranciaAlinhamentoMinutos = 2,
                 ToleranciaEstado = 0.001,
                 MinimoAmostrasPorRegime = 10
@@ -1286,6 +1287,205 @@ public class OperationalRegimeBaselineProviderTests
         Assert.Null(result.BaselineEfetivo.RegimeValue);
     }
 
+    // ===== Tarefa 41, correção A: IncluirMinutoDaLeitura =====
+    //
+    // Lag 0 e tolerância 2, como no PK2. Leitura de TAG29 às 00:30.
+    // TAG42 = 2 e TAG46 = 450 sempre; TAG43 = 0 em 00:00..00:11, 2 em
+    // 00:12..00:29, 0 em 00:30 (troca no minuto da leitura) e 2 em 00:31
+    // (ponto posterior à leitura: nunca pode entrar).
+    // Targets 00:01..00:29: ~50 com TAG43 = 0 (11) e ~100 com TAG43 = 2 (18).
+
+    private static readonly DateTime LeituraT41 = Utc(0, 30);
+
+    private static float EstadoT41(int minute) =>
+        minute <= 11 || minute == 30 ? 0f : 2f;
+
+    private static List<LeituraBruta> TargetT41() =>
+        Enumerable.Range(1, 29)
+            .Select(minute => new LeituraBruta
+            {
+                DataHora = Utc(0, minute),
+                Valor = (EstadoT41(minute) == 0f ? 50f : 100f) + (minute % 3) * 0.5f
+            })
+            .ToList();
+
+    private static FakeHistoricoService HistoricoT41(bool fimExclusivo, string tagQueTroca = "TAG43")
+    {
+        List<LeituraBruta> Serie(Func<int, float> valor) =>
+            Enumerable.Range(0, 32)
+                .Select(minute => new LeituraBruta { DataHora = Utc(0, minute), Valor = valor(minute) })
+                .ToList();
+
+        var historico = new FakeHistoricoService { FimExclusivo = fimExclusivo };
+        historico.PeriodHistoryByTag["TAG42"] = Serie(_ => 2f);
+        historico.PeriodHistoryByTag["TAG43"] = Serie(_ => 2f);
+        historico.PeriodHistoryByTag["TAG46"] = Serie(_ => 450f);
+        historico.PeriodHistoryByTag[tagQueTroca] = Serie(EstadoT41);
+        return historico;
+    }
+
+    private static OperationalRegimeForbiddenTagsOptions IncluirMinuto(bool ligada) =>
+        new() { IncluirMinutoDaLeitura = ligada };
+
+    [Fact]
+    public async Task T41_ChaveDesligada_BridgeFimExclusivo_UsaOEstadoAnterior_ComoHoje()
+    {
+        var (connection, context) = await SeedRc8Async(comComponentes: true, lagMinutos: 0);
+        await using var _connection = connection;
+        await using var _context = context;
+
+        var historico = HistoricoT41(fimExclusivo: true);
+        var result =
+            CreateProviderRc8(context, historico, Chave(true), IncluirMinuto(false))
+                .Resolve("PK2", "TAG29", TargetT41(), LeituraT41);
+
+        // Consulta com fim = minuto da leitura (contrato de antes); o Bridge
+        // deixa 00:30 de fora e vale o estado de 00:29 (TAG43 = 2).
+        Assert.All(historico.Calls, c => Assert.Equal(LeituraT41, c.Fim));
+        Assert.True(result.Applied, result.Reason);
+        Assert.Equal("TAG42=2|TAG43=2|TAG46=450", result.CurrentRegimeKey);
+        Assert.Equal(18, result.SelectedSamples);
+        Assert.InRange(result.Statistics!.Media, 100, 101);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task T41_ChaveDesligada_IdenticaASemOpcoes(bool fimExclusivo)
+    {
+        var (c1, x1) = await SeedRc8Async(comComponentes: true, lagMinutos: 0);
+        var (c2, x2) = await SeedRc8Async(comComponentes: true, lagMinutos: 0);
+        await using var _c1 = c1;
+        await using var _c2 = c2;
+        await using var _x1 = x1;
+        await using var _x2 = x2;
+
+        var historicoSem = HistoricoT41(fimExclusivo);
+        var historicoDesligada = HistoricoT41(fimExclusivo);
+        var sem = CreateProviderRc8(x1, historicoSem, Chave(true))
+            .Resolve("PK2", "TAG29", TargetT41(), LeituraT41);
+        var desligada = CreateProviderRc8(x2, historicoDesligada, Chave(true), IncluirMinuto(false))
+            .Resolve("PK2", "TAG29", TargetT41(), LeituraT41);
+
+        AssertMesmoResultado(sem, desligada);
+        Assert.Equal(historicoSem.Calls, historicoDesligada.Calls);
+    }
+
+    [Fact]
+    public async Task T41_ChaveLigada_BridgeFimExclusivo_UsaOEstadoDoMinutoDaLeitura()
+    {
+        var (connection, context) = await SeedRc8Async(comComponentes: true, lagMinutos: 0);
+        await using var _connection = connection;
+        await using var _context = context;
+
+        var historico = HistoricoT41(fimExclusivo: true);
+        var result =
+            CreateProviderRc8(context, historico, Chave(true), IncluirMinuto(true))
+                .Resolve("PK2", "TAG29", TargetT41(), LeituraT41);
+
+        // Pede até 00:31 (exclusivo no Bridge): 00:30 entra, com TAG43 = 0.
+        Assert.Equal(
+            new[] { "TAG42", "TAG43", "TAG46" },
+            historico.Calls.Select(c => c.Tag));
+        Assert.All(historico.Calls, c => Assert.Equal(LeituraT41.AddMinutes(1), c.Fim));
+        Assert.True(result.Applied, result.Reason);
+        Assert.Equal("TAG42=2|TAG43=0|TAG46=450", result.CurrentRegimeKey);
+        Assert.Equal(11, result.SelectedSamples);
+        Assert.InRange(result.Statistics!.Media, 50, 51);
+    }
+
+    [Fact]
+    public async Task T41_ChaveLigada_FonteInclusiva_NaoDeixaEntrarPontoPosteriorALeitura()
+    {
+        var (c1, x1) = await SeedRc8Async(comComponentes: true, lagMinutos: 0);
+        var (c2, x2) = await SeedRc8Async(comComponentes: true, lagMinutos: 0);
+        await using var _c1 = c1;
+        await using var _c2 = c2;
+        await using var _x1 = x1;
+        await using var _x2 = x2;
+
+        // Fonte inclusiva pedida até 00:31 traria TAG43 = 2 de 00:31: tem de ser descartado.
+        var ligadaInclusiva = CreateProviderRc8(x1, HistoricoT41(fimExclusivo: false), Chave(true), IncluirMinuto(true))
+            .Resolve("PK2", "TAG29", TargetT41(), LeituraT41);
+        // Referência: o replay de antes (fonte inclusiva, chave desligada).
+        var desligadaInclusiva = CreateProviderRc8(x2, HistoricoT41(fimExclusivo: false), Chave(true), IncluirMinuto(false))
+            .Resolve("PK2", "TAG29", TargetT41(), LeituraT41);
+
+        Assert.Equal("TAG42=2|TAG43=0|TAG46=450", ligadaInclusiva.CurrentRegimeKey);
+        Assert.DoesNotContain(ligadaInclusiva.History, p => p.DataHora > LeituraT41);
+        AssertMesmoResultado(desligadaInclusiva, ligadaInclusiva);
+    }
+
+    [Fact]
+    public async Task T41_ChaveLigada_ComBridgeExclusivo_IgualAoReplayInclusivoDeAntes()
+    {
+        var (c1, x1) = await SeedRc8Async(comComponentes: true, lagMinutos: 0);
+        var (c2, x2) = await SeedRc8Async(comComponentes: true, lagMinutos: 0);
+        await using var _c1 = c1;
+        await using var _c2 = c2;
+        await using var _x1 = x1;
+        await using var _x2 = x2;
+
+        var ligadaExclusiva = CreateProviderRc8(x1, HistoricoT41(fimExclusivo: true), Chave(true), IncluirMinuto(true))
+            .Resolve("PK2", "TAG29", TargetT41(), LeituraT41);
+        var desligadaInclusiva = CreateProviderRc8(x2, HistoricoT41(fimExclusivo: false), Chave(true), IncluirMinuto(false))
+            .Resolve("PK2", "TAG29", TargetT41(), LeituraT41);
+
+        AssertMesmoResultado(desligadaInclusiva, ligadaExclusiva);
+    }
+
+    [Theory]
+    [InlineData(false, 2.0)]
+    [InlineData(true, 0.0)]
+    public async Task T41_UmComponente_ChaveSegueOMinutoDaLeitura(bool ligada, double estadoEsperado)
+    {
+        // Sem regime combinado: só TAG42 (a que troca aqui), caminho de 1 componente.
+        var (connection, context) = await SeedRc8Async(comComponentes: false, mapaComponente1: null, lagMinutos: 0);
+        await using var _connection = connection;
+        await using var _context = context;
+
+        var historico = HistoricoT41(fimExclusivo: true, tagQueTroca: "TAG42");
+        var result =
+            CreateProviderRc8(context, historico, regimeCombinado: null, IncluirMinuto(ligada))
+                .Resolve("PK2", "TAG29", TargetT41(), LeituraT41);
+
+        Assert.Equal(new[] { "TAG42" }, historico.Calls.Select(c => c.Tag));
+        Assert.Equal(ligada ? LeituraT41.AddMinutes(1) : LeituraT41, historico.Calls[0].Fim);
+        Assert.True(result.Applied, result.Reason);
+        Assert.Equal(estadoEsperado, result.CurrentRegimeValue!.Value, 3);
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("false", false)]
+    [InlineData("true", true)]
+    public void T41_IncluirMinutoDaLeitura_LidaDaSecao_PadraoDesligada(string? valor, bool esperado)
+    {
+        var dados = new Dictionary<string, string?>();
+        if (valor is not null)
+            dados["AnomalyDetection:RegimeOperacional:IncluirMinutoDaLeitura"] = valor;
+        var configuration =
+            new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+                .AddInMemoryCollection(dados)
+                .Build();
+
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        IAApi.Services.AnomalyDetection.DependencyInjection
+            .AnomalyDetectionServiceCollectionExtensions
+            .AddAnomalyDetectionConfiguration(services, configuration);
+        using var provider =
+            Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions
+                .BuildServiceProvider(services);
+
+        var options =
+            Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions
+                .GetRequiredService<Microsoft.Extensions.Options.IOptions<OperationalRegimeForbiddenTagsOptions>>(provider)
+                .Value;
+
+        Assert.Equal(esperado, options.IncluirMinutoDaLeitura);
+        Assert.False(new OperationalRegimeForbiddenTagsOptions().IncluirMinutoDaLeitura);
+    }
+
     private static OperationalRegimeBaselineProvider CreateProvider(
         AppDbContext context,
         IHistoricoService historicoService,
@@ -1425,6 +1625,9 @@ public class OperationalRegimeBaselineProviderTests
         /// <summary>RC-8: só a consulta desta tag falha.</summary>
         public string? FailOnTag { get; set; }
 
+        /// <summary>Tarefa 41: imita o Bridge real, que devolve [inicio, fim).</summary>
+        public bool FimExclusivo { get; set; }
+
         /// <summary>RC-8: todas as consultas, na ordem.</summary>
         public List<(string Tag, DateTime Inicio, DateTime Fim)> Calls { get; } =
             new();
@@ -1501,7 +1704,9 @@ public class OperationalRegimeBaselineProviderTests
                 .Where(
                     item =>
                         item.DataHora >= inicio &&
-                        item.DataHora <= fim)
+                        (FimExclusivo
+                            ? item.DataHora < fim
+                            : item.DataHora <= fim))
                 .OrderBy(
                     item =>
                         item.DataHora)

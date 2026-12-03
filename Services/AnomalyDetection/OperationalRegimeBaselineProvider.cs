@@ -333,12 +333,11 @@ public sealed class OperationalRegimeBaselineProvider
              * impede que um estado atual explique uma leitura passada.
              */
             regimeHistory =
-                _historicoService
-                    .BuscarHistoricoPorPeriodo(
-                        clienteId,
-                        configuration.TagRegime,
-                        regimeWindowStart,
-                        regimeWindowEnd);
+                BuscarHistoricoDoRegime(
+                    clienteId,
+                    configuration.TagRegime,
+                    regimeWindowStart,
+                    regimeWindowEnd);
         }
         catch (Exception exception)
         {
@@ -391,12 +390,11 @@ public sealed class OperationalRegimeBaselineProvider
             try
             {
                 regimeHistories.Add(
-                    _historicoService
-                        .BuscarHistoricoPorPeriodo(
-                            clienteId,
-                            component.TagRegime,
-                            regimeWindowStart,
-                            regimeWindowEnd));
+                    BuscarHistoricoDoRegime(
+                        clienteId,
+                        component.TagRegime,
+                        regimeWindowStart,
+                        regimeWindowEnd));
             }
             catch (Exception exception)
             {
@@ -414,6 +412,46 @@ public sealed class OperationalRegimeBaselineProvider
             validTargetHistory,
             regimeHistories,
             currentTimestamp);
+    }
+
+    /// <summary>
+    /// Consulta do histórico de uma tag de regime em [inicio, fim].
+    /// Chave <c>IncluirMinutoDaLeitura</c> desligada (padrão): chamada
+    /// idêntica à de antes. Ligada (correção A da tarefa 41): pede até
+    /// fim + margem, porque o Bridge devolve [inicio, fim) e deixaria o
+    /// minuto da leitura de fora, e descarta o que passar de fim.
+    /// </summary>
+    private List<LeituraBruta> BuscarHistoricoDoRegime(
+        string clienteId,
+        string tagRegime,
+        DateTime inicio,
+        DateTime fim)
+    {
+        if (!_forbiddenTags.IncluirMinutoDaLeitura)
+        {
+            return _historicoService
+                .BuscarHistoricoPorPeriodo(
+                    clienteId,
+                    tagRegime,
+                    inicio,
+                    fim);
+        }
+
+        var pontos =
+            _historicoService
+                .BuscarHistoricoPorPeriodo(
+                    clienteId,
+                    tagRegime,
+                    inicio,
+                    fim.AddMinutes(
+                        OperationalRegimeForbiddenTagsOptions
+                            .MargemMinutoDaLeituraMinutos));
+
+        return pontos?
+            .Where(ponto =>
+                ponto is null ||
+                ponto.DataHora <= fim)
+            .ToList()!;
     }
 
     private static bool IsValidReading(

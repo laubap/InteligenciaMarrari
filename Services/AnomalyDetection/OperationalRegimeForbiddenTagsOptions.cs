@@ -24,6 +24,22 @@ public sealed class OperationalRegimeForbiddenTagsOptions
         new();
 
     /// <summary>
+    /// Correção A da tarefa 41 (<c>AnomalyDetection:RegimeOperacional:IncluirMinutoDaLeitura</c>).
+    /// O GET /historico?inicio&amp;fim do Bridge devolve [inicio, fim): com o
+    /// regime pedindo fim = minuto da leitura, o ponto desse minuto fica de
+    /// fora e, numa troca de estado, a leitura é comparada à classe do
+    /// estado anterior. Ligada, só as consultas do regime pedem até
+    /// <see cref="MargemMinutoDaLeituraMinutos"/> depois do fim e descartam
+    /// o que passar do fim (nada posterior entra). Desligada (padrão), a
+    /// consulta é idêntica à de antes. Fica nesta classe porque ela já lê a
+    /// seção <c>AnomalyDetection:RegimeOperacional</c> e já chega ao provider.
+    /// </summary>
+    public bool IncluirMinutoDaLeitura { get; set; }
+
+    /// <summary>Margem pedida além do fim quando <see cref="IncluirMinutoDaLeitura"/> está ligada.</summary>
+    public const int MargemMinutoDaLeituraMinutos = 1;
+
+    /// <summary>
     /// Verdadeiro se <paramref name="tagName"/> estiver na lista de tags
     /// proibidas como regime do cliente <paramref name="clienteId"/>.
     /// Usada para a TagRegime atual e, na RC-8, para cada componente.

@@ -22,6 +22,10 @@ public class PredictionService
     // fica não aplicável).
     private readonly SeriesRegrasService? _seriesRegras;
 
+    // BACKLOG 41.B: contadores e log de relação/balanço avaliados (nulo = sem
+    // contagem). Só lê o resultado dos detectores; não muda a decisão.
+    private readonly AvaliacaoRegrasSeriesContadores? _avaliacaoRegrasSeries;
+
     private readonly IIntelligenceLabDiagnosticCollector? _diagnosticCollector;
     private readonly DiagnosticVersionMetadata? _diagnosticVersion;
     private readonly IntelligenceLabHealthMetrics? _diagnosticHealth;
@@ -52,10 +56,12 @@ public class PredictionService
         DiagnosticVersionMetadata? diagnosticVersion = null,
         IntelligenceLabHealthMetrics? diagnosticHealth = null,
         PerformanceDiagnostics? performanceDiagnostics = null,
-        SeriesRegrasService? seriesRegras = null)
+        SeriesRegrasService? seriesRegras = null,
+        AvaliacaoRegrasSeriesContadores? avaliacaoRegrasSeries = null)
     {
         _performanceDiagnostics = performanceDiagnostics;
         _seriesRegras = seriesRegras;
+        _avaliacaoRegrasSeries = avaliacaoRegrasSeries;
 
         _predictionContextLoader =
             predictionContextLoader;
@@ -251,6 +257,29 @@ public class PredictionService
 
                 var resultadoDetector =
                     decisionOrchestration.ResultadoDetector;
+
+                // BACKLOG 41.B: relação/balanço avaliados ou não (motivo), por
+                // tag. Depois da decisão e só leitura; uma falha aqui não
+                // derruba a avaliação.
+                if (_avaliacaoRegrasSeries is not null &&
+                    SeriesRegrasService.PrecisaDeSeries(entradaDetector.Regras))
+                {
+                    try
+                    {
+                        _avaliacaoRegrasSeries.Registrar(
+                            request.ClienteId,
+                            request.TagName,
+                            dataHoraAtual,
+                            entradaDetector.Regras,
+                            resultadoDetector.DetalhesDetectores);
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine(
+                            $"CONTADORES DE RELACAO/BALANCO: FALHA (decisao nao afetada) " +
+                            $"Cliente={request.ClienteId} Tag={request.TagName} Erro={ex.Message}");
+                    }
+                }
 
                 var runtimeDecision =
                     decisionOrchestration.RuntimeDecision;

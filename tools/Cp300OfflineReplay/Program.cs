@@ -485,7 +485,7 @@ internal static class Cp300ReplayCli
         "(--treino-ate <yyyy-MM-ddTHH:mm:ss> | --treino-inicio <data> --treino-fim <data> [--inicio <data>] | " +
         "--perfis <perfis.json> --inicio <data>) " +
         "[--fim <yyyy-MM-ddTHH:mm:ss>] [--cliente PK2] [--tags TAG22,TAG23,...] " +
-        "[--appsettings appsettings.json] [--horas-historico N] [--historico-inclui-atual] [--historico-causal] " +
+        "[--appsettings appsettings.json] [--horas-historico N] [--historico-inclui-atual] [--historico-periodo-fim-exclusivo] [--historico-periodo-inclui-fim] [--contadores-relacao-balanco] [--regime-inclui-minuto-leitura] [--historico-causal] " +
         "[--regime TAGx=TAGy]... [--regime-combinado [--regime TAGx=TAGa+TAGb+TAGc]... [--regime-mapa \"TAGa=2:2;*:0\"]...] " +
         "[--detector-congelado] [--detector-estado] [--detector-faixa] [--detector-contador-vida] [--detector-balanco] [--detector-relacao] [--regras <regras.json>] [--tipo-representacao TAGx=digital]... " +
         "[--permitir-falha-no-treino] [--verbose]; --perfis pode repetir (uniao, sem tag repetida)";
@@ -558,6 +558,10 @@ internal static class Cp300ReplayCli
                     ? int.Parse(horas, NumberStyles.Integer, CultureInfo.InvariantCulture)
                     : null,
                 HistoricoIncluiLeituraAtual = parsed.ContainsKey("historico-inclui-atual"),
+                HistoricoPeriodoFimExclusivo = parsed.ContainsKey("historico-periodo-fim-exclusivo"),
+                HistoricoPeriodoIncluiFim = parsed.ContainsKey("historico-periodo-inclui-fim"),
+                ContadoresRelacaoBalanco = parsed.ContainsKey("contadores-relacao-balanco"),
+                RegimeIncluiMinutoDaLeitura = parsed.ContainsKey("regime-inclui-minuto-leitura"),
                 HistoricoCausal = parsed.ContainsKey("historico-causal"),
                 Regimes = regimes,
                 RegimeCombinado = parsed.ContainsKey("regime-combinado"),
@@ -614,7 +618,7 @@ internal static class Cp300ReplayCli
     private static Dictionary<string, string?> Parse(string[] args, List<string> regimeArgs, List<string> mapaArgs, List<string> perfisArgs,
         List<string> tipoArgs)
     {
-        string[] flags = ["historico-inclui-atual", "historico-causal", "verbose", "permitir-falha-no-treino", "regime-combinado",
+        string[] flags = ["historico-inclui-atual", "historico-periodo-fim-exclusivo", "historico-periodo-inclui-fim", "contadores-relacao-balanco", "regime-inclui-minuto-leitura", "historico-causal", "verbose", "permitir-falha-no-treino", "regime-combinado",
             "detector-congelado", "detector-estado", "detector-faixa", "detector-contador-vida", "detector-balanco",
             "detector-relacao"];
         string[] valued = ["entrada", "saida", "treino-ate", "treino-inicio", "treino-fim", "inicio", "fim", "cliente", "tags", "appsettings", "horas-historico",
