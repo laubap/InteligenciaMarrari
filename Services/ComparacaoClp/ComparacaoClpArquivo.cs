@@ -11,6 +11,10 @@ namespace IAApi.Services.ComparacaoClp;
 /// <param name="TagAlarmesAtivos">Tag com o número de alarmes ativos (no PK2, TAG49).</param>
 /// <param name="ParMinutosAntes">A anomalia da IA forma par se começar até estes minutos ANTES do alarme.</param>
 /// <param name="ParMinutosDepois">... ou até estes minutos DEPOIS do alarme.</param>
+/// <param name="ParMinutosAposFimIa">
+/// ... e se, na hora do alarme, ainda estiver ativa ou tiver terminado (última leitura anômala) há no máximo
+/// estes minutos. Uma anomalia que já acabou antes não explica o alarme.
+/// </param>
 public sealed record ComparacaoClpConfig(
     string TagUltimoAlarme,
     string TagAlarmesAtivos,
@@ -18,7 +22,8 @@ public sealed record ComparacaoClpConfig(
     int ParMinutosDepois,
     IReadOnlyList<CodigoAlarmeClp> Codigos,
     IReadOnlyList<LimiteClpTag> Limites,
-    string? Observacao = null)
+    string? Observacao = null,
+    int ParMinutosAposFimIa = ComparacaoClpArquivo.ParMinutosAposFimIaPadrao)
 {
     public CodigoAlarmeClp? Codigo(int codigo) => Codigos.FirstOrDefault(c => c.Codigo == codigo);
 }
@@ -36,6 +41,7 @@ public sealed record LimiteClpTag(string Tag, double Valor, string Sentido, stri
 /// "comparacaoClp": {
 ///   "tagUltimoAlarme": "&lt;tag do último código&gt;", "tagAlarmesAtivos": "&lt;tag da contagem&gt;",
 ///   "parMinutosAntes": 60, "parMinutosDepois": 10,          (opcionais; padrão 60 e 10)
+///   "parMinutosAposFimIa": 10,                              (opcional; padrão 10)
 ///   "codigos": [ { "codigo": 1, "descricao": "Falha Bomba B-01", "processo": true, "tags": "&lt;tag&gt;;&lt;tag&gt;", "observacao": "..." } ],
 ///   "limites": [ { "tag": "&lt;tag&gt;", "valor": 450, "sentido": "abaixo", "observacao": "..." } ],
 ///   "observacao": "..."
@@ -48,10 +54,11 @@ public static class ComparacaoClpArquivo
     public const string Secao = "comparacaoClp";
     public const int ParMinutosAntesPadrao = 60;
     public const int ParMinutosDepoisPadrao = 10;
+    public const int ParMinutosAposFimIaPadrao = 10;
     public const int MinutosMaximos = 1440;
 
     private static readonly string[] CamposSecao =
-        ["tagUltimoAlarme", "tagAlarmesAtivos", "parMinutosAntes", "parMinutosDepois", "codigos", "limites", "observacao"];
+        ["tagUltimoAlarme", "tagAlarmesAtivos", "parMinutosAntes", "parMinutosDepois", "parMinutosAposFimIa", "codigos", "limites", "observacao"];
     private static readonly string[] CamposCodigo = ["codigo", "descricao", "processo", "tags", "observacao"];
     private static readonly string[] CamposLimite = ["tag", "valor", "sentido", "observacao"];
 
@@ -81,6 +88,7 @@ public static class ComparacaoClpArquivo
         var tagAtivos = Texto(secao, "tagAlarmesAtivos", null, null, Erro);
         var parAntes = Inteiro(secao, "parMinutosAntes", null, null, Erro);
         var parDepois = Inteiro(secao, "parMinutosDepois", null, null, Erro);
+        var parAposFim = Inteiro(secao, "parMinutosAposFimIa", null, null, Erro);
         var observacao = Texto(secao, "observacao", null, null, Erro);
 
         void Proibida(Registrar registrar, string tag, int? indice, string campo)
@@ -166,7 +174,7 @@ public static class ComparacaoClpArquivo
             }
         }
 
-        var vazia = tagUltimo is null && tagAtivos is null && parAntes is null && parDepois is null &&
+        var vazia = tagUltimo is null && tagAtivos is null && parAntes is null && parDepois is null && parAposFim is null &&
                     codigos.Count == 0 && limites.Count == 0 && observacao is null &&
                     !secao.TryGetProperty("codigos", out _) && !secao.TryGetProperty("limites", out _);
         if (vazia)
@@ -189,12 +197,14 @@ public static class ComparacaoClpArquivo
             Erro("valor_invalido", null, null, "parMinutosAntes", $"'parMinutosAntes' tem de ficar entre 0 e {MinutosMaximos}.");
         if (parDepois is < 0 or > MinutosMaximos)
             Erro("valor_invalido", null, null, "parMinutosDepois", $"'parMinutosDepois' tem de ficar entre 0 e {MinutosMaximos}.");
+        if (parAposFim is < 0 or > MinutosMaximos)
+            Erro("valor_invalido", null, null, "parMinutosAposFimIa", $"'parMinutosAposFimIa' tem de ficar entre 0 e {MinutosMaximos}.");
 
         if (erros.Count > antes)
             return null;
         return new ComparacaoClpConfig(
             tagUltimo!, tagAtivos!, parAntes ?? ParMinutosAntesPadrao, parDepois ?? ParMinutosDepoisPadrao,
-            codigos.OrderBy(c => c.Codigo).ToList(), limites, observacao);
+            codigos.OrderBy(c => c.Codigo).ToList(), limites, observacao, parAposFim ?? ParMinutosAposFimIaPadrao);
     }
 
     /// <summary>Nomes de tag trocados (grafia do banco), na mesma ordem.</summary>
@@ -241,6 +251,7 @@ public static class ComparacaoClpArquivo
         secao["tagAlarmesAtivos"] = c.TagAlarmesAtivos;
         secao["parMinutosAntes"] = c.ParMinutosAntes;
         secao["parMinutosDepois"] = c.ParMinutosDepois;
+        secao["parMinutosAposFimIa"] = c.ParMinutosAposFimIa;
         secao["codigos"] = c.Codigos.Select(x =>
         {
             var d = new Dictionary<string, object>

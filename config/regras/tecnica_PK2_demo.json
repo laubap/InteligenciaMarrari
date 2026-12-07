@@ -175,6 +175,7 @@
     "tagAlarmesAtivos": "TAG49",
     "parMinutosAntes": 60,
     "parMinutosDepois": 10,
+    "parMinutosAposFimIa": 10,
     "codigos": [
       { "codigo": 1, "descricao": "Falha Bomba B-01", "processo": true, "tags": "TAG27;TAG29;TAG31;TAG34;TAG36;TAG23",
         "observacao": "Tags da B-01/M-01 (equipamentosTag, sem TAG42) e a succao TAG23: a protecao do CLP desarma a bomba com succao < 350 mbar (PSL, trip de 10 s; FR = 8 Succao Baixa). Nao vem do gabarito." },

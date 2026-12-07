@@ -148,9 +148,11 @@ public static class ComparacaoClpCalculo
     }
 
     /// <summary>
-    /// Pares: a anomalia está numa tag relacionada ao código (alarme de processo) e começa entre
-    /// <c>ParMinutosAntes</c> antes e <c>ParMinutosDepois</c> depois do alarme (limites incluídos).
-    /// Uma anomalia pode ser par de vários alarmes e um alarme de várias anomalias.
+    /// Pares: a anomalia está numa tag relacionada ao código (alarme de processo), começa entre
+    /// <c>ParMinutosAntes</c> antes e <c>ParMinutosDepois</c> depois do alarme (limites incluídos) e, na hora do
+    /// alarme, ainda está ativa ou terminou (última leitura anômala) há no máximo <c>ParMinutosAposFimIa</c>.
+    /// Se mais de uma anomalia servir para o mesmo alarme, fica a mais recente (a que começou por último; empate:
+    /// a de maior id). Uma anomalia pode ser par de vários alarmes; cada alarme tem no máximo uma anomalia.
     /// <c>DiferencaMin</c> = alarme − anomalia: positivo = a IA veio antes.
     /// </summary>
     public static List<ParIaClp> Parear(
@@ -162,18 +164,30 @@ public static class ComparacaoClpCalculo
             if (config.Codigo(clp[c].Codigo) is not { Processo: true } codigo || codigo.Tags.Count == 0)
                 continue;
             var tags = codigo.Tags.Select(curto).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            ParIaClp? escolhido = null;
             for (var i = 0; i < ia.Count; i++)
             {
                 if (!tags.Contains(curto(ia[i].Tag)))
                     continue;
-                var diferenca = (int)Math.Round((Minuto(clp[c].Inicio) - Minuto(ia[i].Inicio)).TotalMinutes);
-                if (diferenca <= config.ParMinutosAntes && -diferenca <= config.ParMinutosDepois)
-                    pares.Add(new ParIaClp(i, c, diferenca));
+                var alarme = Minuto(clp[c].Inicio);
+                var diferenca = (int)Math.Round((alarme - Minuto(ia[i].Inicio)).TotalMinutes);
+                var aposFim = (int)Math.Round((alarme - Minuto(ia[i].Ultima)).TotalMinutes);
+                if (diferenca > config.ParMinutosAntes || -diferenca > config.ParMinutosDepois ||
+                    aposFim > config.ParMinutosAposFimIa)
+                    continue;
+                if (escolhido is null || MaisRecente(ia[i], ia[escolhido.Ia]))
+                    escolhido = new ParIaClp(i, c, diferenca);
             }
+
+            if (escolhido is not null)
+                pares.Add(escolhido);
         }
 
         return pares;
     }
+
+    private static bool MaisRecente(EpisodioIa a, EpisodioIa b) =>
+        a.Inicio != b.Inicio ? a.Inicio > b.Inicio : a.AnomaliaId > b.AnomaliaId;
 
     /// <summary>Alarmes que entram na tela: os de processo e os de código fora da tabela (ou sem código).</summary>
     public static bool EntraNaComparacao(ComparacaoClpConfig config, int codigo) =>

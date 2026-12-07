@@ -134,6 +134,38 @@ public sealed class ComparacaoClpTests
         Assert.Equal(par ? [new ParIaClp(0, 0, iaAntesMin)] : [], pares);
     }
 
+    [Theory]
+    [InlineData(10, true)]   // terminou 10 min antes do alarme: par (limite incluído)
+    [InlineData(11, false)]  // terminou 11 min antes: não explica o alarme
+    [InlineData(0, true)]    // última leitura anômala no minuto do alarme
+    [InlineData(-5, true)]   // ainda ativa depois do alarme
+    public void Parear_IaTerminadaHaMaisDeParMinutosAposFimIa_NaoFormaPar(int terminouAntesMin, bool par)
+    {
+        var ia = new[] { new EpisodioIa(1, "PK2.TAG23", H(11, 30), H(12, 0).AddMinutes(-terminouAntesMin), 1, null) };
+        var clp = new[] { new AlarmeClpLido(1, H(12, 0), null) };
+        Assert.Equal(par ? [new ParIaClp(0, 0, 30)] : [], ComparacaoClpCalculo.Parear(ia, clp, Config, Curto));
+
+        // Configurável: com 15, a que terminou 11 min antes forma par.
+        Assert.Single(ComparacaoClpCalculo.Parear(ia, clp, Config with { ParMinutosAposFimIa = 15 }, Curto));
+    }
+
+    [Fact]
+    public void Parear_MaisDeUmaServe_FicaAMaisRecente_EUmaIaPodeSerParDeVariosAlarmes()
+    {
+        var ia = new[]
+        {
+            new EpisodioIa(7, "PK2.TAG27", H(11, 20), H(12, 0), 1, null),
+            new EpisodioIa(5, "PK2.TAG23", H(11, 40), H(12, 0), 1, null),  // a mais recente para o 01
+            new EpisodioIa(9, "PK2.TAG27", H(11, 40), H(11, 45), 1, null)   // mesmo início, mas terminou 15 min antes
+        };
+        var clp = new[] { new AlarmeClpLido(1, H(12, 0), null), new AlarmeClpLido(18, H(12, 2), null) };
+        Assert.Equal([new ParIaClp(1, 0, 20), new ParIaClp(1, 1, 22)], ComparacaoClpCalculo.Parear(ia, clp, Config, Curto));
+
+        // Empate no início: a de maior id.
+        var empate = new[] { new EpisodioIa(8, "PK2.TAG23", H(11, 40), H(12, 0), 1, null), ia[1] };
+        Assert.Equal([new ParIaClp(0, 0, 20)], ComparacaoClpCalculo.Parear(empate, clp[..1], Config, Curto));
+    }
+
     [Fact]
     public void Parear_TagNaoRelacionada_CodigoForaDeProcesso_SemCodigo_NuncaFormamPar()
     {
@@ -168,6 +200,7 @@ public sealed class ComparacaoClpTests
         var c = leitura.Plano!.ComparacaoClp!;
         Assert.Contains("comparacaoClp", leitura.Plano.Secoes);
         Assert.Equal(("TAG48", "TAG49", 60, 10), (c.TagUltimoAlarme, c.TagAlarmesAtivos, c.ParMinutosAntes, c.ParMinutosDepois));
+        Assert.Equal(10, c.ParMinutosAposFimIa);
         Assert.Equal(["TAG27", "TAG23"], c.Codigo(1)!.Tags);
         Assert.Empty(c.Codigo(4)!.Tags);
         Assert.Equal(new LimiteClpTag("TAG23", 450, "abaixo", "PSL + 100"), Assert.Single(c.Limites));
@@ -176,6 +209,21 @@ public sealed class ComparacaoClpTests
         Assert.Equivalent(c, ComparacaoClpArquivo.Desserializar(ComparacaoClpArquivo.Serializar(c)));
         var deNovo = JsonSerializer.Serialize(new { cliente = "PK2", comparacaoClp = ComparacaoClpArquivo.ParaArquivo(c) });
         Assert.Equivalent(c, RegrasTagArquivo.Analisar(deNovo, "PK2", paraImportacao: true).Plano!.ComparacaoClp);
+    }
+
+    [Fact]
+    public void Arquivo_ParMinutosAposFimIa_Lido_IdaEVolta_E_ConfigGravadaSemOCampo_UsaOPadrao()
+    {
+        var texto = ComSecao.Replace("// padrão 60 e 10", "\"parMinutosAposFimIa\": 5,");
+        var c = RegrasTagArquivo.Analisar(texto, "PK2", paraImportacao: true).Plano!.ComparacaoClp!;
+        Assert.Equal(5, c.ParMinutosAposFimIa);
+        Assert.Equal(5, ComparacaoClpArquivo.Desserializar(ComparacaoClpArquivo.Serializar(c))!.ParMinutosAposFimIa);
+        Assert.Equal(5, ComparacaoClpArquivo.ParaArquivo(c)["parMinutosAposFimIa"]);
+
+        // Configuração gravada antes do campo existir (sem a propriedade no JSON do banco): padrão 10.
+        var antiga = System.Text.Json.Nodes.JsonNode.Parse(ComparacaoClpArquivo.Serializar(c))!.AsObject();
+        antiga.Remove("parMinutosAposFimIa");
+        Assert.Equal(10, ComparacaoClpArquivo.Desserializar(antiga.ToJsonString())!.ParMinutosAposFimIa);
     }
 
     [Fact]
@@ -195,6 +243,7 @@ public sealed class ComparacaoClpTests
     [InlineData("""{ "tagUltimoAlarme": "TAG48", "tagAlarmesAtivos": "TAG49", "janela": 5 }""", "campo_desconhecido", "comparacaoClp")]
     [InlineData("""{ "tagUltimoAlarme": "TAG48", "codigos": [] }""", "campo_obrigatorio", "comparacaoClp")]
     [InlineData("""{ "tagUltimoAlarme": "TAG48", "tagAlarmesAtivos": "TAG49", "parMinutosAntes": -1 }""", "valor_invalido", "comparacaoClp")]
+    [InlineData("""{ "tagUltimoAlarme": "TAG48", "tagAlarmesAtivos": "TAG49", "parMinutosAposFimIa": -1 }""", "valor_invalido", "comparacaoClp")]
     [InlineData("""{ "tagUltimoAlarme": "TAG48", "tagAlarmesAtivos": "TAG49", "codigos": [ { "codigo": 1, "descricao": "x", "processo": true }, { "codigo": 1, "descricao": "y", "processo": true } ] }""", "codigo_repetido", "comparacaoClp.codigos")]
     [InlineData("""{ "tagUltimoAlarme": "TAG48", "tagAlarmesAtivos": "TAG49", "codigos": [ { "codigo": 1, "descricao": "x" } ] }""", "campo_obrigatorio", "comparacaoClp.codigos")]
     [InlineData("""{ "tagUltimoAlarme": "TAG48", "tagAlarmesAtivos": "TAG49", "limites": [ { "tag": "TAG23", "valor": 1, "sentido": "baixo" } ] }""", "valor_invalido", "comparacaoClp.limites")]
@@ -221,8 +270,13 @@ public sealed class ComparacaoClpTests
     public async Task Servico_CenarioDe0212()
     {
         await using var amb = await Ambiente.CriarAsync(Config);
+        // 16:39: falha de sensor (falha 27), terminou às 16:48. 17:11: sucção baixa, ativa até o desarme das 17:35.
         amb.Anomalia(127, "PK2.TAG23", H(16, 39), 2500, "Anomalia na TAG23 às 16:39.");
+        amb.Anomalia(128, "PK2.TAG23", H(16, 44), 2500, "Anomalia na TAG23 às 16:44.");
+        amb.Anomalia(129, "PK2.TAG23", H(16, 48), 2500, "Anomalia na TAG23 às 16:48.");
         amb.Anomalia(103, "PK2.TAG23", H(17, 11), 1253, "Anomalia na TAG23 às 17:11.");
+        foreach (var (id, m) in new[] { (104, 16), (105, 21), (106, 26), (107, 31), (108, 35) })
+            amb.Anomalia(id, "PK2.TAG23", H(17, m), 900, $"Anomalia na TAG23 às 17:{m}.");
         await amb.SalvarAsync();
         amb.Historico.Series["PK2.TAG48"] = Serie((H(16, 38), 0), (H(16, 39), 18), (H(16, 45), 0), (H(17, 34), 0), (H(17, 35), 2));
         amb.Historico.Series["PK2.TAG49"] = Serie((H(16, 38), 0), (H(16, 39), 1), (H(16, 45), 0), (H(17, 34), 0), (H(17, 35), 2));
@@ -237,16 +291,16 @@ public sealed class ComparacaoClpTests
         Assert.Equal(["clp-18-202612021639", "ia-127", "ia-103", "clp-02-202612021735", "clp-00-202612021735"],
             r.Eventos.Select(e => e is EventoIaDto i ? i.Id : ((EventoClpDto)e).Id));
         Assert.Equal(("2026-12-02T16:39:00", "2026-12-02T16:45:00"), (clp[0].Inicio, clp[0].Fim));
-        // A IA das 16:39 (TAG23) também é par do alarme 02 das 17:35: a TAG23 é relacionada ao 02 e começou 56 min
-        // antes (dentro dos 60). A diferença da IA é em relação ao alarme mais cedo (o 18, 0 min).
-        Assert.Equal(["clp-18-202612021639", "clp-02-202612021735"], ia[0].Pares);
+        // A IA das 16:39 começou 56 min antes do 02 das 17:35 (dentro dos 60), mas terminou às 16:48, 47 min antes
+        // do alarme (mais que os 10 de parMinutosAposFimIa): só forma par com o 18. O 02 fica com a das 17:11.
+        Assert.Equal(["clp-18-202612021639"], ia[0].Pares);
         Assert.Equal(0, ia[0].DiferencaMin);
         Assert.Equal(["clp-02-202612021735"], ia[1].Pares);
         Assert.Equal(24, ia[1].DiferencaMin);
         Assert.Equal(("Anomalia na TAG23 às 17:11.", 1253d, "abaixo"), (ia[1].Descricao, ia[1].Valor, ia[1].LimiteClp!.Sentido));
         Assert.Equal(450, ia[1].LimiteClp!.Valor);
-        Assert.Equal(["ia-127", "ia-103"], clp[1].Pares);
-        Assert.Equal(56, clp[1].DiferencaMin);
+        Assert.Equal(["ia-103"], clp[1].Pares);
+        Assert.Equal(24, clp[1].DiferencaMin);
         Assert.Empty(clp[2].Pares);
         Assert.Equal(["PK2.TAG28", "PK2.TAG23"], clp[1].Tags);
     }

@@ -243,10 +243,12 @@ public sealed class ItemTecnicoFabrica(string clienteId, Func<string, UnidadeTag
             Texto("tagAlarmesAtivos", "Tag de alarmes ativos", c.TagAlarmesAtivos),
             Numero("parMinutosAntes", "Par: IA até antes do alarme", c.ParMinutosAntes, " min"),
             Numero("parMinutosDepois", "Par: IA até depois do alarme", c.ParMinutosDepois, " min"),
+            Numero("parMinutosAposFimIa", "Par: IA terminada há no máximo", c.ParMinutosAposFimIa, " min"),
             Observacao(c.Observacao)
         ],
             $"Alarmes do CLP lidos em {Curto(c.TagUltimoAlarme)} (último código) e {Curto(c.TagAlarmesAtivos)} (alarmes ativos); " +
-            $"a anomalia da IA forma par com o alarme se começar de {c.ParMinutosAntes} min antes a {c.ParMinutosDepois} min depois dele.",
+            $"a anomalia da IA forma par com o alarme se começar de {c.ParMinutosAntes} min antes a {c.ParMinutosDepois} min depois dele " +
+            $"e, na hora do alarme, ainda estiver ativa ou tiver terminado há no máximo {c.ParMinutosAposFimIa} min (se mais de uma servir, a mais recente).",
             "A comparação com os alarmes do CLP é removida.");
 
         foreach (var codigo in c.Codigos)
