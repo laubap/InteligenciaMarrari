@@ -325,6 +325,63 @@ public sealed class RelacaoTagsGravacaoService
     }
 
     // ------------------------------------------------------------------
+    // Apagar (BACKLOG 48)
+    // ------------------------------------------------------------------
+
+    /// <summary>
+    /// Apaga uma relação INATIVA: a linha inteira vira versão (origem
+    /// <c>apagada</c>, com o mesmo <c>RelacaoIaId</c>) e sai de
+    /// <c>TagsRelacoesIa</c>, na mesma transação. Some da lista, libera o
+    /// nome e não pode mais ser ativada, restaurada nem recalibrada; o
+    /// registro continua na tabela de versões. Relação ativa: 409
+    /// <c>relacao_ativa</c> (desativar antes). A detecção não muda: ela lê só
+    /// relações ativas, e o id não é reaproveitado (AUTOINCREMENT).
+    /// </summary>
+    public ApagarRelacaoResultado Apagar(string clienteId, int id, string carimboAtual, DateTime? agora = null)
+    {
+        ValidarCliente(clienteId);
+        ValidarCarimbo(carimboAtual);
+        var agoraLocal = PerfilTagService.NormalizarParaHorarioLocal(agora ?? DateTime.Now);
+        return _simulacoes.Sincronizar(() => ComTabela("O apagar", clienteId, () =>
+        {
+            using var transacao = _context.Database.BeginTransaction();
+            var relacao = _context.TagsRelacoesIa.FirstOrDefault(r => r.Id == id && r.ClienteId == clienteId);
+            var recusa = ConferirRelacao(relacao, carimboAtual);
+            if (recusa is not null)
+                return new ApagarRelacaoResultado { Status = recusa.Status, Mensagem = recusa.Mensagem };
+
+            if (relacao!.Ativo)
+            {
+                return new ApagarRelacaoResultado
+                {
+                    Status = GravacaoRelacaoStatus.RelacaoAtiva,
+                    Mensagem = "A relação está ativa. Desative antes de apagar."
+                };
+            }
+
+            var versao = TagRelacaoVersaoIa.CopiarDe(relacao, OrigemVersaoRelacao.Apagada, agoraLocal);
+            _context.TagsRelacoesVersoesIa.Add(versao);
+            _context.TagsRelacoesIa.Remove(relacao);
+
+            Salvar(transacao, clienteId, "O apagar");
+            Console.WriteLine(
+                $"Relação entre tags {clienteId}/{relacao.TagName} (id {relacao.Id}, \"{relacao.Nome}\") apagada; " +
+                $"guardada na versão {versao.Id}.");
+
+            return new ApagarRelacaoResultado
+            {
+                Status = GravacaoRelacaoStatus.Gravado,
+                Mensagem = "Relação apagada. O registro fica guardado no histórico.",
+                ClienteId = relacao.ClienteId,
+                Id = relacao.Id,
+                TagName = relacao.TagName,
+                Nome = relacao.Nome,
+                VersaoId = versao.Id
+            };
+        }));
+    }
+
+    // ------------------------------------------------------------------
     // Auxiliares
     // ------------------------------------------------------------------
 

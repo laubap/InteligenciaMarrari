@@ -10,6 +10,7 @@ Rotas para o IAFront construir com dados de exemplo enquanto a IAApi implementa:
 | B | Configuração da IA | `GET /api/configuracao-ia/{clienteId}/painel` | não |
 | C | Detalhe técnico | `GET /api/anomalias/{id}/detalhe-tecnico` | não |
 | D | Desativar, reativar e apagar tag | `POST /api/tags/configurar` e `DELETE /api/tags/{clienteId}/{tagName}` (as duas já existiam) | sim |
+| F | Apagar relação entre tags (07/12, branch `feat/apagar-relacao`, **não mesclado**) | `DELETE /api/relacoes-tags/{clienteId}/{id}?carimboAtual=…` | sim |
 
 A, B e C são novas. Das existentes, muda só o que está em D. Os números dos exemplos são **ilustrativos**: não são medições nem validam cenário do CP300. Os limites de regra são os do `config/regras/regras_PK2.json`.
 
@@ -658,6 +659,43 @@ A tela mostra as `frase` na ordem em que vêm e oferece **Desativar**. O mesmo `
 \* também quando a tag só é usada por outra. Item inativo conta.
 
 **404** `tag_nao_cadastrada`.
+
+---
+
+## F. Apagar relação entre tags (07/12/2026; BACKLOG 48)
+
+Situação: **implementado na branch `feat/apagar-relacao`, sem merge**. Não precisa de migration.
+
+```
+DELETE /api/relacoes-tags/{clienteId}/{id}?carimboAtual=<carimbo que a tela mostrou>
+```
+
+- **Só relação inativa.** Com a relação ativa, a resposta é 409 `relacao_ativa`. A tela desativa antes (`PATCH …/{id}/desativar`) e apaga depois, com o carimbo novo que a desativação devolve.
+- **O que "apagar" faz:**
+  - a relação sai da lista (`GET /api/relacoes-tags/{clienteId}`), e `GET …/{id}` passa a dar 404;
+  - o nome fica livre para uma relação nova da mesma tag;
+  - ela não pode mais ser ativada, restaurada nem recalibrada (`relacaoId` na simulação dá o bloqueio `relacao_inexistente`).
+- **O que é guardado:** a linha inteira vai para o histórico de versões da relação, com `origem = "apagada"` e o mesmo id. O id nunca é reaproveitado por outra relação.
+- **A detecção não muda:** ela só usa relações ativas, e só a relação inativa pode ser apagada.
+- **Anomalias antigas:** o detalhe técnico é capturado no momento da decisão, então continua explicável depois do apagar.
+
+**200**
+
+```json
+{ "mensagem": "Relação apagada. O registro fica guardado no histórico.", "acao": "apagado",
+  "clienteId": "PK2", "id": 6, "tagName": "PK2.TAG25", "nome": "TAG25 so B-02", "versaoId": 41 }
+```
+
+| Código | `motivo` | Quando |
+|---|---|---|
+| 400 | — | sem `carimboAtual` |
+| 404 | `relacao_inexistente` | id de outro cliente, inexistente ou já apagado |
+| 409 | `relacao_ativa` | a relação está ativa: desativar antes |
+| 409 | `relacao_mudou` | o carimbo não é o atual (a relação mudou desde a leitura): atualizar a tela |
+
+**Na tela (sugestão):** um botão "Apagar" só nas relações inativas, com confirmação ("A relação sai da lista e o nome fica livre. O registro fica no histórico.").
+
+**Recalibrar com a relação inativa:** continua como hoje, pela simulação com `relacaoId`. A tela pode mostrar o botão Recalibrar também nas inativas; a API já aceita. Aplicar a prévia grava a relação ativa (sem mudança).
 
 ---
 

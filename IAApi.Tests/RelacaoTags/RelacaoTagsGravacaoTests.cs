@@ -445,6 +445,96 @@ public sealed class RelacaoTagsGravacaoTests
     }
 
     // ------------------------------------------------------------------
+    // Apagar (BACKLOG 48)
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public async Task Apagar_Inativa_GuardaALinhaInteira_SomeDaLista_ELiberaONome()
+    {
+        await using var amb = await AmbienteComDadosAsync();
+        var outra = await CriarRelacaoAsync(amb, nome: "outra");
+        var relacao = await CriarRelacaoAsync(amb, ativo: false, observacao: "origem: teste", equipamento: true);
+        var original = await amb.Contexto.TagsRelacoesIa.AsNoTracking().SingleAsync(r => r.Id == relacao.Id);
+
+        // Antes: o nome está em uso, mesmo com a relação inativa.
+        Assert.Contains(amb.Servico.Simular(Pedido(Inicio, Fim), Agora).Bloqueios, b => b.Codigo == S.BloqueioNomeRepetido);
+
+        var r = amb.Gravacao.Apagar(Cliente, relacao.Id, S.CalcularCarimbo(original), Agora);
+
+        Assert.Equal(GravacaoRelacaoStatus.Gravado, r.Status);
+        Assert.Equal((Cliente, relacao.Id, Prevista, "relação de teste"), (r.ClienteId, r.Id, r.TagName, r.Nome));
+        Assert.Null(await amb.Contexto.TagsRelacoesIa.AsNoTracking().SingleOrDefaultAsync(x => x.Id == relacao.Id));
+        var versao = await amb.Contexto.TagsRelacoesVersoesIa.AsNoTracking().SingleAsync();
+        Assert.Equal((r.VersaoId, relacao.Id, OrigemVersaoRelacao.Apagada, Agora), (versao.Id, versao.RelacaoIaId, versao.Origem, versao.DataVersao));
+        AssertMesmasColunas(original, versao.ParaRelacao());
+        Assert.True(OrigemVersaoRelacao.EhValida(versao.Origem));
+
+        // Some da lista; a outra relação não muda.
+        Assert.Equal([outra.Id], amb.Gravacao.Listar(Cliente).Select(x => x.Id));
+        Assert.True((await amb.Contexto.TagsRelacoesIa.AsNoTracking().SingleAsync(x => x.Id == outra.Id)).Ativo);
+
+        // O nome fica livre para uma relação nova.
+        Assert.DoesNotContain(amb.Servico.Simular(Pedido(Inicio, Fim), Agora).Bloqueios, b => b.Codigo == S.BloqueioNomeRepetido);
+    }
+
+    [Fact]
+    public async Task Apagar_Ativa_409_NadaMuda()
+    {
+        await using var amb = await AmbienteComDadosAsync();
+        var relacao = await CriarRelacaoAsync(amb);
+        var antes = await amb.Contexto.TagsRelacoesIa.AsNoTracking().SingleAsync();
+
+        var r = amb.Gravacao.Apagar(Cliente, relacao.Id, S.CalcularCarimbo(antes), Agora);
+
+        Assert.Equal(GravacaoRelacaoStatus.RelacaoAtiva, r.Status);
+        AssertMesmasColunas(antes, await amb.Contexto.TagsRelacoesIa.AsNoTracking().SingleAsync());
+        Assert.Empty(await amb.Contexto.TagsRelacoesVersoesIa.AsNoTracking().ToListAsync());
+    }
+
+    [Fact]
+    public async Task Apagar_CarimboVelho_OutroCliente_JaApagada_EDepoisNaoAtivaNemRestauraNemRecalibra()
+    {
+        await using var amb = await AmbienteComDadosAsync();
+        var relacao = await CriarRelacaoAsync(amb, ativo: false);
+        var carimbo = Carimbo(amb, relacao.Id);
+
+        Assert.Equal(GravacaoRelacaoStatus.RelacaoMudou, amb.Gravacao.Apagar(Cliente, relacao.Id, "velho", Agora).Status);
+        Assert.Equal(GravacaoRelacaoStatus.RelacaoInexistente, amb.Gravacao.Apagar("OUTRO", relacao.Id, carimbo, Agora).Status);
+        Assert.Equal(GravacaoRelacaoStatus.Gravado, amb.Gravacao.Apagar(Cliente, relacao.Id, carimbo, Agora).Status);
+
+        Assert.Equal(GravacaoRelacaoStatus.RelacaoInexistente, amb.Gravacao.Apagar(Cliente, relacao.Id, carimbo, Agora).Status);
+        Assert.Equal(GravacaoRelacaoStatus.RelacaoInexistente, amb.Gravacao.Ativar(Cliente, relacao.Id, carimbo, Agora).Status);
+        Assert.Equal(GravacaoRelacaoStatus.RelacaoInexistente, amb.Gravacao.RestaurarAnterior(Cliente, relacao.Id, carimbo, Agora).Status);
+        Assert.Contains(
+            amb.Servico.Simular(Pedido(Inicio, Fim, relacaoId: relacao.Id), Agora).Bloqueios,
+            b => b.Codigo == S.BloqueioRelacaoInexistente);
+        Assert.Single(await amb.Contexto.TagsRelacoesVersoesIa.AsNoTracking().ToListAsync());
+    }
+
+    [Fact]
+    public async Task Controller_Apagar_CodigosDeResposta()
+    {
+        await using var amb = await AmbienteComDadosAsync();
+        var c = new RelacoesTagsController(amb.Servico, amb.Gravacao);
+        var ativa = await CriarRelacaoAsync(amb, nome: "ativa");
+        var inativa = await CriarRelacaoAsync(amb, nome: "inativa", ativo: false);
+
+        Assert.IsType<BadRequestObjectResult>(c.Apagar(Cliente, inativa.Id, null));
+        Assert.Equal("relacao_ativa", Motivo(Assert.IsType<ConflictObjectResult>(c.Apagar(Cliente, ativa.Id, Carimbo(amb, ativa.Id)))));
+        Assert.Equal("relacao_mudou", Motivo(Assert.IsType<ConflictObjectResult>(c.Apagar(Cliente, inativa.Id, "velho"))));
+
+        var carimbo = Carimbo(amb, inativa.Id);
+        var ok = Assert.IsType<OkObjectResult>(c.Apagar(Cliente, inativa.Id, carimbo));
+        Assert.Equal("apagado", Valor(ok.Value, "acao").GetString());
+        Assert.Equal(inativa.Id, Valor(ok.Value, "id").GetInt32());
+        Assert.Equal("inativa", Valor(ok.Value, "nome").GetString());
+        Assert.True(Valor(ok.Value, "versaoId").GetInt32() > 0);
+
+        Assert.Equal("relacao_inexistente", Motivo(Assert.IsType<NotFoundObjectResult>(c.Apagar(Cliente, inativa.Id, carimbo))));
+        Assert.Equal("relacao_inexistente", Motivo(Assert.IsType<NotFoundObjectResult>(c.Obter(Cliente, inativa.Id))));
+    }
+
+    // ------------------------------------------------------------------
     // Controller e rotas
     // ------------------------------------------------------------------
 
@@ -499,6 +589,7 @@ public sealed class RelacaoTagsGravacaoTests
     [InlineData("POST", "api/relacoes-tags/PKX/7/restaurar-anterior", nameof(RelacoesTagsController.RestaurarAnterior))]
     [InlineData("PATCH", "api/relacoes-tags/PKX/7/ativar", nameof(RelacoesTagsController.Ativar))]
     [InlineData("PATCH", "api/relacoes-tags/PKX/7/desativar", nameof(RelacoesTagsController.Desativar))]
+    [InlineData("DELETE", "api/relacoes-tags/PKX/7", nameof(RelacoesTagsController.Apagar))]
     public void Rotas_CadaCaminhoCaiEmUmaUnicaAcao(string metodo, string caminho, string acao)
     {
         var rota = Assert.Single(RotasDaApi(), r => r.Metodos.Contains(metodo) && Casa(r.Template, caminho));
