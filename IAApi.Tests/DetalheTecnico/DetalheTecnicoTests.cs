@@ -382,6 +382,36 @@ public sealed class DetalheTecnicoTests
         Assert.NotNull(campo!.GetValue(finalizacao));
     }
 
+    [Fact]
+    public void Di_Passo0_PreparacaoRecebeOContadorDoRegime_UmaInstanciaPorApi()
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Bridge:BaseUrl"] = "http://bridge.test"
+        }).Build();
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddSingleton<IWebHostEnvironment>(new AmbienteWeb());
+        services.AddSingleton<Microsoft.Extensions.Hosting.IHostEnvironment>(new AmbienteWeb());
+        services.AddLogging();
+        services.AddIAApiApplicationServices(configuration, useBenchmarkMultivariateGroups: false);
+        // Nenhum serviço em segundo plano é iniciado, e nenhum banco é aberto.
+        services.AddDbContext<AppDbContext>(o => o.UseSqlite("Data Source=:memory:"));
+        using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+        using var escopo1 = provider.CreateScope();
+        using var escopo2 = provider.CreateScope();
+
+        var campo = typeof(IAApi.Services.AnomalyDetection.Orchestration.PredictionDetectionPreparationService)
+            .GetField("_regimeContadores", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        var c1 = campo!.GetValue(escopo1.ServiceProvider
+            .GetRequiredService<IAApi.Services.AnomalyDetection.Orchestration.PredictionDetectionPreparationService>());
+        var c2 = campo.GetValue(escopo2.ServiceProvider
+            .GetRequiredService<IAApi.Services.AnomalyDetection.Orchestration.PredictionDetectionPreparationService>());
+
+        Assert.NotNull(c1);
+        Assert.Same(c1, c2);
+    }
+
     private sealed class AmbienteWeb : IWebHostEnvironment
     {
         public string WebRootPath { get; set; } = Path.GetTempPath();

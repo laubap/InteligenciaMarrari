@@ -21,6 +21,9 @@ public sealed class PredictionDetectionPreparationService
     // P31: null ou Habilitado = false mantém o histórico como chegou.
     private readonly HistoricoCausalOptions? _historicoCausal;
 
+    // Passo 0: só observa quando o regime cai no perfil global; null = sem contagem.
+    private readonly RegimeBaselineContadores? _regimeContadores;
+
     public PredictionDetectionPreparationService(
         IHistoricoService servicoHistorico,
         OperationalRegimeBaselineProvider?
@@ -29,9 +32,11 @@ public sealed class PredictionDetectionPreparationService
             behaviorRuntimeBaselineProvider = null,
         PerformanceDiagnostics? performanceDiagnostics = null,
         PredictionHistoryReuseOptions? historyReuse = null,
-        IOptions<HistoricoCausalOptions>? historicoCausal = null)
+        IOptions<HistoricoCausalOptions>? historicoCausal = null,
+        RegimeBaselineContadores? regimeContadores = null)
     {
         _performanceDiagnostics = performanceDiagnostics;
+        _regimeContadores = regimeContadores;
         _historyReuse = historyReuse;
         _historicoCausal = historicoCausal?.Value;
 
@@ -220,11 +225,26 @@ public sealed class PredictionDetectionPreparationService
                         $"Desvio={desvioPadraoHistoricoDetector:G6} " +
                         $"Deadband={variacaoMinimaRelevanteDetector:G6} " +
                         $"Confianca={confiancaVariacaoMinimaDetector:F1}");
+
+                    _regimeContadores?.RegistrarAplicado(
+                        request.ClienteId,
+                        request.TagName,
+                        dataHoraAtual);
                 }
                 else
                 {
                     baselineRegimeNaoAplicado =
                         true;
+
+                    // Passo 0: só observa. A decisão segue com o perfil
+                    // global, como antes; tags sem regime ativo não logam.
+                    if (regimeBaseline.RegimeConfiguradoNaoAplicado)
+                    {
+                        RegistrarRegimeNaoAplicado(
+                            request,
+                            dataHoraAtual,
+                            regimeBaseline);
+                    }
                 }
             }
             catch (Exception ex)
@@ -237,6 +257,12 @@ public sealed class PredictionDetectionPreparationService
                     $"Cliente={request.ClienteId} " +
                     $"Tag={request.TagName} " +
                     $"Erro={ex.Message}");
+
+                _regimeContadores?.RegistrarFalha(
+                    request.ClienteId,
+                    request.TagName,
+                    dataHoraAtual,
+                    ex.Message);
             }
         }
 
@@ -516,6 +542,55 @@ public sealed class PredictionDetectionPreparationService
             classificacaoComportamentoReconhecido,
             mediaHistoricaDetector,
             baselineEfetivo) { RawHistorySnapshot = rawSnapshot };
+    }
+
+    /// <summary>
+    /// Passo 0: uma linha de log e o contador por tag quando a tag tem regime
+    /// ativo e a leitura cai no perfil global. Não lança e não muda a decisão.
+    /// </summary>
+    private void RegistrarRegimeNaoAplicado(
+        AnomaliaRequest request,
+        DateTime dataHoraAtual,
+        OperationalRegimeBaselineResolution regimeBaseline)
+    {
+        try
+        {
+            var situacao =
+                _regimeContadores?.RegistrarNaoAplicado(
+                    request.ClienteId,
+                    request.TagName,
+                    dataHoraAtual,
+                    regimeBaseline.Reason,
+                    regimeBaseline.CurrentRegimeValue,
+                    regimeBaseline.CurrentRegimeKey,
+                    regimeBaseline.SelectedSamples);
+
+            Console.WriteLine(
+                $"BASELINE POR REGIME NAO APLICADO " +
+                $"Cliente={request.ClienteId} " +
+                $"Tag={request.TagName} " +
+                $"Regime={regimeBaseline.CurrentRegimeValue?.ToString("G6") ?? "-"} " +
+                (regimeBaseline.CurrentRegimeKey is null
+                    ? ""
+                    : $"Chave={regimeBaseline.CurrentRegimeKey} ") +
+                $"Amostras={regimeBaseline.SelectedSamples} " +
+                $"Alinhadas={regimeBaseline.AlignedSamples} " +
+                "Usado=perfil global " +
+                (situacao is null
+                    ? ""
+                    : $"Seguidas={situacao.QuedasSeguidas} " +
+                      $"NaoAplicadas={situacao.NaoAplicadas} " +
+                      $"Aplicadas={situacao.Aplicadas} ") +
+                $"Motivo=\"{regimeBaseline.Reason}\"");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(
+                $"BASELINE POR REGIME NAO APLICADO " +
+                $"Cliente={request.ClienteId} " +
+                $"Tag={request.TagName} " +
+                $"Erro ao registrar: {ex.Message}");
+        }
     }
 
     /// <summary>

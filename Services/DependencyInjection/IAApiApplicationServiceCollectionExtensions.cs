@@ -82,6 +82,11 @@ public static class IAApiApplicationServiceCollectionExtensions
         services.AddProcessIntelligenceServices();
 
         services.AddOperationalRegimeServices();
+        // Passo 0 (07/12): contadores em memória da queda do regime para o
+        // perfil global (só observa). Fica aqui, e não em
+        // AddOperationalRegimeServices, enquanto aquele arquivo estiver
+        // congelado pelo pré-registro do fds_0412 (BACKLOG 41).
+        services.AddSingleton<IAApi.Services.AnomalyDetection.Orchestration.RegimeBaselineContadores>();
 
         services.AddBehaviorMemoryDiscovery();
 

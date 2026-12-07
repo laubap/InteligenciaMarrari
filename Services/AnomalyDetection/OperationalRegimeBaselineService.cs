@@ -269,6 +269,26 @@ public sealed class OperationalRegimeBaselineService
 /// </summary>
 public sealed class OperationalRegimeBaselineResolution
 {
+    /// <summary>
+    /// Motivo devolvido pelo provider quando a tag não tem regime cadastrado
+    /// (texto igual ao de OperationalRegimeBaselineProvider; um teste confere).
+    /// </summary>
+    public const string MotivoSemConfiguracao =
+        "A tag não possui configuração de regime operacional.";
+
+    /// <summary>Motivo devolvido pelo provider quando o regime da tag está desativado.</summary>
+    public const string MotivoConfiguracaoDesativada =
+        "A configuração de regime operacional está desativada.";
+
+    /// <summary>
+    /// Passo 0: verdadeiro quando a tag tem regime ativo e mesmo assim ele não
+    /// foi aplicado (a leitura cai no perfil global).
+    /// </summary>
+    public bool RegimeConfiguradoNaoAplicado =>
+        !Applied &&
+        Reason != MotivoSemConfiguracao &&
+        Reason != MotivoConfiguracaoDesativada;
+
     public bool Applied { get; init; }
 
     public double? CurrentRegimeValue { get; init; }

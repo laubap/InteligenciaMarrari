@@ -1287,6 +1287,221 @@ public class OperationalRegimeBaselineProviderTests
         Assert.Null(result.BaselineEfetivo.RegimeValue);
     }
 
+    // ===== Passo 0 (07/12): log e contador da queda do regime para o perfil global =====
+
+    [Fact]
+    public async Task Passo0_MotivosDoProvider_IguaisAsConstantes()
+    {
+        // Sem configuração: banco vazio.
+        await using (var connection = new SqliteConnection("DataSource=:memory:"))
+        {
+            await connection.OpenAsync();
+            await using var context =
+                new AppDbContext(
+                    new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options);
+            await context.Database.EnsureCreatedAsync();
+
+            var semConfiguracao =
+                CreateProvider(context, new FakeHistoricoService())
+                    .Resolve("PK2", "TAG29", TargetRc8(), Utc(0, 31));
+
+            Assert.Equal(OperationalRegimeBaselineResolution.MotivoSemConfiguracao, semConfiguracao.Reason);
+            Assert.False(semConfiguracao.RegimeConfiguradoNaoAplicado);
+        }
+
+        // Configuração desativada.
+        var (c, ctx) = await SeedRc8Async(comComponentes: false);
+        await using var _c = c;
+        await using var _ctx = ctx;
+        var configuracao = await ctx.TagsRegimesOperacionaisIa.SingleAsync();
+        configuracao.Ativo = false;
+        await ctx.SaveChangesAsync();
+        ctx.ChangeTracker.Clear();
+
+        var desativada =
+            CreateProviderRc8(ctx, HistoricoRc8(), Chave(false))
+                .Resolve("PK2", "TAG29", TargetRc8(), Utc(0, 31));
+
+        Assert.Equal(OperationalRegimeBaselineResolution.MotivoConfiguracaoDesativada, desativada.Reason);
+        Assert.False(desativada.RegimeConfiguradoNaoAplicado);
+    }
+
+    [Fact]
+    public void Passo0_Contadores_SomamQuedasSeguidasEZeramAoAplicar()
+    {
+        var contadores =
+            new IAApi.Services.AnomalyDetection.Orchestration.RegimeBaselineContadores();
+
+        contadores.RegistrarAplicado("PK2", "TAG24", Utc(0, 1));
+        contadores.RegistrarNaoAplicado("PK2", "TAG24", Utc(0, 2), "Histórico insuficiente.", 380, null, 12);
+        var segunda =
+            contadores.RegistrarNaoAplicado("PK2", "TAG24", Utc(0, 3), "Histórico insuficiente.", 380, null, 13);
+
+        Assert.Equal(1, segunda.Aplicadas);
+        Assert.Equal(2, segunda.NaoAplicadas);
+        Assert.Equal(2, segunda.QuedasSeguidas);
+        Assert.False(segunda.UltimaAplicada);
+        Assert.Equal(Utc(0, 3), segunda.UltimaQueda);
+        Assert.Equal(13, segunda.UltimasAmostras);
+        Assert.Equal(380, segunda.UltimoRegime);
+
+        var falha = contadores.RegistrarFalha("PK2", "TAG24", Utc(0, 4), "timeout");
+        Assert.Equal(1, falha.Falhas);
+        Assert.Equal(3, falha.QuedasSeguidas);
+        Assert.Null(falha.UltimasAmostras);
+        Assert.StartsWith(
+            IAApi.Services.AnomalyDetection.Orchestration.RegimeBaselineContadores.MotivoFalha,
+            falha.UltimoMotivo);
+
+        var volta = contadores.RegistrarAplicado("PK2", "TAG24", Utc(0, 5));
+        Assert.Equal(0, volta.QuedasSeguidas);
+        Assert.True(volta.UltimaAplicada);
+        // A última queda continua registrada depois que o regime volta.
+        Assert.Equal(Utc(0, 4), volta.UltimaQueda);
+
+        contadores.RegistrarAplicado("PK2", "TAG27", Utc(0, 5));
+        Assert.Equal(new[] { "TAG24", "TAG27" }, contadores.Situacoes().Select(s => s.TagName));
+        Assert.Contains(
+            "BASELINE POR REGIME RESUMO Cliente=PK2 Tag=TAG24 aplicadas=2 nao_aplicadas=2 falhas=1 quedas_seguidas=0 ",
+            IAApi.Services.AnomalyDetection.Orchestration.RegimeBaselineContadores.Resumo(contadores.Situacoes()[0]));
+    }
+
+    private static async Task<(
+        IAApi.Services.AnomalyDetection.Orchestration.PredictionDetectionPreparationResult Resultado,
+        string Log)>
+        PrepararPasso0Async(
+            IAApi.Services.AnomalyDetection.Orchestration.RegimeBaselineContadores? contadores,
+            bool regimeSemLeitura,
+            bool semConfiguracao = false)
+    {
+        var (connection, context) = await SeedRc8Async(comComponentes: true);
+        await using var _connection = connection;
+        await using var _context = context;
+
+        if (semConfiguracao)
+        {
+            context.TagsRegimesComponentesIa.RemoveRange(context.TagsRegimesComponentesIa);
+            context.TagsRegimesOperacionaisIa.RemoveRange(context.TagsRegimesOperacionaisIa);
+            await context.SaveChangesAsync();
+            context.ChangeTracker.Clear();
+        }
+
+        var historico = HistoricoRc8();
+        historico.TargetHistory = TargetRc8();
+        if (regimeSemLeitura)
+            historico.PeriodHistoryByTag["TAG46"] = new List<LeituraBruta>();
+
+        var preparation =
+            new IAApi.Services.AnomalyDetection.Orchestration.PredictionDetectionPreparationService(
+                historico,
+                CreateProviderRc8(context, historico, Chave(true)),
+                regimeContadores: contadores);
+
+        var original = Console.Out;
+        using var writer = new StringWriter();
+        Console.SetOut(writer);
+
+        IAApi.Services.AnomalyDetection.Orchestration.PredictionDetectionPreparationResult result;
+
+        try
+        {
+            result = await preparation.PrepararAsync(
+                new AnomaliaRequest { ClienteId = "PK2", TagName = "TAG29", Valor = 50, DataHora = Utc(0, 31) },
+                new TagPerfilIa { ClienteId = "PK2", TagName = "TAG29", Media = 75, DesvioPadrao = 25, VariacaoMinimaRelevante = 1, ConfiancaDeadband = 75 },
+                "perfil-comportamental",
+                Utc(0, 31));
+        }
+        finally
+        {
+            Console.SetOut(original);
+        }
+
+        // Só as linhas desta preparação (outros testes podem escrever no console).
+        var log =
+            string.Join(
+                "\n",
+                writer.ToString()
+                    .Split('\n')
+                    .Where(line =>
+                        line.Contains("BASELINE POR REGIME NAO APLICADO") &&
+                        line.Contains("Cliente=PK2 Tag=TAG29 "))
+                    .Select(line => line.TrimEnd('\r')));
+
+        return (result, log);
+    }
+
+    private static string Decisao(
+        IAApi.Services.AnomalyDetection.Orchestration.PredictionDetectionPreparationResult resultado) =>
+        System.Text.Json.JsonSerializer.Serialize(resultado with { RawHistorySnapshot = null });
+
+    [Fact]
+    public async Task Passo0_RegimeNaoAplicado_LogaEConta_SemMudarAPreparacao()
+    {
+        var contadores =
+            new IAApi.Services.AnomalyDetection.Orchestration.RegimeBaselineContadores();
+
+        var (semContador, logSemContador) =
+            await PrepararPasso0Async(null, regimeSemLeitura: true);
+        var (comContador, log) =
+            await PrepararPasso0Async(contadores, regimeSemLeitura: true);
+
+        // A decisão (entrada do detector e baseline efetivo) é a mesma.
+        Assert.Equal(Decisao(semContador), Decisao(comContador));
+        Assert.Equal(
+            IAApi.IntelligenceLab.Observability.BaselineDiagnosticKind.Global,
+            comContador.BaselineEfetivo!.Kind);
+
+        // Sem contador, a linha sai sem os totais.
+        Assert.Contains("BASELINE POR REGIME NAO APLICADO Cliente=PK2 Tag=TAG29 ", logSemContador);
+        Assert.Contains("Usado=perfil global Motivo=\"", logSemContador);
+
+        Assert.Contains("BASELINE POR REGIME NAO APLICADO Cliente=PK2 Tag=TAG29 ", log);
+        Assert.Contains("Usado=perfil global Seguidas=1 NaoAplicadas=1 Aplicadas=0 Motivo=\"", log);
+
+        var situacao = Assert.Single(contadores.Situacoes());
+        Assert.Equal(("PK2", "TAG29"), (situacao.ClienteId, situacao.TagName));
+        Assert.Equal(1, situacao.NaoAplicadas);
+        Assert.Equal(0, situacao.Aplicadas);
+        Assert.Equal(Utc(0, 31), situacao.UltimaQueda);
+    }
+
+    [Fact]
+    public async Task Passo0_RegimeAplicado_ContaSemLogarQueda_SemMudarAPreparacao()
+    {
+        var contadores =
+            new IAApi.Services.AnomalyDetection.Orchestration.RegimeBaselineContadores();
+
+        var (semContador, _) = await PrepararPasso0Async(null, regimeSemLeitura: false);
+        var (comContador, log) = await PrepararPasso0Async(contadores, regimeSemLeitura: false);
+
+        Assert.Equal(Decisao(semContador), Decisao(comContador));
+        Assert.Equal(
+            IAApi.IntelligenceLab.Observability.BaselineDiagnosticKind.OperationalRegime,
+            comContador.BaselineEfetivo!.Kind);
+        Assert.Equal("", log);
+
+        var situacao = Assert.Single(contadores.Situacoes());
+        Assert.Equal(1, situacao.Aplicadas);
+        Assert.Equal(0, situacao.NaoAplicadas);
+        Assert.True(situacao.UltimaAplicada);
+    }
+
+    [Fact]
+    public async Task Passo0_TagSemRegime_NaoLogaNemConta()
+    {
+        var contadores =
+            new IAApi.Services.AnomalyDetection.Orchestration.RegimeBaselineContadores();
+
+        var (semContador, _) =
+            await PrepararPasso0Async(null, regimeSemLeitura: false, semConfiguracao: true);
+        var (comContador, log) =
+            await PrepararPasso0Async(contadores, regimeSemLeitura: false, semConfiguracao: true);
+
+        Assert.Equal(Decisao(semContador), Decisao(comContador));
+        Assert.Equal("", log);
+        Assert.Empty(contadores.Situacoes());
+    }
+
     // ===== Tarefa 41, correção A: IncluirMinutoDaLeitura =====
     //
     // Lag 0 e tolerância 2, como no PK2. Leitura de TAG29 às 00:30.
