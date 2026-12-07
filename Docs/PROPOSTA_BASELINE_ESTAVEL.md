@@ -105,3 +105,78 @@ Para **deterioração gradual**, Taxa de variação e Mudança de patamar ajudam
 ## 7. Próximo passo
 
 F0, primeira parte (só ferramenta): treino por período, trava de TAG73 e relatório do período e dos pontos por tag e por regime. O `--regime` mantém o comportamento de produção (24 h móveis), com a mesma trava aplicada às janelas que ele usa. O modo experimental de referência estável fica para uma tarefa seguinte.
+
+## 8. Desenho (a) + c1, com c3 como último recurso — 07/12/2026, sem código, para decisão depois da medição de 08/12
+
+**Origem:** a queda para o perfil global de 13:47 a 14:16 em 07/12. O set-point mudou de 4,5 para 3,8 bar (operação normal), e o estado novo não tinha 30 amostras nas 24 h. Ela foi reproduzida no replay nos dois modos do Bridge (BACKLOG 24). Foi o que motivou o Passo 0 (commit `9360b30`).
+
+**Relação com §4:** (a) é a peça A com IQR por estado. c1 é a peça B usada **só como reserva**: as 24 h móveis continuam como referência principal. Usar o perfil treinado como referência principal é a c2, que fica para depois da demo.
+
+### 8.1 Ordem de seleção (só tags com regime ativo; tags sem regime não mudam)
+
+| Ordem | Quando | Média / desvio / deadband | Histórico dos detectores | Muda a decisão? |
+|---|---|---|---|---|
+| 1. 24 h do estado (hoje) | estado atual com ≥ `MinimoAmostrasPorRegime` amostras nas 24 h | das 24 h do estado | 24 h do estado | não (igual a hoje) |
+| 2. **c1**: perfil treinado do estado | menos amostras que o mínimo, mas o estado tem perfil treinado | do treino daquele estado | **D1** | sim, só nessas leituras (hoje vão para o global) |
+| 3. **c3**: estado sem referência | estado conhecido, sem amostras suficientes e sem perfil treinado | — | — | sim: os detectores estatísticos não votam; as evidências independentes continuam |
+| 4. Estado desconhecido | falha ao ler a tag de regime, regime recusado, configuração inválida | perfil global, como hoje (**D4**) | 24 h brutas, como hoje | não |
+
+- **Ponto no código** (confirmado no código): o `else` do regime em `PredictionDetectionPreparationService.PrepararAsync`, onde hoje entra o Passo 0. A resolução já traz `CurrentRegimeValue`/`CurrentRegimeKey` mesmo quando não aplica, quando o estado é conhecido.
+- **c3 no ensemble** (confirmado no código): o `EnsembleDetectionService` já decide por "OU" com as evidências independentes (BACKLOG 33): estado do equipamento, faixa, valor parado, contador, relação e balanço.
+  - Em c3, a média ponderada dos estatísticos (Z, EWMA, MAD, persistência, nível, taxa, IF) não é calculada.
+  - Cada um fica "não aplicável" com o motivo novo `EstadoSemReferencia`.
+  - A leitura só vira anomalia se uma evidência independente confirmar.
+- **Tela:** o LiveMonitor e o detalhe técnico mostram "estado sem referência (TAG…=…)" e "referência: treino de dd/mm" em c1. Os contadores do Passo 0 passam a separar aplicadas, c1, c3 e global.
+
+### 8.2 (a) Treino por estado, com IQR por estado
+
+- **Onde:** no treino por período que já existe (`PerfilTagService.SimularPerfilPorPeriodo` / `GravarPerfilSimulado`), para a tag com regime ativo.
+- **Classificação:** cada ponto do período é classificado no estado pelo **mesmo** código da detecção (`OperationalRegimeHistoryResolver`: lag, tolerância, mapas e componentes; e o fim inclusivo da 41.B). Assim, treino e detecção não podem discordar sobre o estado.
+- **Cálculo:** o `TagProfileStatisticsCalculator` roda **separado em cada estado**, e o IQR fica dentro do estado. Exemplo: no D2, a TAG24 perdeu 302 de 1438 pontos no IQR global, 300 deles do set-point 380. Por estado, esses pontos ficam no perfil "380".
+- **Mínimo por estado: D2.** Estado abaixo do mínimo fica "sem perfil treinado" e aparece no relatório. Na detecção, ele cai em c3.
+- **Gravação:**
+  - tabela nova e aditiva, `TagPerfilEstadoIa`: cliente, tag, chave do estado, média, desvio, deadband, confiança, pontos, removidos pelo IQR, período e versão;
+  - migration T49;
+  - versão ligada à do perfil global (T37): o "restaurar anterior" volta os dois juntos (**D6**).
+- **Perfil global:** continua igual, para tags sem regime e para o caso 4.
+- **(b), já aprovada:** a tabela de minutos por estado da tela de treino é este mesmo cálculo sem gravar. Fazer (b) primeiro já entrega a classificação e o relatório.
+- **Travas que continuam:** período com anomalia ou com rótulo (TAG60–81) é recusado, e os avisos `pontos_removidos`/`anomalias_no_periodo` passam a sair por estado.
+
+### 8.3 Fases (cada uma com aprovação própria; todas reversíveis)
+
+1. **(b):** minutos por estado na tela de treino. Só leitura.
+2. **(a) simulado:** perfis por estado na simulação, sem gravar.
+3. **(a) gravado:** T49, gravação e versões. Aditivo; nenhuma leitura usa ainda.
+4. **c1 em sombra:** o Passo 0 passa a registrar "c1 usaria o perfil treinado do estado X (média, desvio)", sem mudar a decisão. Depois, replay pré-registrado.
+5. **c1 por chave**, por cliente, desligada por padrão.
+6. **c3 em sombra**, depois por chave, idem.
+
+Com as chaves desligadas, a saída é idêntica: Compare-Replay com 0 diferenças, como no Passo 0.
+
+### 8.4 Medição pré-registrada (antes de ligar c1 e c3)
+
+- **Regressão:** com as chaves desligadas, Compare-Replay com 0 diferenças.
+- **Tarde de 07/12 (13:47–14:16, 7 tags):** alarmes com o global (hoje), com c1 e com c3.
+- **Fim de semana (`fds_0412`) e D2:** falsos por hora e por tag.
+- **Placar das 24 falhas, critério de sempre:** nenhuma detecção perdida e nenhum atraso fora da tolerância; falsos ≤ ao atual.
+- **Risco específico de c3:** uma falha que cria ou coincide com um estado novo (desarme, troca de bomba). Conferir no placar quais falhas começam com mudança para estado raro, e se a evidência independente (estado do equipamento, relação) continua detectando.
+- **Madrugadas da RC-11** (174 minutos-tag no global, 72 com alarme): quantos vão para c1 e quantos para c3 (aceite do item 24).
+
+### 8.5 Riscos
+
+- **c1 com perfil antigo:** é usado só como reserva, por poucos minutos (até juntar 30 amostras). O risco é menor que o do global misturado, que é o que acontece hoje.
+- **Ponto cego de c3:** os estatísticos ficam sem voto enquanto durar o estado sem referência. **D3** limita a duração.
+- **Treino sem um estado:** esse estado cai em c3. O relatório de (b) mostra antes de gravar.
+- **Esforço:** (b) P; (a) M (classificação reaproveitada, tabela, tela); c1 P (preparação); c3 M (ensemble, motivo novo e LiveMonitor).
+
+### 8.6 Decisões para a responsável
+
+| # | Decisão | Proposta |
+|---|---|---|
+| D1 | Histórico dos detectores em c1 | O do próprio estado nas 24 h, mesmo curto, e não as 24 h brutas (que misturam estados). Os detectores que exigem mais pontos ficam não aplicáveis pelas próprias regras [a confirmar no código, detector por detector] |
+| D2 | Mínimo de pontos por estado no treino | 60 (2 × `MinimoAmostrasPorRegime`) |
+| D3 | Limite de c3 | Depois de X min seguidos em c3 (proposta: 60), um **aviso** "estado sem referência: retreinar". É aviso, não anomalia, e não muda a decisão |
+| D4 | Estado desconhecido (caso 4) | Perfil global, como hoje (fail-open). c3 também seria possível, mas esconderia falha do Bridge |
+| D5 | Escopo | Só tags com regime ativo |
+| D6 | Versões | Perfil por estado treinado e restaurado junto com o global (mesmo período, mesma versão) |
+| D7 | c1 e c3 juntos ou em etapas | Em etapas: c1 primeiro, medido; c3 só se sobrar estado sem referência nos replays |
