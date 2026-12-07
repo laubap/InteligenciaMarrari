@@ -39,7 +39,11 @@ public class PerfilTagService
         SimulacaoPerfilStore? simulacoes = null,
         // D3a: opcional pelo mesmo motivo. Usado só para o erro claro de
         // migration T37 não aplicada.
-        ILogger<PerfilTagService>? logger = null)
+        ILogger<PerfilTagService>? logger = null,
+        // BACKLOG 24 (b): opcionais pelo mesmo motivo. Mesma configuração do
+        // regime que a detecção lê (combinado ligado e tags proibidas).
+        IOptions<IAApi.Services.AnomalyDetection.RegimeCombinadoOptions>? regimeCombinado = null,
+        IOptions<IAApi.Services.AnomalyDetection.OperationalRegimeForbiddenTagsOptions>? regimesProibidos = null)
     {
         _logger =
             logger ??
@@ -75,7 +79,18 @@ public class PerfilTagService
         _statisticsCalculator =
             new TagProfileStatisticsCalculator(
                 limpezaService);
+
+        _estadosRegime =
+            new EstadosRegimeTreino(
+                context,
+                historicoService,
+                _statisticsCalculator,
+                regimeCombinado?.Value.Habilitado == true,
+                regimesProibidos?.Value);
     }
+
+    // BACKLOG 24 (b): seção estadosRegime da simulação (só informa).
+    private readonly EstadosRegimeTreino _estadosRegime;
 
     /// <summary>
     /// Treino de sempre (últimas 24 h; grava na hora). BACKLOG 37, D3a:
@@ -518,6 +533,16 @@ public class PerfilTagService
             historico,
             candidato,
             limites);
+
+        // BACKLOG 24 (b): o período por estado do regime. Só informa; não
+        // entra no candidato, no carimbo nem no que é gravado. Nunca lança.
+        resultado.EstadosRegime =
+            _estadosRegime.Calcular(
+                clienteId,
+                tagName,
+                inicio,
+                fim,
+                historico);
 
         // D2b-1: guarda as estatísticas (não o objeto devolvido, que quem
         // chama pode alterar) e o carimbo do perfil atual que a prévia viu.

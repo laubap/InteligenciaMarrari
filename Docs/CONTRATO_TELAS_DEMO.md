@@ -10,6 +10,7 @@ Rotas para o IAFront construir com dados de exemplo enquanto a IAApi implementa:
 | B | Configuração da IA | `GET /api/configuracao-ia/{clienteId}/painel` | não |
 | C | Detalhe técnico | `GET /api/anomalias/{id}/detalhe-tecnico` | não |
 | D | Desativar, reativar e apagar tag | `POST /api/tags/configurar` e `DELETE /api/tags/{clienteId}/{tagName}` (as duas já existiam) | sim |
+| E | Treino do perfil: estados do regime (07/12, branch `feat/treino-por-estado`, **não mesclado**) | `POST /api/tags/treinar-perfil` com `inicio` e `fim` (já existia; só um campo novo na resposta) | não (simulação) |
 
 A, B e C são novas. Das existentes, muda só o que está em D. Os números dos exemplos são **ilustrativos**: não são medições nem validam cenário do CP300. Os limites de regra são os do `config/regras/regras_PK2.json`.
 
@@ -658,6 +659,59 @@ A tela mostra as `frase` na ordem em que vêm e oferece **Desativar**. O mesmo `
 \* também quando a tag só é usada por outra. Item inativo conta.
 
 **404** `tag_nao_cadastrada`.
+
+---
+
+## E. Treino do perfil: o período por estado do regime (07/12/2026; BACKLOG 24 (b))
+
+Situação: **implementado na branch `feat/treino-por-estado`, sem merge** (o merge fica para depois da medição de 08/12).
+
+A simulação do treino por período (`POST /api/tags/treinar-perfil` com `inicio` e `fim`) ganha **um campo**: `estadosRegime`. Todo o resto da resposta é igual. O campo só informa: não entra no candidato, no carimbo, no `simulacaoId` nem no que é gravado, e não muda nenhuma decisão de anomalia.
+
+- **`null`**: a tag não tem regime ativo, ou a simulação foi bloqueada (400).
+- **Estados:** a IAApi separa os pontos do período pelos estados do regime da tag, com as **mesmas regras da detecção**: lag, tolerância de alinhamento, mapas e componentes. Os componentes 2..N só entram com o regime combinado ligado, como na detecção.
+- **Pontos sem estado:** um ponto sem leitura da tag de regime dentro da tolerância fica fora de todos os estados e é contado em `pontosSemEstado`.
+
+```json
+"estadosRegime": {
+  "componentes": ["TAG42", "TAG43", "TAG46"],
+  "minimoAmostrasPorRegime": 30,
+  "pontosSemEstado": 8,
+  "estados": [
+    { "chave": "TAG42=2|TAG43=0|TAG46=450", "pontos": 820, "minutos": 820,
+      "p5": 45.0, "mediana": 45.2, "p95": 45.4, "pontosRemovidosIqr": 1, "avisos": [] },
+    { "chave": "TAG42=2|TAG43=2|TAG46=450", "pontos": 20, "minutos": 20,
+      "p5": 50.0, "mediana": 50.2, "p95": 50.4, "pontosRemovidosIqr": 0,
+      "avisos": [ { "codigo": "estado_poucas_amostras",
+                    "mensagem": "O estado TAG42=2|TAG43=2|TAG46=450 tem 20 pontos no período; a detecção exige 30 nas últimas 24 h para usar o regime.",
+                    "valor": 20, "limite": 30 } ] }
+  ],
+  "avisos": [
+    { "codigo": "estado_ausente",
+      "mensagem": "O estado TAG42=2|TAG43=2|TAG46=380 não aparece no período. Se ele acontecer na operação, este treino não tem referência para ele.",
+      "valor": 0, "limite": 30 }
+  ],
+  "erro": null
+}
+```
+
+| Campo | Significado |
+|---|---|
+| `componentes` | tags de regime, na ordem (1 = a do cadastro do regime) |
+| `minimoAmostrasPorRegime` | o mínimo de pontos do estado nas 24 h para a detecção usar o regime (do cadastro do regime) |
+| `pontosSemEstado` | pontos do período sem leitura da tag de regime dentro da tolerância |
+| `estados[]` | um por estado que aparece, do mais frequente para o menos |
+| `estados[].chave` | `TAG=valor` de cada componente, separados por `\|`. Usa o valor do mapa; sem mapa, o valor lido. Mesmo formato da chave do regime combinado (`regimeKey` do diagnóstico da IA) |
+| `pontos` / `minutos` | leituras da tag no estado / minutos de relógio distintos |
+| `p5`, `mediana`, `p95` | faixa da tag no estado, na escala da leitura (a mesma do `candidato`), antes do IQR |
+| `pontosRemovidosIqr` | quantos pontos o IQR do treino tiraria **se fosse aplicado só neste estado**. `null` com menos de 10 pontos. Comparar com o `pontosRemovidos` do candidato (IQR no período inteiro) mostra o que o IQR global tira de um estado legítimo |
+| `estados[].avisos` | `estado_poucas_amostras` quando `pontos` < `minimoAmostrasPorRegime` |
+| `avisos` | `estado_ausente` para cada estado possível pelos mapas que não aparece no período. Só quando todos os componentes têm mapa; sem mapa não há lista de estados possíveis. É a combinação de todos os valores dos mapas: algumas podem não existir na operação (por exemplo, as duas bombas paradas), e a tela mostra todas |
+| `erro` | a seção não pôde ser calculada: tag de regime proibida (rótulo), falha ao ler a tag de regime ou cadastro inválido. O resto da simulação vale do mesmo jeito, e `estados` e `avisos` vêm `[]` |
+
+**Na tela (sugestão):** uma tabela abaixo do gráfico, com uma linha por estado (chave, minutos, faixa p5–p95, mediana e removidos pelo IQR) e os avisos em destaque. Os avisos da seção **não** entram na lista principal de avisos da simulação, nem na confirmação de gravar. Ficam só nesta tabela.
+
+**Custo:** com regime ativo, a simulação faz uma consulta a mais ao Bridge por tag de regime (3 no PK2 com o regime combinado), no mesmo período.
 
 ---
 

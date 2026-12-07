@@ -60,6 +60,11 @@ public sealed class SimulacaoPerfilResultado
     // D2b-1: carimbo do perfil atual em que a prévia se baseou. Se o perfil
     // mudar antes da gravação, gravar responde 409.
     public string? CarimboPerfilAtual { get; set; }
+
+    // BACKLOG 24 (b), 07/12/2026: o período separado pelos estados do regime
+    // da tag. Nulo quando a tag não tem regime ativo ou há bloqueio. Só
+    // informa: não entra no candidato, no carimbo nem na gravação.
+    public EstadosRegimeTreinoResultado? EstadosRegime { get; set; }
 }
 
 // D2b-2: um aviso ou informação da simulação. Codigo é estável (a tela
@@ -83,4 +88,39 @@ public sealed class PontoSeriePerfil
     public DateTime DataHora { get; set; }
 
     public double Valor { get; set; }
+}
+
+// BACKLOG 24 (b): seção "estadosRegime" da simulação de treino.
+// Componentes: tags de regime na ordem (1 = linha do regime; 2..N só com o
+// regime combinado ligado). Estados: um por chave, do mais frequente para o
+// menos. PontosSemEstado: pontos sem leitura da tag de regime dentro da
+// tolerância (ficam fora dos estados, como na detecção). Avisos: estados
+// esperados pelos mapas que não aparecem no período. Erro: a seção não pôde
+// ser calculada (o resto da simulação vale do mesmo jeito).
+public sealed class EstadosRegimeTreinoResultado
+{
+    public List<string> Componentes { get; set; } = [];
+    public int MinimoAmostrasPorRegime { get; set; }
+    public int PontosSemEstado { get; set; }
+    public List<EstadoRegimeTreino> Estados { get; set; } = [];
+    public List<AvisoTreinoPerfil> Avisos { get; set; } = [];
+    public string? Erro { get; set; }
+}
+
+// Um estado do regime no período. Chave: "TAG42=2|TAG43=0|TAG46=380" (valor
+// mapeado de cada componente; sem mapa, o valor lido). Pontos: leituras da
+// tag; Minutos: minutos de relógio distintos. P5, Mediana e P95: faixa da tag
+// no estado (antes do IQR). PontosRemovidosIqr: o que o IQR do treino tiraria
+// se fosse aplicado só neste estado (nulo com menos de 10 pontos). Avisos:
+// "estado_poucas_amostras" quando Pontos < MinimoAmostrasPorRegime.
+public sealed class EstadoRegimeTreino
+{
+    public string Chave { get; set; } = "";
+    public int Pontos { get; set; }
+    public int Minutos { get; set; }
+    public double? P5 { get; set; }
+    public double? Mediana { get; set; }
+    public double? P95 { get; set; }
+    public int? PontosRemovidosIqr { get; set; }
+    public List<AvisoTreinoPerfil> Avisos { get; set; } = [];
 }
