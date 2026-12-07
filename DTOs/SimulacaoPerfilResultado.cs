@@ -103,7 +103,7 @@ public sealed class EstadosRegimeTreinoResultado
     public int MinimoAmostrasPorRegime { get; set; }
     public int PontosSemEstado { get; set; }
     public List<EstadoRegimeTreino> Estados { get; set; } = [];
-    public List<AvisoTreinoPerfil> Avisos { get; set; } = [];
+    public List<AvisoEstadoRegimeTreino> Avisos { get; set; } = [];
     public string? Erro { get; set; }
 }
 
@@ -122,5 +122,17 @@ public sealed class EstadoRegimeTreino
     public double? Mediana { get; set; }
     public double? P95 { get; set; }
     public int? PontosRemovidosIqr { get; set; }
-    public List<AvisoTreinoPerfil> Avisos { get; set; } = [];
+    public List<AvisoEstadoRegimeTreino> Avisos { get; set; } = [];
+}
+
+// Aviso da seção estadosRegime: os campos do AvisoTreinoPerfil e a chave do
+// estado a que ele se refere ("TAG42=2|TAG43=2|TAG46=380"), para a tela não
+// precisar tirá-la da mensagem. Sempre preenchida.
+public sealed class AvisoEstadoRegimeTreino
+{
+    public string Codigo { get; set; } = "";
+    public string Chave { get; set; } = "";
+    public string Mensagem { get; set; } = "";
+    public double? Valor { get; set; }
+    public double? Limite { get; set; }
 }

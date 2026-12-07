@@ -177,9 +177,10 @@ public sealed class EstadosRegimeTreino
                 if (resultado.Estados.All(e => e.Chave != esperado))
                 {
                     resultado.Avisos.Add(
-                        new AvisoTreinoPerfil
+                        new AvisoEstadoRegimeTreino
                         {
                             Codigo = AvisoEstadoAusente,
+                            Chave = esperado,
                             Mensagem =
                                 $"O estado {esperado} não aparece no período. Se ele acontecer na " +
                                 "operação, este treino não tem referência para ele.",
@@ -240,9 +241,10 @@ public sealed class EstadosRegimeTreino
         if (pontos.Count < minimo)
         {
             estado.Avisos.Add(
-                new AvisoTreinoPerfil
+                new AvisoEstadoRegimeTreino
                 {
                     Codigo = AvisoPoucasAmostras,
+                    Chave = chave,
                     Mensagem =
                         $"O estado {chave} tem {Numero(pontos.Count)} pontos no período; " +
                         $"a detecção exige {Numero(minimo)} nas últimas 24 h para usar o regime.",

@@ -81,13 +81,18 @@ public sealed class PerfilTagEstadosRegimeTests
         var c = e.Estados[2];
         Assert.Equal(50.0, c.P5!.Value, 3);
         var aviso = Assert.Single(c.Avisos);
-        Assert.Equal((EstadosRegimeTreino.AvisoPoucasAmostras, (double?)20, (double?)30), (aviso.Codigo, aviso.Valor, aviso.Limite));
+        Assert.Equal((EstadosRegimeTreino.AvisoPoucasAmostras, ChaveC, (double?)20, (double?)30), (aviso.Codigo, aviso.Chave, aviso.Valor, aviso.Limite));
 
         // 8 combinações pelos mapas; 3 aparecem.
         Assert.Equal(5, e.Avisos.Count);
         Assert.All(e.Avisos, x => Assert.Equal(EstadosRegimeTreino.AvisoEstadoAusente, x.Codigo));
-        Assert.Contains(e.Avisos, x => x.Mensagem.Contains("TAG42=2|TAG43=2|TAG46=380"));
-        Assert.DoesNotContain(e.Avisos, x => x.Mensagem.Contains(ChaveA));
+        // A chave vem em campo próprio (a tela não precisa tirá-la da mensagem).
+        Assert.Equal(
+            ["TAG42=0|TAG43=0|TAG46=380", "TAG42=0|TAG43=0|TAG46=450", "TAG42=0|TAG43=2|TAG46=450",
+             "TAG42=2|TAG43=0|TAG46=380", "TAG42=2|TAG43=2|TAG46=380"],
+            e.Avisos.Select(x => x.Chave).Order(StringComparer.Ordinal));
+        Assert.All(e.Avisos, x => Assert.Contains(x.Chave, x.Mensagem));
+        Assert.DoesNotContain(e.Avisos, x => x.Chave is ChaveA or ChaveB or ChaveC);
     }
 
     [Fact]

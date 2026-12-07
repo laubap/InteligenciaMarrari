@@ -682,12 +682,12 @@ A simulação do treino por período (`POST /api/tags/treinar-perfil` com `inici
       "p5": 45.0, "mediana": 45.2, "p95": 45.4, "pontosRemovidosIqr": 1, "avisos": [] },
     { "chave": "TAG42=2|TAG43=2|TAG46=450", "pontos": 20, "minutos": 20,
       "p5": 50.0, "mediana": 50.2, "p95": 50.4, "pontosRemovidosIqr": 0,
-      "avisos": [ { "codigo": "estado_poucas_amostras",
+      "avisos": [ { "codigo": "estado_poucas_amostras", "chave": "TAG42=2|TAG43=2|TAG46=450",
                     "mensagem": "O estado TAG42=2|TAG43=2|TAG46=450 tem 20 pontos no período; a detecção exige 30 nas últimas 24 h para usar o regime.",
                     "valor": 20, "limite": 30 } ] }
   ],
   "avisos": [
-    { "codigo": "estado_ausente",
+    { "codigo": "estado_ausente", "chave": "TAG42=2|TAG43=2|TAG46=380",
       "mensagem": "O estado TAG42=2|TAG43=2|TAG46=380 não aparece no período. Se ele acontecer na operação, este treino não tem referência para ele.",
       "valor": 0, "limite": 30 }
   ],
@@ -706,6 +706,7 @@ A simulação do treino por período (`POST /api/tags/treinar-perfil` com `inici
 | `p5`, `mediana`, `p95` | faixa da tag no estado, na escala da leitura (a mesma do `candidato`), antes do IQR |
 | `pontosRemovidosIqr` | quantos pontos o IQR do treino tiraria **se fosse aplicado só neste estado**. `null` com menos de 10 pontos. Comparar com o `pontosRemovidos` do candidato (IQR no período inteiro) mostra o que o IQR global tira de um estado legítimo |
 | `estados[].avisos` | `estado_poucas_amostras` quando `pontos` < `minimoAmostrasPorRegime` |
+| `avisos[].chave`, `estados[].avisos[].chave` | chave do estado a que o aviso se refere, no formato de `estados[].chave`; sempre preenchida (07/12). Os avisos da seção têm `codigo`, `chave`, `mensagem`, `valor` e `limite`; os da lista principal da simulação não mudam |
 | `avisos` | `estado_ausente` para cada estado possível pelos mapas que não aparece no período. Só quando todos os componentes têm mapa; sem mapa não há lista de estados possíveis. É a combinação de todos os valores dos mapas: algumas podem não existir na operação (por exemplo, as duas bombas paradas), e a tela mostra todas |
 | `erro` | a seção não pôde ser calculada: tag de regime proibida (rótulo), falha ao ler a tag de regime ou cadastro inválido. O resto da simulação vale do mesmo jeito, e `estados` e `avisos` vêm `[]` |
 
