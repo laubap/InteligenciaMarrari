@@ -496,7 +496,9 @@ public sealed class ImportacaoTecnicaTests
 
         var p = (await amb.Servico().SimularAsync("PK2", arquivo)).Previa!;
         Assert.Empty(p.Erros);
-        Assert.Equal((57, 0, 0, 0), (p.Resumo.Entra, p.Resumo.Muda, p.Resumo.Sai, p.Resumo.Ignorado));
+        // 57 linhas das regras e do contexto + 31 da comparação com o CLP (1 de alarmes, 19 códigos, 11 limites).
+        Assert.Equal((88, 0, 0, 0), (p.Resumo.Entra, p.Resumo.Muda, p.Resumo.Sai, p.Resumo.Ignorado));
+        Assert.DoesNotContain(p.Avisos, a => a.Codigo == "tag_sem_perfil" && a.Tag is "PK2.TAG48" or "PK2.TAG49");
         Assert.Equal(["Bomba B-01", "Bomba B-02", "Válvula de entrada XV-01"], p.Equipamentos.Select(e => e.Nome));
         Assert.DoesNotContain(p.Avisos, a => a.Codigo is "relacoes_ignoradas" or "tag_nao_cadastrada" or "mapa_ignorado");
         Assert.Equal("valorCongelado", Assert.Single(p.Avisos, a => a.Codigo == "secao_ausente").Secao);
@@ -524,9 +526,18 @@ public sealed class ImportacaoTecnicaTests
             ["PK2.TAG24=PK2.TAG46[] 0/2/30/True", "PK2.TAG26=PK2.TAG45[] 0/2/30/True",
              Bomba(27, 42, 43), Bomba(28, 43, 42), Bomba(29, 42, 43), Bomba(30, 43, 42), Bomba(31, 42, 43), Bomba(32, 43, 42)], regimes);
         Assert.Empty(await c.TagsRelacoesIa.ToListAsync());
+        // Comparação IA × CLP: uma linha, com as tags na grafia do cadastro (TAG48/49 com o prefixo do cliente).
+        var clp = IAApi.Services.ComparacaoClp.ComparacaoClpArquivo.Desserializar((await c.ComparacoesClpIa.SingleAsync()).Conteudo)!;
+        Assert.Equal(("PK2.TAG48", "PK2.TAG49", 60, 10), (clp.TagUltimoAlarme, clp.TagAlarmesAtivos, clp.ParMinutosAntes, clp.ParMinutosDepois));
+        Assert.Equal(19, clp.Codigos.Count);
+        Assert.False(clp.Codigo(4)!.Processo);
+        Assert.Contains("PK2.TAG23", clp.Codigo(1)!.Tags);
+        Assert.Contains("PK2.TAG23", clp.Codigo(2)!.Tags);
+        Assert.Equal((450d, "abaixo"), clp.Limites.Where(l => l.Tag == "PK2.TAG23").Select(l => (l.Valor, l.Sentido)).Single());
+        Assert.Equal(11, clp.Limites.Count);
 
         var de_novo = (await amb.Servico().SimularAsync("PK2", arquivo)).Previa!;
-        Assert.Equal((0, 57), (de_novo.Resumo.Tags, de_novo.Resumo.Igual));
+        Assert.Equal((0, 88), (de_novo.Resumo.Tags, de_novo.Resumo.Igual));
     }
 
     // ------------------------------------------------------------------

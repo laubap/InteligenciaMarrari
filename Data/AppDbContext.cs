@@ -35,6 +35,8 @@ public DbSet<TagRegimeOperacionalIa> TagsRegimesOperacionaisIa { get; set; } = n
     public DbSet<TagRelacaoVersaoIa> TagsRelacoesVersoesIa { get; set; } = null!;
     public DbSet<AnomaliaDetectada> AnomaliasDetectadas { get; set; } = null!;
     public DbSet<AnomaliaDetalheTecnicoIa> AnomaliasDetalhesTecnicosIa { get; set; } = null!;
+    // Comparação IA × CLP (seção comparacaoClp do arquivo técnico; só a tela IA × CLP lê).
+    public DbSet<ComparacaoClpConfigIa> ComparacoesClpIa { get; set; } = null!;
     public DbSet<AnomaliaDependenciaDetectada> AnomaliaDependenciasDetectadas { get; set; } = null!;
     public DbSet<ProcessoIa> ProcessosIa { get; set; } = null!;
     public DbSet<ProcessoTagIa> ProcessoTagsIa { get; set; } = null!;
@@ -253,6 +255,13 @@ modelBuilder.Entity<TagRegimeOperacionalIa>()
                 .HasForeignKey(x => x.AnomaliaDetectadaId)
                 .OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(x => x.AnomaliaDetectadaId).IsUnique();
+        });
+
+        // Comparação IA × CLP (importação técnica): uma linha por cliente. A detecção não lê.
+        modelBuilder.Entity<ComparacaoClpConfigIa>(entity =>
+        {
+            entity.ToTable("ComparacoesClpIa");
+            entity.HasIndex(x => x.ClienteId).IsUnique();
         });
 
         modelBuilder.Entity<AnomaliaDependenciaDetectada>()

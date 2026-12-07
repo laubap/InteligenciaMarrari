@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using IAApi.Services.AnomalyDetection;
 using IAApi.Services.AnomalyDetection.RegrasTag;
+using IAApi.Services.ComparacaoClp;
 using IAApi.Services.Unidades;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -31,6 +32,8 @@ public sealed record ImportacaoResposta(
 /// no arquivo sai); seção ausente não é tocada; <c>[]</c> limpa.</item>
 /// <item>Antes do commit, o banco é relido e comparado com o planejado.</item>
 /// <item>Relações entre tags são ignoradas com aviso (só pela tela delas).</item>
+/// <item>Comparação IA × CLP (<c>comparacaoClp</c>, opcional): presente substitui, <c>{}</c> limpa, ausente não
+/// mexe. Só a tela IA × CLP lê; banco sem a migration T48 só recusa o arquivo que tem a seção.</item>
 /// </list>
 ///
 /// A detecção lê as mesmas tabelas a cada leitura: nada precisa reiniciar, e
@@ -148,6 +151,7 @@ public sealed class ImportacaoTecnicaService
         public List<TagValorCongeladoIa> Congelados { get; } = [];
         public List<string> Somente { get; } = [];
         public List<(TagBalancoMassaIa Linha, string? Equipamento)> Balancos { get; } = [];
+        public ComparacaoClpConfig? ComparacaoClp { get; set; }
 
         public bool Alterado { get; set; }
 
@@ -172,7 +176,9 @@ public sealed class ImportacaoTecnicaService
         List<TagEstadoEquipamentoIa> Estados,
         List<TagFaixaValidaIa> Faixas,
         List<TagValorCongeladoIa> Congelados,
-        List<TagBalancoMassaIa> Balancos)
+        List<TagBalancoMassaIa> Balancos,
+        ComparacaoClpConfigIa? ComparacaoClp,
+        bool ComparacaoClpSemTabela)
     {
         public string? NomeEquipamento(int? id) => Equipamentos.FirstOrDefault(e => e.Id == id)?.Nome;
 
@@ -208,6 +214,10 @@ public sealed class ImportacaoTecnicaService
         var ignoradas = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var nomesArquivo = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         Resolver(montagem, plano, ignoradas, nomesArquivo);
+        if (plano.Secoes.Contains(SecaoTecnica.ComparacaoClp) && banco.ComparacaoClpSemTabela)
+            previa.Erros.Add(new ErroImportacao("banco_sem_migration", SecaoTecnica.ComparacaoClp, null, null, null,
+                "O banco ainda não tem a tabela da comparação com o CLP (migration T48_ComparacaoClp). " +
+                "Importe sem a seção comparacaoClp ou aplique a migration."));
 
         if (plano.Secoes.Count == 0)
             previa.Erros.Add(new ErroImportacao("nada_a_importar", null, null, null, null,
@@ -251,7 +261,7 @@ public sealed class ImportacaoTecnicaService
 
     private static int TotalPlanejado(Montagem m) =>
         m.Tipos.Count + m.EquipamentosTag.Count + m.Regimes.Count + m.Contadores.Count + m.Estados.Count +
-        m.Faixas.Count + m.Congelados.Count + m.Somente.Count + m.Balancos.Count;
+        m.Faixas.Count + m.Congelados.Count + m.Somente.Count + m.Balancos.Count + (m.ComparacaoClp is null ? 0 : 1);
 
     /// <summary>Grafia do banco para cada tag e equipamento; entradas de tag não cadastrada ficam de fora.</summary>
     private void Resolver(
@@ -381,6 +391,18 @@ public sealed class ImportacaoTecnicaService
                 if (equipamento is null || e is not null)
                     m.Balancos.Add((l, e));
             }
+
+        // Comparação IA × CLP: as tags (de alarme, dos códigos e dos limites) não precisam ser monitoradas;
+        // ficam com a grafia do cadastro ou com o prefixo do cliente, como as auxiliares.
+        if (plano.ComparacaoClp is { } clp)
+        {
+            var principal = monitoradas.FirstOrDefault() ?? "";
+            var resolvida = ComparacaoClpArquivo.Renomear(clp, t => Auxiliar(t, principal));
+            foreach (var t in ComparacaoClpArquivo.Tags(resolvida).Distinct(StringComparer.OrdinalIgnoreCase))
+                if (_chaves.TagProibida(cliente, t))
+                    Erro("tag_proibida", SecaoTecnica.ComparacaoClp, t, $"{t} está na lista de tags proibidas do cliente.");
+            m.ComparacaoClp = resolvida;
+        }
     }
 
     private static IEnumerable<ItemTecnico> Planejados(ItemTecnicoFabrica f, Montagem m)
@@ -395,6 +417,7 @@ public sealed class ImportacaoTecnicaService
             .Concat(m.Congelados.Select(f.Congelado))
             .Concat(m.Somente.Select(f.Somente))
             .Concat(m.Balancos.Select(b => f.Balanco(b.Linha, b.Equipamento)))
+            .Concat(f.ComparacaoClp(m.ComparacaoClp))
             .DistinctBy(i => i.Chave);
     }
 
@@ -415,6 +438,7 @@ public sealed class ImportacaoTecnicaService
             .Concat(b.Congelados.Select(f.Congelado))
             .Concat(b.Configuracoes.Where(c => c.SomenteEvidenciaIndependente).Select(c => f.Somente(c.TagName)))
             .Concat(b.Balancos.Select(x => f.Balanco(x, b.NomeEquipamento(x.EquipamentoIaId))))
+            .Concat(f.ComparacaoClp(ComparacaoClpArquivo.Desserializar(b.ComparacaoClp?.Conteudo)))
             .DistinctBy(i => i.Chave)
             .ToList();
 
@@ -431,7 +455,8 @@ public sealed class ImportacaoTecnicaService
             .Select(r => r.TagName)
             .ToListAsync();
         var comRegra = final
-            .Where(i => i.Ativo && i.Secao is not (SecaoTecnica.TiposTag or SecaoTecnica.EquipamentosTag or SecaoTecnica.Regimes or SecaoTecnica.SomenteEvidencia))
+            .Where(i => i.Ativo && i.Secao is not (SecaoTecnica.TiposTag or SecaoTecnica.EquipamentosTag or SecaoTecnica.Regimes or SecaoTecnica.SomenteEvidencia
+                                                   or SecaoTecnica.ComparacaoClp))
             .Select(i => i.TagName)
             .Concat(comRelacao)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -551,7 +576,9 @@ public sealed class ImportacaoTecnicaService
 
         var comPerfil = (await _context.PerfisIa.AsNoTracking().Where(p => p.ClienteId == cliente).Select(p => p.TagName).ToListAsync())
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var tag in m.Depois.Values.Select(i => i.TagName).Distinct(StringComparer.OrdinalIgnoreCase)
+        // A comparação com o CLP não é avaliada pela IA: não pede treino.
+        foreach (var tag in m.Depois.Values.Where(i => i.Secao != SecaoTecnica.ComparacaoClp)
+                     .Select(i => i.TagName).Distinct(StringComparer.OrdinalIgnoreCase)
                      .Where(t => !comPerfil.Contains(t)).Order(StringComparer.Ordinal))
             avisos.Add(new AvisoImportacao("tag_sem_perfil", null, tag,
                 $"{tag} ainda não foi treinada; a IA só começa a avaliá-la depois do treino."));
@@ -701,8 +728,33 @@ public sealed class ImportacaoTecnicaService
             foreach (var c in banco.Configuracoes)
                 c.SomenteEvidenciaIndependente = m.Depois.ContainsKey(SecaoTecnica.SomenteEvidencia + "\n" + c.TagName.ToUpperInvariant());
 
+        // Comparação IA × CLP: a linha do cliente inteira, só se algum item da seção mudou.
+        if (m.Secoes.Contains(SecaoTecnica.ComparacaoClp) && SecaoMudou(m, SecaoTecnica.ComparacaoClp))
+        {
+            var linha = banco.ComparacaoClp;
+            if (m.ComparacaoClp is null)
+            {
+                if (linha is not null)
+                    _context.ComparacoesClpIa.Remove(linha);
+            }
+            else
+            {
+                if (linha is null)
+                {
+                    linha = new ComparacaoClpConfigIa { ClienteId = cliente };
+                    _context.ComparacoesClpIa.Add(linha);
+                }
+                (linha.Conteudo, linha.DataAtualizacao) = (ComparacaoClpArquivo.Serializar(m.ComparacaoClp), momento);
+            }
+        }
+
         await _context.SaveChangesAsync();
     }
+
+    private static bool SecaoMudou(Montagem m, string secao) =>
+        !m.Antes.Values.Where(i => i.Secao == secao).Select(i => i.Canonico).Order(StringComparer.Ordinal)
+            .SequenceEqual(m.Depois.Values.Where(i => i.Secao == secao).Select(i => i.Canonico).Order(StringComparer.Ordinal),
+                StringComparer.Ordinal);
 
     private static void Substituir<T>(
         Montagem m, string secao, DbSet<T> tabela, List<T> existentes, List<T> planejadas, Func<T, string> tag, Action<T, T> copiar)
@@ -739,6 +791,17 @@ public sealed class ImportacaoTecnicaService
     {
         var regimes = await _context.TagsRegimesOperacionaisIa.Where(x => x.ClienteId == cliente).OrderBy(x => x.Id).ToListAsync();
         var ids = regimes.Select(r => r.Id).ToList();
+        // Banco sem a migration T48: a importação segue sem a comparação (só o arquivo com a seção é recusado).
+        ComparacaoClpConfigIa? comparacao = null;
+        var semTabela = false;
+        try
+        {
+            comparacao = await _context.ComparacoesClpIa.Where(x => x.ClienteId == cliente).OrderBy(x => x.Id).FirstOrDefaultAsync();
+        }
+        catch (Exception ex) when (BancoSemMigration(ex))
+        {
+            semTabela = true;
+        }
         return new Estado(
             await _context.TagsIaConfig.Where(x => x.ClienteId == cliente).OrderBy(x => x.Id).ToListAsync(),
             await _context.TagsContextoIa.Where(x => x.ClienteId == cliente).OrderBy(x => x.Id).ToListAsync(),
@@ -749,7 +812,9 @@ public sealed class ImportacaoTecnicaService
             await _context.TagsEstadosEquipamentoIa.Where(x => x.ClienteId == cliente).OrderBy(x => x.Id).ToListAsync(),
             await _context.TagsFaixasValidasIa.Where(x => x.ClienteId == cliente).OrderBy(x => x.Id).ToListAsync(),
             await _context.TagsValoresCongeladosIa.Where(x => x.ClienteId == cliente).OrderBy(x => x.Id).ToListAsync(),
-            await _context.TagsBalancosMassaIa.Where(x => x.ClienteId == cliente).OrderBy(x => x.Id).ToListAsync());
+            await _context.TagsBalancosMassaIa.Where(x => x.ClienteId == cliente).OrderBy(x => x.Id).ToListAsync(),
+            comparacao,
+            semTabela);
     }
 
     private static ArquivoTecnico Exportar(string cliente, Estado b)
@@ -798,7 +863,11 @@ public sealed class ImportacaoTecnicaService
                 ("saltoMaximoPorMinuto", l.SaltoMaximoPorMinuto), ("janelaMinutos", l.JanelaMinutos),
                 ("persistenciaMinutos", l.PersistenciaMinutos), ("nivelMinimoAplicavel", l.NivelMinimoAplicavel),
                 ("nivelMaximoAplicavel", l.NivelMaximoAplicavel), ("equipamento", b.NomeEquipamento(l.EquipamentoIaId)),
-                ("observacao", l.Observacao))).ToList()
+                ("observacao", l.Observacao))).ToList(),
+            // {} quando não há: importar o arquivo anterior limpa a comparação criada depois. Sem a tabela, fica fora.
+            ComparacaoClp = b.ComparacaoClpSemTabela
+                ? null
+                : ComparacaoClpArquivo.ParaArquivo(ComparacaoClpArquivo.Desserializar(b.ComparacaoClp?.Conteudo))
         };
     }
 

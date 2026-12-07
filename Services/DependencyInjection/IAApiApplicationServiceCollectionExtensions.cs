@@ -73,6 +73,8 @@ public static class IAApiApplicationServiceCollectionExtensions
         // Detalhe técnico da anomalia: captura depois da decisão e consulta.
         services.AddScoped<IAApi.Services.DetalheTecnico.DetalheTecnicoCaptura>();
         services.AddScoped<IAApi.Services.DetalheTecnico.DetalheTecnicoService>();
+        // Tela IA × alarmes do CLP: só leitura (banco + histórico do Bridge). A detecção não usa.
+        services.AddScoped<IAApi.Services.ComparacaoClp.ComparacaoClpService>();
         // Coleta local habilitada apenas quando autorizada explicitamente.
         services.AddIntelligenceLabObservability(configuration);
         services.AddScoped<PredictionService>();

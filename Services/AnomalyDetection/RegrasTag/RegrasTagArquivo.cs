@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using IAApi.Services.AnomalyDetection.BehaviorProfiles;
+using IAApi.Services.ComparacaoClp;
 
 namespace IAApi.Services.AnomalyDetection.RegrasTag;
 
@@ -419,6 +420,11 @@ public static class RegrasTagArquivo
         var regimes = Mapear(dto.Regimes, "regimes", cliente, erros, tagProibida, (e, local) =>
             MapearRegime(e, cliente, tagProibida, local));
 
+        // Comparação IA × CLP: só a tela IA × CLP lê; o replay e o cadastrar-regras não usam.
+        var comparacaoClp = dto.ComparacaoClp is { } secaoClp
+            ? ComparacaoClpArquivo.Ler(secaoClp, cliente, tagProibida, erros)
+            : null;
+
         if (!paraImportacao && erros.Count == 0 &&
             contadores.Count + estados.Count + faixas.Count + congelados.Count + balancos.Count + relacoes.Count == 0)
             erros.Add(new RegraTagErro("nada_a_importar", null, null, null, null,
@@ -438,6 +444,7 @@ public static class RegrasTagArquivo
                     TiposTag = tipos,
                     EquipamentosTag = equipamentosTag,
                     Regimes = regimes,
+                    ComparacaoClp = comparacaoClp,
                     Secoes = SecoesPresentes(dto)
                 }
         };
@@ -451,7 +458,7 @@ public static class RegrasTagArquivo
                      ("tiposTag", dto.TiposTag), ("equipamentosTag", dto.EquipamentosTag), ("regimes", dto.Regimes), ("contadorVida", dto.ContadorVida),
                      ("estadoEquipamento", dto.EstadoEquipamento), ("faixaValida", dto.FaixaValida),
                      ("valorCongelado", dto.ValorCongelado), ("somenteEvidenciaIndependente", dto.SomenteEvidenciaIndependente),
-                     ("balancoMassa", dto.BalancoMassa)
+                     ("balancoMassa", dto.BalancoMassa), (ComparacaoClpArquivo.Secao, dto.ComparacaoClp)
                  })
         {
             if (lista is not null)
@@ -677,6 +684,12 @@ public sealed record RegrasTagPlano(
     public IReadOnlyList<RegrasTagRegimePlanejado> Regimes { get; init; } =
         Array.Empty<RegrasTagRegimePlanejado>();
 
+    /// <summary>
+    /// Importação técnica: comparação IA × CLP. Nulo = seção ausente ou vazia (<c>{}</c>, que limpa); veja
+    /// <see cref="Secoes"/> para saber se estava no arquivo.
+    /// </summary>
+    public ComparacaoClpConfig? ComparacaoClp { get; init; }
+
     /// <summary>Seções escritas no arquivo, mesmo vazias (sem <c>relacoesTags</c>).</summary>
     public IReadOnlySet<string> Secoes { get; init; } = new HashSet<string>();
 
@@ -747,6 +760,9 @@ internal sealed class RegrasTagArquivoDto
     public List<TipoTagDto?>? TiposTag { get; set; }
     public List<EquipamentoTagDto?>? EquipamentosTag { get; set; }
     public List<RegimeDto?>? Regimes { get; set; }
+
+    /// <summary>Comparação IA × CLP (importação técnica; validada por <see cref="ComparacaoClpArquivo"/>).</summary>
+    public JsonElement? ComparacaoClp { get; set; }
 
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Desconhecidos { get; set; }

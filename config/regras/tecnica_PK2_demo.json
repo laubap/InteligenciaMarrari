@@ -3,6 +3,8 @@
 //   - regras: copiadas sem mudanca do regras_PK2.json, sem a secao relacoesTags (as relacoes sao criadas pela tela);
 //   - tiposTag e equipamentosTag: dicionario do CLP (Docs/Simulador/Tags_CP300_SIM_ANOMALIAS.csv);
 //   - regimes: os 8 do ia_config.db (RC-12, cadastrados em 19/11), lidos de uma copia em 01/12.
+// 07/12: secao comparacaoClp (tela IA x CLP; so a tela le, a deteccao nao), montada sem olhar resultado nenhum.
+// Precisa da API com a T48 e da migration T48_ComparacaoClp aplicada no banco; sem ela, a importacao recusa o arquivo.
 // Origem de cada secao e o que esta "a confirmar no CLP": README.md desta pasta.
 {
   "cliente": "PK2",
@@ -154,5 +156,89 @@
     { "tag": "TAG22", "fluxos": "TAG26=+1;TAG25=-1", "coeficiente": 0.03333, "vies": 0,
       "toleranciaDeficit": 2.95, "saltoMaximoPorMinuto": 30.7, "nivelMaximoAplicavel": null,
       "observacao": "Coeficiente pela fisica (programa do CLP: reservatorio de 50 m3 na escala 0-1000 do nivel; vazoes em 0,1 m3/h: 0,1/60/0,05 = 1/30), conferido no periodo normal 12/11 15:00-13/11 15:00 (0,03327; -0,2 %). Tolerancia = 6 sigma robusto do residuo de 10 min nesse periodo (0,492); salto = 8 sigma do residuo de 1 min (3,83). Vies 0. nivelMaximoAplicavel a confirmar (o dicionario do CLP nao tem o valor do LSH). A confirmar na planta." }
-  ]
+  ],
+  // Comparacao IA x alarmes do CLP (07/12). Fonte: programa do CLP (Docs/Simulador/SIM_ANOMALIAS_CP300.c, MAQUINA_21
+  // "ALARMES", condicoes de cada estado, e F2 "PARAMETROS DO PROCESSO" para os limites) e dicionario do CLP
+  // (Tags_CP300_SIM_ANOMALIAS.csv: TAG48 = W47 "Ultimo Alarme Ocorrido (01...20)", TAG49 = W48 "Numero de Alarmes Ativos").
+  // Nada vem do gabarito (TAG61-TAG78). Par: anomalia da IA numa tag relacionada ao codigo, comecando de 60 min antes
+  // a 10 min depois do alarme. Decisoes CONFIRMADAS pela responsavel em 07/12:
+  //   (1) alarmes no mesmo minuto: so o ultimo codigo e publicado; os outros aparecem "sem codigo" (nao adivinhado);
+  //   (2) TAG42/TAG43 (estado das bombas) e TAG45 (estado da XV-01) fora das tags dos codigos 01, 02 e 13: o estado
+  //       4 = Falha e o proprio sinal do CLP, e a regra de estado da IA so o repete;
+  //   (3) codigo 18 ligado a todas as analogicas monitoradas, TAG22 a TAG37 (SNF soma as falhas dos sensores);
+  //   (4) codigo 08 (emergencia, ED3) como de processo, sem tag relacionada (aparece so do lado do CLP).
+  // Limites: valores de FABRICA do programa (F2), na escala em que a tag chega do PSi4 (a mesma das leituras, regras e
+  // deteccao; Multiplicador 1 e Offset 0 no dicionario). Ex.: TAG27 "A x10", IAL = 362 -> a tela mostra 36,2 A
+  // (UnidadeTag, so na exibicao). Os reais ficam nos parametros do CLP: "a confirmar no CLP".
+  "comparacaoClp": {
+    "tagUltimoAlarme": "TAG48",
+    "tagAlarmesAtivos": "TAG49",
+    "parMinutosAntes": 60,
+    "parMinutosDepois": 10,
+    "codigos": [
+      { "codigo": 1, "descricao": "Falha Bomba B-01", "processo": true, "tags": "TAG27;TAG29;TAG31;TAG34;TAG36;TAG23",
+        "observacao": "Tags da B-01/M-01 (equipamentosTag, sem TAG42) e a succao TAG23: a protecao do CLP desarma a bomba com succao < 350 mbar (PSL, trip de 10 s; FR = 8 Succao Baixa). Nao vem do gabarito." },
+      { "codigo": 2, "descricao": "Falha Bomba B-02", "processo": true, "tags": "TAG28;TAG30;TAG32;TAG35;TAG37;TAG23",
+        "observacao": "Tags da B-02/M-02 (equipamentosTag, sem TAG43) e a succao TAG23: a protecao do CLP desarma a bomba com succao < 350 mbar (PSL, trip de 10 s; FR = 8 Succao Baixa). Nao vem do gabarito." },
+      { "codigo": 3, "descricao": "Temperatura Alta Enrolamento M-01", "processo": true, "tags": "TAG34",
+        "observacao": "CLP: MW1 > TWA." },
+      { "codigo": 4, "descricao": "Salvar dados no PC (fim de memória do CLP)", "processo": false, "tags": "",
+        "observacao": "Nao e alarme de processo: o CLP pede ao PC para descarregar o banco dele." },
+      { "codigo": 5, "descricao": "Temperatura Alta Enrolamento M-02", "processo": true, "tags": "TAG35",
+        "observacao": "CLP: MW2 > TWA." },
+      { "codigo": 6, "descricao": "Vibração Alta B-01", "processo": true, "tags": "TAG29",
+        "observacao": "CLP: MV1 > VBA com a B-01 operando." },
+      { "codigo": 7, "descricao": "Vibração Alta B-02", "processo": true, "tags": "TAG30",
+        "observacao": "CLP: MV2 > VBA com a B-02 operando." },
+      { "codigo": 8, "descricao": "Emergência (ED3)", "processo": true, "tags": "",
+        "observacao": "Entrada digital ED3; nenhuma tag monitorada pela IA. Decisao (4), confirmada em 07/12." },
+      { "codigo": 9, "descricao": "Nível Muito Baixo no Reservatório", "processo": true, "tags": "TAG22",
+        "observacao": "CLP: bloqueio por nivel baixo (LLO: MLT < LLL)." },
+      { "codigo": 10, "descricao": "Pressão de Sucção Baixa", "processo": true, "tags": "TAG23",
+        "observacao": "CLP: MPS < PSL + 100 com bomba operando." },
+      { "codigo": 11, "descricao": "Pressão de Recalque Baixa", "processo": true, "tags": "TAG24",
+        "observacao": "CLP: MPD + PDL < PSP (relativo ao set-point em uso; sem limite fixo)." },
+      { "codigo": 12, "descricao": "Pressão de Recalque Alta", "processo": true, "tags": "TAG24",
+        "observacao": "CLP: MPD > PDH." },
+      { "codigo": 13, "descricao": "Falha da Válvula XV-01", "processo": true, "tags": "TAG26",
+        "observacao": "CLP: XVF = 1. Vazao de entrada TAG26 (sem TAG45, decisao 2)." },
+      { "codigo": 14, "descricao": "Temperatura Alta Mancal B-01", "processo": true, "tags": "TAG36",
+        "observacao": "CLP: MB1 > TBA." },
+      { "codigo": 15, "descricao": "Temperatura Alta Mancal B-02", "processo": true, "tags": "TAG37",
+        "observacao": "CLP: MB2 > TBA." },
+      { "codigo": 16, "descricao": "Sobrecorrente M-01", "processo": true, "tags": "TAG27",
+        "observacao": "CLP: MI1 > IAL com a B-01 operando." },
+      { "codigo": 17, "descricao": "Sobrecorrente M-02", "processo": true, "tags": "TAG28",
+        "observacao": "CLP: MI2 > IAL com a B-02 operando." },
+      { "codigo": 18, "descricao": "Falha de Sensor (Fora de Faixa)", "processo": true,
+        "tags": "TAG22;TAG23;TAG24;TAG25;TAG26;TAG27;TAG28;TAG29;TAG30;TAG31;TAG32;TAG33;TAG34;TAG35;TAG36;TAG37",
+        "observacao": "CLP: SNF > 0 (soma das falhas dos sensores). Todas as analogicas monitoradas; decisao (3), confirmada em 07/12." },
+      { "codigo": 19, "descricao": "Nível Alto no Reservatório (LSH)", "processo": true, "tags": "TAG22",
+        "observacao": "Chave de nivel alto (LSH); o nivel continuo e a TAG22." }
+    ],
+    "limites": [
+      { "tag": "TAG22", "valor": 100, "sentido": "abaixo",
+        "observacao": "LLL = 100 (% x10 = 10 %): bloqueio por nivel baixo, alarme 09. Valor de fabrica, a confirmar no CLP." },
+      { "tag": "TAG23", "valor": 450, "sentido": "abaixo",
+        "observacao": "Alarme 10 em PSL + 100 (PSL = 350 mbar: abaixo disso a protecao desarma a bomba em 10 s). Valor de fabrica, a confirmar no CLP." },
+      { "tag": "TAG24", "valor": 700, "sentido": "acima",
+        "observacao": "PDH = 7000 mbar = 700 em bar x100: alarme 12. Valor de fabrica, a confirmar no CLP." },
+      { "tag": "TAG27", "valor": 362, "sentido": "acima",
+        "observacao": "IAL = 362 (A x10): alarme 16; trip em ITR = 397 por 30 s. Valor de fabrica, a confirmar no CLP." },
+      { "tag": "TAG28", "valor": 362, "sentido": "acima",
+        "observacao": "IAL = 362 (A x10): alarme 17; trip em ITR = 397 por 30 s. Valor de fabrica, a confirmar no CLP." },
+      { "tag": "TAG29", "valor": 710, "sentido": "acima",
+        "observacao": "VBA = 710 (mm/s x100): alarme 06; trip em VBT = 1100. Valor de fabrica, a confirmar no CLP." },
+      { "tag": "TAG30", "valor": 710, "sentido": "acima",
+        "observacao": "VBA = 710 (mm/s x100): alarme 07; trip em VBT = 1100. Valor de fabrica, a confirmar no CLP." },
+      { "tag": "TAG34", "valor": 1300, "sentido": "acima",
+        "observacao": "TWA = 1300 ('C x10): alarme 03; trip em TWT = 1500. Valor de fabrica, a confirmar no CLP." },
+      { "tag": "TAG35", "valor": 1300, "sentido": "acima",
+        "observacao": "TWA = 1300 ('C x10): alarme 05; trip em TWT = 1500. Valor de fabrica, a confirmar no CLP." },
+      { "tag": "TAG36", "valor": 900, "sentido": "acima",
+        "observacao": "TBA = 900 ('C x10): alarme 14; trip em TBT = 1000. Valor de fabrica, a confirmar no CLP." },
+      { "tag": "TAG37", "valor": 900, "sentido": "acima",
+        "observacao": "TBA = 900 ('C x10): alarme 15; trip em TBT = 1000. Valor de fabrica, a confirmar no CLP." }
+    ]
+  }
 }
