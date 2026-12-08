@@ -2861,6 +2861,7 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
     - novo item 8 do checklist: não começar se a última troca da TAG44 + 4 h cair entre o início e o fim + 10.
     - **Novo hash do PREREGISTRO: `c865800e…8a1c29`.** Script, mapa e configuração sem mudança.
     - Agenda de 09/12 (plano): injeções à tarde, 08 às ~14:06 e 03 às ~15:51.
+  - **08/12, ~17:05: 3ª revisão do PREREGISTRO (antes da 08):** o item 8 passa a ser "não começar se a última troca da TAG44 + 4 h for anterior ao fim da injeção + 10 min, inclusive quando esse horário já passou sem rodízio; nesse caso, esperar o rodízio e a nova principal em Operando há ≥ 10 min". Um desarme da principal também troca a TAG44 e zera o contador (simulador, `ESTADO 25`). **Novo hash do PREREGISTRO: `1813f6cd…871e15`.**
 
 ### 48. (Produto, relação entre tags) Apagar e recalibrar relação pela tela — 📝 **REGISTRADA em 07/12/2026 (só registro; depois da demo)**
 - **Problema (confirmado no código e no uso em 07/12):**
