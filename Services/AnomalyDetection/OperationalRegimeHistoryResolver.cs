@@ -468,6 +468,212 @@ public sealed class OperationalRegimeHistoryResolver
     }
 
     /// <summary>
+    /// Prévia do treino por estado (BACKLOG 24 (b), 07/12): o estado de CADA
+    /// ponto do período, com as mesmas regras da detecção (lag, tolerância de
+    /// alinhamento, mapas e componentes). Não é usada pela detecção; os dois
+    /// <c>Resolve</c> não mudam.
+    /// <para>
+    /// Sem componentes adicionais = caminho de um componente: sem mapa, como
+    /// o <c>Resolve</c> de um componente (que ignora <c>MapaEstados</c>).
+    /// Com componentes: mapas de cada componente, como o regime combinado.
+    /// </para>
+    /// <para>
+    /// A chave de cada ponto usa o valor mapeado; sem mapa (ou fora do mapa e
+    /// sem curinga), o valor lido. Diferente da detecção, que compara com o
+    /// estado atual usando <c>ToleranciaEstado</c>, aqui valores não mapeados
+    /// diferentes viram estados diferentes (as tags de estado do PK2 são
+    /// discretas).
+    /// </para>
+    /// </summary>
+    public OperationalRegimeClassificacao ClassificarPontos(
+        TagRegimeOperacionalIa configuration,
+        IReadOnlyList<TagRegimeComponenteIa> additionalComponents,
+        IReadOnlyList<HistoricoDetectorPoint> targetHistory,
+        IReadOnlyList<IReadOnlyList<HistoricoDetectorPoint>> regimeHistories)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(additionalComponents);
+        ArgumentNullException.ThrowIfNull(targetHistory);
+        ArgumentNullException.ThrowIfNull(regimeHistories);
+
+        if (regimeHistories.Count != additionalComponents.Count + 1)
+        {
+            throw new ArgumentException(
+                $"São esperadas {additionalComponents.Count + 1} séries de regime; " +
+                $"recebidas {regimeHistories.Count}.",
+                nameof(regimeHistories));
+        }
+
+        var configurationError =
+            ValidateConfiguration(configuration);
+
+        if (configurationError is not null)
+        {
+            return OperationalRegimeClassificacao.ComErro(configurationError);
+        }
+
+        var specs =
+            new ComponentSpec[regimeHistories.Count];
+
+        if (additionalComponents.Count == 0)
+        {
+            var tag = configuration.TagRegime?.Trim();
+
+            if (string.IsNullOrEmpty(tag))
+            {
+                return OperationalRegimeClassificacao.ComErro(
+                    "A configuração não possui uma TagRegime válida.");
+            }
+
+            specs[0] =
+                new ComponentSpec(
+                    tag,
+                    null,
+                    configuration.ToleranciaEstado);
+        }
+        else
+        {
+            var componentError =
+                BuildComponentSpecs(
+                    configuration,
+                    additionalComponents,
+                    specs);
+
+            if (componentError is not null)
+            {
+                return OperationalRegimeClassificacao.ComErro(componentError);
+            }
+        }
+
+        var regimeOrdered =
+            regimeHistories
+                .Select(series =>
+                    (series ?? Array.Empty<HistoricoDetectorPoint>())
+                        .Where(IsValidPoint)
+                        .OrderBy(x => x.DataHora)
+                        .ToArray())
+                .ToArray();
+
+        var cursors =
+            new int[specs.Length];
+
+        var keyComponents =
+            new OperationalRegimeKeyComponent[specs.Length];
+
+        var pontos =
+            new List<OperationalRegimePontoClassificado>();
+
+        foreach (var targetPoint in targetHistory
+                     .Where(IsValidPoint)
+                     .OrderBy(x => x.DataHora))
+        {
+            var expectedRegimeTimestamp =
+                targetPoint.DataHora.AddMinutes(
+                    -configuration.LagMinutos);
+
+            string? chave = null;
+            var allAligned = true;
+
+            for (var k = 0; k < specs.Length; k++)
+            {
+                var series =
+                    regimeOrdered[k];
+
+                var cursor =
+                    cursors[k];
+
+                while (cursor < series.Length &&
+                       series[cursor].DataHora <=
+                       expectedRegimeTimestamp)
+                {
+                    cursor++;
+                }
+
+                cursors[k] =
+                    cursor;
+
+                var regimePoint =
+                    cursor == 0
+                        ? null
+                        : AcceptWithinTolerance(
+                            series[cursor - 1],
+                            expectedRegimeTimestamp,
+                            configuration.ToleranciaAlinhamentoMinutos);
+
+                if (regimePoint is null)
+                {
+                    allAligned = false;
+                    break;
+                }
+
+                keyComponents[k] =
+                    new OperationalRegimeKeyComponent(
+                        specs[k].TagName,
+                        specs[k].State(regimePoint.Valor).MappedValue);
+            }
+
+            if (allAligned)
+            {
+                chave =
+                    OperationalRegimeKey.Build(
+                        keyComponents);
+            }
+
+            pontos.Add(
+                new OperationalRegimePontoClassificado(
+                    targetPoint,
+                    chave));
+        }
+
+        return new OperationalRegimeClassificacao
+        {
+            Pontos = pontos,
+            Componentes = specs.Select(s => s.TagName).ToArray(),
+            EstadosEsperados = EstadosEsperados(specs)
+        };
+    }
+
+    /// <summary>
+    /// Combinações dos valores mapeados (entradas e curinga) quando todos os
+    /// componentes têm mapa; nulo se algum não tem (sem lista de esperados).
+    /// </summary>
+    private static IReadOnlyList<string>? EstadosEsperados(
+        ComponentSpec[] specs)
+    {
+        if (specs.Any(s => s.Map is null))
+        {
+            return null;
+        }
+
+        IEnumerable<OperationalRegimeKeyComponent[]> combinacoes =
+            new[] { Array.Empty<OperationalRegimeKeyComponent>() };
+
+        foreach (var spec in specs)
+        {
+            var valores =
+                spec.Map!.Entries
+                    .Select(e => e.Value)
+                    .Concat(spec.Map.WildcardValue is double w ? new[] { w } : [])
+                    .Distinct()
+                    .OrderBy(v => v)
+                    .ToArray();
+
+            combinacoes =
+                combinacoes
+                    .SelectMany(prefixo =>
+                        valores.Select(v =>
+                            prefixo
+                                .Append(new OperationalRegimeKeyComponent(spec.TagName, v))
+                                .ToArray()))
+                    .ToList();
+        }
+
+        return combinacoes
+            .Select(c => OperationalRegimeKey.Build(c))
+            .ToList();
+    }
+
+    /// <summary>
     /// Validações da configuração comuns às duas formas de Resolve
     /// (mesmas mensagens e mesma ordem do caminho atual).
     /// Retorna o motivo de "não aplicado" ou nulo se a configuração é válida.
@@ -873,4 +1079,29 @@ public sealed class OperationalRegimeHistoryResolution
                 reason
         };
     }
+}
+
+/// <summary>Um ponto da tag e a chave do estado em que ele estava (nula se não alinhou com a tag de regime).</summary>
+public readonly record struct OperationalRegimePontoClassificado(
+    HistoricoDetectorPoint Ponto,
+    string? Chave);
+
+/// <summary>Resultado de <see cref="OperationalRegimeHistoryResolver.ClassificarPontos"/>.</summary>
+public sealed class OperationalRegimeClassificacao
+{
+    /// <summary>Configuração inválida; nulo quando a classificação foi feita.</summary>
+    public string? Erro { get; init; }
+
+    public IReadOnlyList<OperationalRegimePontoClassificado> Pontos { get; init; } =
+        Array.Empty<OperationalRegimePontoClassificado>();
+
+    /// <summary>Tags de regime, na ordem dos componentes.</summary>
+    public IReadOnlyList<string> Componentes { get; init; } =
+        Array.Empty<string>();
+
+    /// <summary>Combinações possíveis pelos mapas; nulo quando algum componente não tem mapa.</summary>
+    public IReadOnlyList<string>? EstadosEsperados { get; init; }
+
+    public static OperationalRegimeClassificacao ComErro(string erro) =>
+        new() { Erro = erro };
 }
