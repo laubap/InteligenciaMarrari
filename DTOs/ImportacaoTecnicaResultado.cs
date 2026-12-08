@@ -79,4 +79,7 @@ public sealed class ArquivoTecnico
     public List<Dictionary<string, object>> ValorCongelado { get; set; } = [];
     public List<Dictionary<string, object>> SomenteEvidenciaIndependente { get; set; } = [];
     public List<Dictionary<string, object>> BalancoMassa { get; set; } = [];
+
+    /// <summary>Comparação IA × CLP (<c>{}</c> = nenhuma; nulo = banco sem a migration T48, seção fora do arquivo).</summary>
+    public Dictionary<string, object>? ComparacaoClp { get; set; }
 }

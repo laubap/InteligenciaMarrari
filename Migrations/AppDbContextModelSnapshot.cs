@@ -244,6 +244,31 @@ namespace IAApi.Migrations
                     b.ToTable("CategoriasFalhaIA");
                 });
 
+            modelBuilder.Entity("ComparacaoClpConfigIa", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ClienteId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Conteudo")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("DataAtualizacao")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClienteId")
+                        .IsUnique();
+
+                    b.ToTable("ComparacoesClpIa", (string)null);
+                });
+
             modelBuilder.Entity("ConfiguracaoIA", b =>
                 {
                     b.Property<int>("Id")

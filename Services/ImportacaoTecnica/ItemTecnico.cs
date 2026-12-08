@@ -18,6 +18,12 @@ public static class SecaoTecnica
     public const string SomenteEvidencia = "somenteEvidenciaIndependente";
     public const string BalancoMassa = "balancoMassa";
 
+    /// <summary>
+    /// Comparação IA × CLP (opcional): fica fora de <see cref="Todas"/> de propósito; ausente não gera aviso
+    /// "seção ausente" e não mexe no que existe. A detecção não lê.
+    /// </summary>
+    public const string ComparacaoClp = IAApi.Services.ComparacaoClp.ComparacaoClpArquivo.Secao;
+
     public static readonly string[] Todas =
         [TiposTag, EquipamentosTag, Regimes, ContadorVida, EstadoEquipamento, FaixaValida, ValorCongelado, SomenteEvidencia, BalancoMassa];
 
@@ -32,6 +38,7 @@ public static class SecaoTecnica
         ValorCongelado => "Valor congelado",
         SomenteEvidencia => "Avaliada só pelas regras",
         BalancoMassa => "Balanço de massa",
+        ComparacaoClp => "Comparação com o CLP",
         _ => secao
     };
 }
@@ -221,6 +228,60 @@ public sealed class ItemTecnicoFabrica(string clienteId, Func<string, UnidadeTag
             $"Nível comparado com {Juntar(partes)}; avisa se faltar mais de {u.Texto(l.ToleranciaDeficit)} por minuto.{Desligada(l.Ativo)}",
             "O balanço de massa deste nível é removido.");
     }
+
+    /// <summary>
+    /// Comparação IA × CLP: uma linha para as tags de alarme e a janela do par (chave = tag do último alarme),
+    /// uma por código (chave "Código NN do CLP") e uma por limite (chave = tag). Nulo = nenhuma linha.
+    /// </summary>
+    public IEnumerable<ItemTecnico> ComparacaoClp(IAApi.Services.ComparacaoClp.ComparacaoClpConfig? c)
+    {
+        if (c is null)
+            yield break;
+
+        yield return new(SecaoTecnica.ComparacaoClp, c.TagUltimoAlarme, true,
+        [
+            Texto("tagAlarmesAtivos", "Tag de alarmes ativos", c.TagAlarmesAtivos),
+            Numero("parMinutosAntes", "Par: IA até antes do alarme", c.ParMinutosAntes, " min"),
+            Numero("parMinutosDepois", "Par: IA até depois do alarme", c.ParMinutosDepois, " min"),
+            Numero("parMinutosAposFimIa", "Par: IA terminada há no máximo", c.ParMinutosAposFimIa, " min"),
+            Observacao(c.Observacao)
+        ],
+            $"Alarmes do CLP lidos em {Curto(c.TagUltimoAlarme)} (último código) e {Curto(c.TagAlarmesAtivos)} (alarmes ativos); " +
+            $"a anomalia da IA forma par com o alarme se começar de {c.ParMinutosAntes} min antes a {c.ParMinutosDepois} min depois dele " +
+            $"e, na hora do alarme, ainda estiver ativa ou tiver terminado há no máximo {c.ParMinutosAposFimIa} min (se mais de uma servir, a mais recente).",
+            "A comparação com os alarmes do CLP é removida.");
+
+        foreach (var codigo in c.Codigos)
+        {
+            var tags = codigo.Tags.Select(Curto).ToList();
+            yield return new(SecaoTecnica.ComparacaoClp, ChaveCodigo(codigo.Codigo), true,
+            [
+                Texto("descricao", "Descrição", codigo.Descricao),
+                Sim("processo", "Alarme de processo", codigo.Processo),
+                new("tags", "Tags relacionadas", string.Join(";", codigo.Tags), tags.Count == 0 ? null : string.Join("; ", tags), null),
+                Observacao(codigo.Observacao)
+            ],
+                $"Código {codigo.Codigo:00} do CLP ({codigo.Descricao}): " + (codigo.Processo
+                    ? tags.Count == 0 ? "alarme de processo sem tag relacionada (nunca forma par)." : $"alarme de processo; forma par com anomalia em {Juntar(tags)}."
+                    : "não é alarme de processo; fica fora da comparação."),
+                $"O código {codigo.Codigo:00} sai da tabela de alarmes do CLP.");
+        }
+
+        foreach (var limite in c.Limites)
+        {
+            var u = unidade(limite.Tag);
+            yield return new(SecaoTecnica.ComparacaoClp, limite.Tag, true,
+            [
+                Medido("valorLimiteClp", "Limite do CLP", u, limite.Valor),
+                Texto("sentidoLimiteClp", "O CLP alarma", limite.Sentido),
+                Observacao(limite.Observacao)
+            ],
+                $"O CLP alarma {Curto(limite.Tag)} {limite.Sentido} de {u.Texto(limite.Valor)} (só para a tela IA × CLP).",
+                "O limite do CLP desta tag é removido.");
+        }
+    }
+
+    public static string ChaveCodigo(int codigo) => $"Código {codigo:00} do CLP";
 
     /// <summary>Frase de uma linha que muda: só os campos que mudaram.</summary>
     public string FraseMuda(ItemTecnico antes, ItemTecnico depois)
