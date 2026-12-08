@@ -125,7 +125,10 @@ public enum GravacaoRelacaoStatus
     RelacaoInexistente = 4,
 
     /// <summary>404 <c>sem_versao_anterior</c>.</summary>
-    SemVersaoAnterior = 5
+    SemVersaoAnterior = 5,
+
+    /// <summary>409 <c>relacao_ativa</c>: só relação inativa pode ser apagada (BACKLOG 48).</summary>
+    RelacaoAtiva = 6
 }
 
 public sealed class GravacaoRelacaoResultado
@@ -157,4 +160,23 @@ public sealed class CarimboRelacaoRequest
 {
     /// <summary>Carimbo da relação que a tela mostrou (GET ou última gravação). Obrigatório.</summary>
     public string? CarimboAtual { get; set; }
+}
+
+/// <summary>Resultado de apagar uma relação (BACKLOG 48). Preenchido só com <c>Gravado</c>.</summary>
+public sealed class ApagarRelacaoResultado
+{
+    public GravacaoRelacaoStatus Status { get; init; }
+
+    public string Mensagem { get; init; } = "";
+
+    public string? ClienteId { get; init; }
+
+    public int? Id { get; init; }
+
+    public string? TagName { get; init; }
+
+    public string? Nome { get; init; }
+
+    /// <summary>Id da linha de <c>TagsRelacoesVersoesIa</c> que guardou a relação apagada.</summary>
+    public int? VersaoId { get; init; }
 }

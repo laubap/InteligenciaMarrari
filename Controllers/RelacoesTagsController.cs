@@ -112,6 +112,35 @@ public class RelacoesTagsController : ControllerBase
         return erro ?? Responder(_gravacao.Desativar(clienteId, id, request!.CarimboAtual!), "desativado");
     }
 
+    [HttpDelete("{clienteId}/{id:int}")]
+    // Endpoint: DELETE /api/relacoes-tags/{clienteId}/{id}?carimboAtual=...
+    // BACKLOG 48: só relação inativa. 200; 400 (sem carimbo); 404
+    // relacao_inexistente (inclui já apagada); 409 relacao_ativa ou relacao_mudou.
+    public IActionResult Apagar(string clienteId, int id, [FromQuery] string? carimboAtual)
+    {
+        var erro = ConferirPedido(clienteId, new CarimboRelacaoRequest { CarimboAtual = carimboAtual });
+        if (erro is not null)
+            return erro;
+
+        var r = _gravacao.Apagar(clienteId, id, carimboAtual!);
+        return r.Status switch
+        {
+            GravacaoRelacaoStatus.Gravado => Ok(new
+            {
+                mensagem = r.Mensagem,
+                acao = "apagado",
+                clienteId = r.ClienteId,
+                id = r.Id,
+                tagName = r.TagName,
+                nome = r.Nome,
+                versaoId = r.VersaoId
+            }),
+            GravacaoRelacaoStatus.RelacaoAtiva => Conflict(new { erro = r.Mensagem, motivo = "relacao_ativa" }),
+            GravacaoRelacaoStatus.RelacaoMudou => Conflict(new { erro = r.Mensagem, motivo = "relacao_mudou" }),
+            _ => NotFound(new { erro = r.Mensagem, motivo = "relacao_inexistente" })
+        };
+    }
+
     private IActionResult? ConferirPedido(string clienteId, CarimboRelacaoRequest? request)
     {
         if (string.IsNullOrWhiteSpace(clienteId))

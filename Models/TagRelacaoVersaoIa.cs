@@ -180,6 +180,12 @@ public static class OrigemVersaoRelacao
     /// <summary>Desativar a relação.</summary>
     public const string Desativacao = "desativacao";
 
+    /// <summary>
+    /// Apagar a relação inativa (BACKLOG 48, <c>DELETE api/relacoes-tags/{clienteId}/{id}</c>):
+    /// a linha inteira fica guardada aqui e sai de <c>TagsRelacoesIa</c>.
+    /// </summary>
+    public const string Apagada = "apagada";
+
     public static bool EhValida(string? origem) =>
-        origem is Calibracao or Restauracao or Ativacao or Desativacao;
+        origem is Calibracao or Restauracao or Ativacao or Desativacao or Apagada;
 }
