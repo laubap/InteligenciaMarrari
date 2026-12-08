@@ -2853,6 +2853,14 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
     - tags da falha pelo mapa da campanha `placar_mapa_0912.json`: 03, 05 e 10 corrigidas pelo código do simulador; o mapa da ferramenta não muda;
     - **a decidir depois da campanha:** se essas correções entram em `tools/Cp300OfflineReplay/placar_falhas_cp300.json`; se entrarem, o mapa da campanha deixa de existir;
     - hashes em `injecoes_0912.sha256`: PREREGISTRO `0cca9beb…19cb67`, script `cd0b782a…624968`, mapa `0ae3dbb0…2fde`.
+  - **08/12, 15:51–16:30: falha 10 injetada** (B-02, W04 = 2; W09 = 1 às 15:50; severidade máxima registrada 878 ‰). Demo parada às 16:45. API fora do ar de 16:45 até 17:31, sem injeção em andamento. SHA-256 do log `iaapi_20261208_151812.log`: `1a7b8cac…6cdd6`. Desvio do item 2 do checklist (W73 = 2 com o preset concluído) e o resto da execução em `dados/27_2/injecoes_0912/EXECUCAO.md`. Nenhuma olhada no resultado da IA.
+  - **08/12, ~17:00: 2ª revisão do PREREGISTRO** (decisões da responsável, antes da 08):
+    - campanha até 11/12, na ordem fixa; só o que não couber até 11/12 vira "não injetada";
+    - uma injeção só começa se o fim + 60 terminar antes da próxima troca de set-point (TAG46: ~13:46 e ~18:47);
+    - item 5 por dia;
+    - novo item 8 do checklist: não começar se a última troca da TAG44 + 4 h cair entre o início e o fim + 10.
+    - **Novo hash do PREREGISTRO: `c865800e…8a1c29`.** Script, mapa e configuração sem mudança.
+    - Agenda de 09/12 (plano): injeções à tarde, 08 às ~14:06 e 03 às ~15:51.
 
 ### 48. (Produto, relação entre tags) Apagar e recalibrar relação pela tela — 📝 **REGISTRADA em 07/12/2026 (só registro; depois da demo)**
 - **Problema (confirmado no código e no uso em 07/12):**
