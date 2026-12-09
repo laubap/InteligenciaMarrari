@@ -2862,6 +2862,32 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
     - **Novo hash do PREREGISTRO: `c865800e…8a1c29`.** Script, mapa e configuração sem mudança.
     - Agenda de 09/12 (plano): injeções à tarde, 08 às ~14:06 e 03 às ~15:51.
   - **08/12, ~17:05: 3ª revisão do PREREGISTRO (antes da 08):** o item 8 passa a ser "não começar se a última troca da TAG44 + 4 h for anterior ao fim da injeção + 10 min, inclusive quando esse horário já passou sem rodízio; nesse caso, esperar o rodízio e a nova principal em Operando há ≥ 10 min". Um desarme da principal também troca a TAG44 e zera o contador (simulador, `ESTADO 25`). **Novo hash do PREREGISTRO: `1813f6cd…871e15`.**
+  - **09/12, falha 08** (B-01, W04 = 1; W09 = 1 às 14:12; início oficial 14:13 e fim 14:52 pelo Bridge; sem desarme). Desvios do checklist (decisões da responsável, antes da injeção; detalhes no `EXECUCAO.md`, entradas das 14:02–14:05):
+    - **item 2:** W73 (TAG74) = 2 com TAG76 = 3 (preset concluído) e TAG75 = 15. Tratado como "nenhum preset rodando", como na 10;
+    - **item 6:** aceito com desvio. TAG34 = 39,7 °C e TAG36 = 29,7 °C (14:01) ficaram 0,3 e 0,9 °C acima da faixa de antes da 10 (08/12 14:51–15:50: TAG34 ≤ 39,4; TAG36 ≤ 28,8). **Motivo:** a 10 foi na B-02; a B-01 estava em operação havia 30 min, com TAG34 estável desde 13:53 e TAG36 desde 13:47. É temperatura de operação, não resíduo de injeção.
+  - **09/12, falha 03: desvios do checklist** (decisões da responsável; `EXECUCAO.md`, entradas das 15:11–15:55):
+    - **item 2:** o mesmo da 08 (TAG74 = 2, TAG75 = 15, TAG76 = 3; preset concluído);
+    - **item 6, critério próprio (decidido às 15:20, antes de nova leitura):**
+      - não aceitar com desvio a TAG34 em 59,5 °C (15:10), porque era resíduo da 08 e o CLP podia desarmar por temperatura em vez de cavitação;
+      - a 03 começa com **TAG34 ≤ 39,8 °C** (operação estável da B-01 de 13:53–14:12, a mesma referência aceita na 08) **e** o item 7 fechado. Se não fechar, injeta às 16:22 pela regra dos 60 min e registra o item 6 como não cumprido.
+      - **O texto do item 6 manda a faixa de antes da 1ª injeção (a 10). Foi usada outra referência, e só na TAG34.**
+      - O critério fechou às 15:44 (TAG34 39,6). O item 7 fechou às 15:35:06.
+      - Às 15:57, último minuto antes do início: TAG34 38,1 e TAG36 27,9, dentro da faixa de antes da 10. **TAG35 = 20,8 e TAG37 = 21,2** (B-02 parada, esfriando), 0,1 e 0,3 °C **abaixo** do mínimo dessa faixa (20,9 e 21,5). **Desvio sem efeito** (classificação da responsável, 09/12): a bomba estava parada e esfriando, e o item 6 trata de calor residual, não de temperatura abaixo da faixa.
+  - **09/12, desvio da falha 03, injetada em dois slots** (classificação e decisão da responsável, antes de qualquer resultado):
+    - **o que aconteceu:** W09 = 1 às 15:57, mas o comando de injetar foi escrito **duas vezes**. O código 3 entrou nos slots A e B no mesmo minuto (15:58): TAG61 = 3 e TAG65 = 3, alvo 0 nos dois, rampa, com o B ~4 s atrás. O slot C ficou vazio.
+    - **efeito no processo:** os slots se combinam pelo máximo, não pela soma (`SIM_ANOMALIAS_CP300.c`, linha 4525: `FSV[FIA]=(SVA>FSV[FIA]?SVA:FSV[FIA])`). Na prática, é uma injeção só.
+    - **decisão:** a 03 conta como **uma** injeção. Vale o **slot A** (início oficial 15:58; o fim é o último minuto com TAG61 = 3). O slot B é duplicado e **não entra no placar como segunda injeção**.
+    - **medição:** o `medir_injecoes_0912.py` (congelado no hash do pré-registro) monta uma injeção por slot e vai listar a 03 também pelo slot B. A linha do slot B fica fora do placar por esta decisão. O corte da janela do CLP só usa início estritamente posterior, por isso o B não corta a janela do A.
+  - **09/12, desvio previsto: rearme depois da 03** (decisão da responsável, antes do fim):
+    - só se houver desarme, com **W94 = 1 depois de 16:48** (fim + 10 da IA) e os slots A e B zerados; a hora é anotada no `EXECUCAO.md`;
+    - a demo para logo depois;
+    - **efeito esperado:** o 1º aviso do CLP e o desarme da medição não mudam, porque os dois acontecem antes do rearme. A sequência de TAG48/TAG49 relatada pode mostrar o "Desliga Alarme" e a partida fria dentro da janela do CLP (até fim + 60).
+  - **09/12, desvio: olhada parcial durante a 03** (registro pedido pela responsável):
+    - **o que aconteceu:** **entre 15:58 e 16:07**, a responsável abriu a tela IA × CLP durante a 03 (início 15:58, fim previsto ~16:37) e viu registros da IA e nenhum do CLP. Foi sem intenção.
+    - **hora:** a responsável não sabe o minuto exato. 15:58 é o início da 03; 16:07 é quando ela comentou no chat que estava vendo a tela. A API não grava no log os acessos a `api/comparacao-clp` (conferido no `iaapi_20261209_110946.log`, só buscando a rota).
+    - **decisões das 16:01, 16:02 e 16:04:** a responsável as propôs com base nas regras (slot duplo, BACKLOG, B-02 parada). Nenhuma depende do que a tela IA × CLP mostra.
+    - **alcance:** nenhuma decisão foi ou será tomada com base nisso. As regras de 09/12 e de 10/12 já estavam fixadas (PREREGISTRO `1813f6cd…871e15`; decisões de 09/12 no `EXECUCAO.md`).
+    - O PREREGISTRO pede "nenhuma olhada parcial" e diz que "nenhum desvio é decidido olhando resultados parciais". Este é o desvio.
 
 ### 48. (Produto, relação entre tags) Apagar e recalibrar relação pela tela — 📝 **REGISTRADA em 07/12/2026 (só registro; depois da demo)**
 - **Problema (confirmado no código e no uso em 07/12):**

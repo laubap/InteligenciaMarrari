@@ -1,0 +1,104 @@
+// COPIA de tools/Cp300OfflineReplay/placar_falhas_cp300.json (SHA-256 83efd64d...4562da0) para as injecoes IA x CLP
+// de 08-09/12 (dados/27_2/injecoes_0912). So as entradas 03, 05 e 10 mudam, pelo codigo do simulador; 04, 08 e 09
+// conferidas no codigo e mantidas. O mapa da ferramenta NAO muda (BACKLOG 41: decidir depois se estas correcoes entram la).
+// Mapa usado pelo subcomando "placar": quais tags cada falha do simulador CP300 deve afetar.
+// Um alarme so conta como deteccao se cair numa tag listada aqui (e se a tag nao alarmava
+// nos N minutos antes da falha; ver README, secao 6). Editavel: comentarios e virgula final sao aceitos.
+//
+// Tokens aceitos em "tags":
+//   TAGnn            tag literal
+//   ALVO.<campo>     tag da bomba atingida (campo de "bombas"). Alvo do slot (TAG62/66/70):
+//                    1 = B-01, 2 = B-02, 0 = bomba principal no instante da injecao
+//                    (valor de "tagBombaPrincipal" no ultimo minuto antes do inicio da falha).
+//   OUTRA.<campo>    tag da outra bomba (reserva/auxiliar).
+//   CANAL            falhas de sensor (20-27): canal k = alvo % 100 (+100 = sentido negativo).
+//                    Se "efeitosPorCanal" tiver o canal k, as tags listadas ali tambem contam.
+//   *                todas as tags do replay (falhas de comunicacao).
+// Rotulos (TAG60-TAG81) sao recusados como tag afetada.
+//
+// "estendeEnquanto" (opcional, por falha; BACKLOG 43, A3): o evento continua depois do fim
+// do slot enquanto a tag do gabarito ficar no valor ({ "tag": TAGnn | ALVO.<campo> | OUTRA.<campo>,
+// "valor": v, "tolerancia": 0.001 }). Ex.: na parada inesperada (01) a bomba segue em Falha
+// (estado 4) depois que a injecao acaba. Valores do simulador, so no placar; nunca entrada da IA.
+// "placar --sem-extensao" (e "placar-comparar --sem-extensao") ignora a extensao.
+//
+// Fontes: Docs/CENARIOS_CP300.md (secoes 2 e 4) e o catalogo de falhas de
+// Docs/Simulador/SIM_ANOMALIAS_CP300.c (codigos 05 e 11, que nao estao no CENARIOS).
+{
+  "tagBombaPrincipal": "TAG44",
+  "tagAnomaliaAtiva": "TAG73",
+  "slots": [
+    { "nome": "A", "codigo": "TAG61", "alvo": "TAG62", "severidade": "TAG63", "fase": "TAG64" },
+    { "nome": "B", "codigo": "TAG65", "alvo": "TAG66", "severidade": "TAG67", "fase": "TAG68" },
+    { "nome": "C", "codigo": "TAG69", "alvo": "TAG70", "severidade": "TAG71", "fase": "TAG72" }
+  ],
+  "bombas": {
+    // "estado": estado da bomba (W41/W42 do simulador: 0 Parada, 1 Partindo, 2 Operando, 3 Parando, 4 Falha, 5 Manutencao).
+    "1": { "nome": "B-01", "estado": "TAG42", "corrente": "TAG27", "vibracao": "TAG29", "frequencia": "TAG31", "temperaturaEnrolamento": "TAG34", "temperaturaMancal": "TAG36" },
+    "2": { "nome": "B-02", "estado": "TAG43", "corrente": "TAG28", "vibracao": "TAG30", "frequencia": "TAG32", "temperaturaEnrolamento": "TAG35", "temperaturaMancal": "TAG37" }
+  },
+  "canaisSensor": {
+    "1": "TAG22", "2": "TAG23", "3": "TAG24", "4": "TAG25", "5": "TAG26", "6": "TAG27",
+    "7": "TAG28", "8": "TAG29", "9": "TAG30", "10": "TAG31", "11": "TAG32", "12": "TAG33",
+    "13": "TAG34", "14": "TAG35", "15": "TAG36", "16": "TAG37", "17": "TAG38", "18": "TAG39"
+  },
+  // P41 (Docs/PROBLEMAS_ENCONTRADOS.md; RES3 §4): o PT-02 (canal 3, TAG24) e a medida da malha
+  // de pressao. Uma falha nesse sensor (congelado, ganho errado...) deixa a leitura no set-point
+  // e o controle muda as bombas. Por isso as tags que a malha mexe tambem contam para qualquer
+  // falha de sensor no canal 3: vazao, corrente e frequencia das duas bombas e potencia.
+  // So tags literais (TAGnn). Outros canais nao mudam.
+  "efeitosPorCanal": {
+    "3": [ "TAG25", "TAG27", "TAG28", "TAG31", "TAG32", "TAG33" ]
+  },
+  "falhas": {
+    // BACKLOG 43 (A3): o estado da bomba atingida (Falha) conta como deteccao, e o evento vai
+    // ate a bomba sair de Falha (no preset 2, TAG42 = 4 por 20 min, alem dos 5 min da injecao).
+    "1":  { "nome": "Parada inesperada (inversor)", "origem": "CENARIOS §4 preset 2",
+            "tags": [ "ALVO.corrente", "ALVO.frequencia", "TAG24", "OUTRA.corrente", "OUTRA.vibracao", "OUTRA.frequencia", "ALVO.estado" ],
+            "estendeEnquanto": { "tag": "ALVO.estado", "valor": 4 } },
+    "2":  { "nome": "Obstrução do recalque", "origem": "CENARIOS §4 preset 1",
+            "tags": [ "ALVO.corrente", "ALVO.frequencia", "TAG33", "OUTRA.corrente", "OUTRA.vibracao", "OUTRA.frequencia" ] },
+    // 08/12 (injecoes_0912, antes do dado de 09/12): codigo do simulador (MAQUINA_26 estados 13-16). A obstrucao baixa a
+    // succao PSA (TAG23) e gera cavitacao CAV, que e COMUM as bombas que giram: tira altura de Q1 e Q2 (a malha sobe a
+    // rotacao: frequencia) e entra na corrente e na vibracao das duas. Acrescentados: ALVO.frequencia e OUTRA.*
+    // (a outra bomba so sente se estiver girando). Os dados de 02/12 ja tinham sido vistos (TAG27/31/32 alarmaram).
+    "3":  { "nome": "Entupimento do filtro de sucção", "origem": "CENARIOS §4 preset 2 + codigo do simulador (injecoes_0912)",
+            "tags": [ "TAG23", "ALVO.vibracao", "ALVO.corrente", "TAG24", "ALVO.frequencia", "OUTRA.corrente", "OUTRA.vibracao", "OUTRA.frequencia" ] },
+    "4":  { "nome": "Desgaste do rotor", "origem": "CENARIOS §4 preset 2",
+            "tags": [ "ALVO.frequencia", "ALVO.corrente", "TAG33", "OUTRA.corrente", "OUTRA.vibracao", "OUTRA.frequencia" ] },
+    // 08/12 (injecoes_0912): o mesmo do mapa de 27/11 (injecoes_2711/mapa_05_11.md, tirado do codigo antes do dado):
+    // + mancal (TB += FSV*NS) e vibracao (VB += FSV*8/100). SEM ALVO.estado: na comparacao IA x CLP, a bomba em Falha
+    // e o proprio desarme do CLP, nao um aviso da IA.
+    "5":  { "nome": "Sobrecarga mecânica do motor", "origem": "codigo do simulador (injecoes_2711/mapa_05_11.md; injecoes_0912)",
+            "tags": [ "ALVO.corrente", "TAG33", "ALVO.temperaturaEnrolamento", "ALVO.temperaturaMancal", "ALVO.vibracao" ] },
+    "6":  { "nome": "Vazamento na linha de recalque", "origem": "CENARIOS §4 preset 2",
+            "tags": [ "TAG25", "TAG31", "TAG32", "TAG27", "TAG28", "TAG33", "TAG22" ] },
+    "7":  { "nome": "Vazamento no reservatório", "origem": "CENARIOS §4 preset 2",
+            "tags": [ "TAG22", "TAG26" ] },
+    "8":  { "nome": "Falha de refrigeração do motor", "origem": "CENARIOS §4 preset 2",
+            "tags": [ "ALVO.temperaturaEnrolamento" ] },
+    "9":  { "nome": "Perda de lubrificação", "origem": "CENARIOS §4 preset 6",
+            "tags": [ "ALVO.temperaturaMancal", "ALVO.vibracao" ] },
+    // 08/12 (injecoes_0912): codigo do simulador (MAQUINA_26 estados 15 e 16): VB += FSV*0,7*(NS/1000)^2 e tambem
+    // TB (mancal) += FSV*0,8*NS (~ +6 'C a 900 permil e 80 % de rotacao, contra +65 'C da 09). Acrescentado ALVO.temperaturaMancal.
+    "10": { "nome": "Desbalanceamento", "origem": "CENARIOS §4 preset 6 + codigo do simulador (injecoes_0912)",
+            "tags": [ "ALVO.vibracao", "ALVO.temperaturaMancal" ] },
+    // BACKLOG 43 (A3, decisao 5): TAG45 = estado da valvula de entrada XV-01.
+    "11": { "nome": "Válvula de entrada travada", "origem": "catalogo do simulador (fora do CENARIOS; a confirmar)",
+            "tags": [ "TAG26", "TAG22", "TAG45" ] },
+    "12": { "nome": "Oscilação da malha de pressão", "origem": "CENARIOS §4 preset 2",
+            "tags": [ "TAG24", "TAG25", "TAG31", "TAG32", "TAG27", "TAG28", "TAG33" ] },
+    "20": { "nome": "Sensor congelado", "origem": "CENARIOS §4 preset 3", "tags": [ "CANAL" ] },
+    "21": { "nome": "Drift", "origem": "CENARIOS §4 preset 3", "tags": [ "CANAL" ] },
+    "22": { "nome": "Ruído excessivo", "origem": "CENARIOS §4 preset 3", "tags": [ "CANAL" ] },
+    "23": { "nome": "Intermitente", "origem": "CENARIOS §4 preset 3", "tags": [ "CANAL" ] },
+    "24": { "nome": "Valor errado (ganho)", "origem": "CENARIOS §4 preset 3", "tags": [ "CANAL" ] },
+    "25": { "nome": "Sem atualização", "origem": "CENARIOS §4 preset 3", "tags": [ "CANAL" ] },
+    "26": { "nome": "Circuito aberto", "origem": "CENARIOS §4 preset 3", "tags": [ "CANAL" ] },
+    "27": { "nome": "Saturação", "origem": "CENARIOS §4 preset 3", "tags": [ "CANAL" ] },
+    "30": { "nome": "Interrupção de comunicação", "origem": "CENARIOS §4 preset 4", "tags": [ "*" ] },
+    "31": { "nome": "Atraso de comunicação", "origem": "CENARIOS §4 preset 4", "tags": [ "*" ] },
+    "32": { "nome": "Perda de amostras", "origem": "CENARIOS §4 preset 4", "tags": [ "*" ] },
+    "33": { "nome": "Dados velhos", "origem": "CENARIOS §4 preset 4", "tags": [ "*" ] }
+  }
+}
