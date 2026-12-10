@@ -2913,6 +2913,32 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
 - **Aceite:** nome com acento criado pela tela aparece igual na tela, no banco e no `/status`.
 - **07/12, conferido (só leitura, `dados/demo_0712/banco/ia_config.db` aberto em modo somente leitura):** o nome da relação id 5 está gravado **certo** em UTF-8: `54 41 47 32 35 20 C2B7 20 73 C3B3 20 42 2D 30 31` = "TAG25 · só B-01" (`C2 B7` = "·", `C3 B3` = "ó"). Não há dupla codificação (seria `C3 83 C2 B3`). **A tela enviou certo e a API gravou certo: o erro está só na leitura**, no PowerShell 5.1 (o `Invoke-RestMethod`/console decodifica o UTF-8 como Latin-1/1252), o mesmo do `ultimoDetalhe` (texto certo no código-fonte). Hipóteses (1) e (2) descartadas. Correção, se quiser: na leitura por script, `Invoke-WebRequest` + `[Text.Encoding]::UTF8.GetString($r.RawContentStream.ToArray())`, ou PowerShell 7; nada a mudar na API nem na tela.
 
+### 50. (Documentação e demo) `FLUXO_DA_IA.md` como visão geral; pendências achadas na leitura do fluxo — 📝 **REGISTRADA em 10/12/2026 (decisão da responsável); (b) e (c) antes da demo, não agora**
+- **(a) Documentação (decisão da responsável, 10/12):**
+  - o `Docs/FLUXO_DA_IA.md` (commit `3d782eb`) **passa a ser a visão geral** da lógica da IA. Ele cobre ponta a ponta:
+    - a leitura e a escolha do "normal" (perfil, regime, comportamento);
+    - os 6 detectores, a votação e as regras e relações;
+    - os fluxos de configuração;
+    - ao vivo × replay × placar;
+    - o exemplo da falha 03 de 02/12;
+    - a tabela de parâmetros;
+  - o `Docs/MAPA_DETECCAO.md` (11/11) **fica como histórico**, sem atualização. Ele descreve só a detecção estatística da época, antes de regimes, regras, relações, recorte causal e detalhe técnico.
+  - Novas mudanças na lógica da IA atualizam o `FLUXO_DA_IA.md`.
+  - **Os 16 pontos da seção 8 do `FLUXO_DA_IA.md` são dedução, não confirmação.** Antes de entrarem como fato em outro documento, precisam ser conferidos no código.
+- **(b) "Sugerir τ" chama rota inexistente na IAApi (antes da demo):**
+  - **o que se sabe:** o botão da tela de relações do IAFront chama `POST relacoes-tags/{cliente}/sugerir-tau`. A IAApi não tem essa rota, e o botão só funciona no modo falso (`services/relacoesTags.ts`).
+    - Isso vem da leitura do IAFront feita em 10/12 e **não foi conferido linha a linha** (seção 8, item 11, do `FLUXO_DA_IA.md`).
+  - **o que fazer antes da demo:** **esconder o botão ou não usá-lo na demo.** A escolha é da responsável. Na API, o τ continua sendo digitado no pedido de calibração (1 a 2000 min).
+  - **aceite:** na demo, nenhum caminho da tela de relações chama uma rota inexistente.
+- **(c) Sino com "Risco elevado" sem anomalia no PK2 (conferir antes da demo):**
+  - **o que se sabe (código):**
+    - o sino (IAFront, `listarNotificacoes`) mostra as leituras com `ehAnomalia` **ou** risco alto/crítico;
+    - o `RiskScoreService` soma +35 por anomalia, +5 a +25 pelo Score, até +25 pela criticidade da tag e +15 por relacionada anômala;
+    - por isso, uma leitura **sem anomalia** pode chegar a "alto" (≥ 60) e aparecer no sino como "Risco elevado".
+  - **o que não se sabe:** se isso acontece no PK2, com as criticidades e relacionadas cadastradas.
+  - **como conferir (só leitura, antes da demo):** contar, numa sessão da demo, as leituras com `ehAnomalia = false` e risco alto/crítico (`GET /api/anomalias`), e ver o que o sino mostra.
+  - **se acontecer:** a decisão (manter, filtrar no front ou explicar na demo) é da responsável.
+
 ### 42. (Regime, PK2) Cadastrar regime TAG23=TAG42+TAG43 (mapa 2:2;*:0) no banco real — planejar roteiro em fases; reconfirmar com preset 2 de 24 h — ❌ **FECHADA COMO NÃO APLICADA (26/11, decisão da responsável): recusada pela decisão 9 nos dois presets 2, com falsos marginais de nível e vazão; nada cadastrado. Revisar junto com o "normal aprovado por estado" depois da demo** (registrada em 2026-11-23)
 - **Origem:** pendência "TAG23 sem regime" da RC-12. A TAG23 dava 17 dos 45 falsos estáveis do preset 5 (`PLANO_REGIME_COMBINADO.md` §8.3).
 - **Estudo offline (23/11, replay):**
