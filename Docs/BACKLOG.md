@@ -2944,6 +2944,32 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
   - **como conferir (só leitura, antes da demo):** contar, numa sessão da demo, as leituras com `ehAnomalia = false` e risco alto/crítico (`GET /api/anomalias`), e ver o que o sino mostra.
   - **se acontecer:** a decisão (manter, filtrar no front ou explicar na demo) é da responsável.
 
+### 51. (IAFront) Zerar os 9 problemas do `npm run lint` — 📝 **REGISTRADA em 10/12/2026 (decisão da responsável); depois da demo, nada corrigido agora**
+- **Contexto (10/12):** no passo A da `feat/visual` (worktree `IAFront_visual`, `a034a33`), o `npx tsc -b` e o `npm run build` passaram, e o `npm run lint` deu **6 erros e 3 avisos**.
+  - **Já existiam antes da `feat/visual`:** o `git blame` aponta commits de julho (`a44fb09`, `f3545e7`, `c2d250f`), que já estavam na `feat/demo-front`. O eslint nas versões de `cc55151` (ponta da demo antes do merge, via `git show` + `eslint --stdin`) deu os mesmos 9, com as mesmas regras.
+  - **Merge na demo** (`IAFront`, `feat/demo-front`, `git merge --ff-only feat/visual`, `cc55151` → `a034a33`, sem push): o lint continuou com os mesmos 9 e o build passou. O critério da responsável era "o lint não ganha nenhum problema novo".
+- **Os 9 problemas** (linhas em `a034a33`):
+  - erros:
+    - `src/components/AI/FeedbackHistoricoCard/FeedbackHistoricoCard.tsx:19`, `react-hooks/set-state-in-effect`;
+    - `src/components/AI/TendenciaAnomaliaCard/TendenciaAnomaliaCard.tsx:70`, `react-hooks/set-state-in-effect`;
+    - `src/components/AI/TendenciaAnomaliaCard/TendenciaAnomaliaCard.tsx:120`, `@typescript-eslint/no-explicit-any`;
+    - `src/contexts/ClienteContext.tsx:67`, `react-hooks/set-state-in-effect`;
+    - `src/contexts/ClienteContext.tsx:96`, `react-refresh/only-export-components`;
+    - `src/pages/Processos/CadastrarProcesso.tsx:60`, `@typescript-eslint/no-explicit-any`;
+  - avisos (`react-hooks/exhaustive-deps`): `FeedbackAnomaliaDialog.tsx:97`, `BibliotecaConhecimento.tsx:52`, `CentralIA.tsx:85`.
+- **O que fazer (depois da demo, com aprovação para editar código):** corrigir os 5 arquivos sem mudar o comportamento das telas.
+  - Os `set-state-in-effect` mexem no carregamento (o estado "carregando" e a chamada à API), então pedem cuidado.
+  - O `only-export-components` pede tirar o que não é componente do `ClienteContext.tsx` para um arquivo à parte.
+- **Aceite:** `npm run lint` com 0 erros e 0 avisos; `npx tsc -b` e `npm run build` passando; as telas afetadas conferidas à mão (Anomalias com tendência e histórico de feedback, troca de cliente, cadastro de processo, Biblioteca, Central IA).
+- **Rollback:** reverter o commit da correção.
+
+### 52. (IAFront) Dashboard avisar "sem conexão com a IA" quando a API não responde — 📝 **REGISTRADA em 10/12/2026 (decisão da responsável); depois da demo, só registro**
+- **Observado (10/12):** com a API parada, o console mostra só 502, sem erro de renderização, e o Dashboard fica vazio.
+- **Confirmado no código** (`a034a33`, `src/pages/Dashboard/Dashboard.tsx`): a falha de `GET /dashboard-geral` só vai para o `console.error`. Sem dados, a tela mostra o mesmo que mostraria numa resposta vazia: cartões com "-", gráfico de saúde em **0%** e "Nenhuma anomalia recente encontrada", "Nenhum equipamento cadastrado" e "Nenhum processo cadastrado". Quem olha pode ler isso como dado real.
+- **O que fazer (depois da demo, com aprovação para editar código):** na falha da chamada, mostrar o aviso "sem conexão com a IA" e não exibir 0% nem os textos de "nenhum ... cadastrado/encontrado". Antes, procurar no front um aviso de erro já existente para reaproveitar. Conferir se os dashboards de equipamento e de processo têm o mesmo caso (não verificado).
+- **Aceite:** com a API parada, o aviso aparece e nada se passa por dado; com a API no ar, a tela fica como hoje.
+- **Rollback:** reverter o commit da melhoria.
+
 ### 42. (Regime, PK2) Cadastrar regime TAG23=TAG42+TAG43 (mapa 2:2;*:0) no banco real — planejar roteiro em fases; reconfirmar com preset 2 de 24 h — ❌ **FECHADA COMO NÃO APLICADA (26/11, decisão da responsável): recusada pela decisão 9 nos dois presets 2, com falsos marginais de nível e vazão; nada cadastrado. Revisar junto com o "normal aprovado por estado" depois da demo** (registrada em 2026-11-23)
 - **Origem:** pendência "TAG23 sem regime" da RC-12. A TAG23 dava 17 dos 45 falsos estáveis do preset 5 (`PLANO_REGIME_COMBINADO.md` §8.3).
 - **Estudo offline (23/11, replay):**
