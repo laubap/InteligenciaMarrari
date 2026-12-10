@@ -19,6 +19,13 @@ Gravado em 08/12/2026, antes de qualquer injeção. Hashes em `injecoes_0912.sha
 
 **4ª revisão de 10/12, antes de qualquer leitura de temperatura de 10/12 e antes da 09** (decisão da responsável; hash regravado; o novo vai no `Docs/BACKLOG.md`, tarefa 41): o item 6 do checklist ganha critério em números, com patamar e tolerância por bomba e regra separada para bomba parada (texto abaixo, no checklist). Os números vêm só de dados de antes da 1ª injeção: 08/12 antes da 10 e 09/12 antes da 08. A fonte de cada número está no `EXECUCAO.md`, entrada de 10/12. Isto substitui o texto anterior do item 6 ("de volta à faixa de antes da 1ª injeção").
 
+**5ª revisão de 10/12, ~14:00, antes da 09 e antes de qualquer resultado de 10/12** (decisão da responsável, por agenda: ela não trabalha em 11/12; hash regravado; o novo vai no `Docs/BACKLOG.md`, tarefa 41):
+
+1. **10/12 é o último dia da campanha.** Isto substitui o "até 11/12" da 2ª revisão (item 1).
+2. **Hoje entram a 09 e, se couber, a 04**, na ordem fixa. A 04 só começa se o início dela for **até 16:38**, além das regras do checklist (o item 8 dá 16:50 hoje; vale o mais cedo).
+3. **O que não for injetado hoje vira "não injetada" por motivo de agenda:** a **05**, sempre, e a **04**, se não couber até 16:38. A decisão é tomada antes de qualquer resultado de 10/12 e não depende de resultado nenhum.
+4. A 04 e a 05 já eram **exploratórias** no plano (tabela das injeções). As principais (10, 08, 03 e 09) entram todas.
+
 ## Objetivo
 
 **Só relato, sem critério de aprovação.** Para cada falha injetada, registrar quem avisou primeiro: a IA ou o CLP do simulador, e com quantos minutos de diferença. **Todas as injeções são relatadas**, inclusive quando o CLP vem primeiro, quando só o CLP avisa e quando ninguém avisa. É simulador CP300, não planta real.
@@ -68,8 +75,8 @@ As injeções são manuais, pelo simulador, **feitas pela responsável**: W03 c�
 | 6 (09/12 em diante) | 05 Sobrecarga mecânica do motor | exploratória | idem | 700 | 1 linear | 300 | 1800 (30 min) |
 
 - A 05 repete os parâmetros de 30/11 na B-02, tirados do dado: TAG63 sobe 140 ‰ por minuto até 700 em 5 min, e a falha durou 30 min.
-- **Dia real:** a 10 entrou em 08/12. Da 08 em diante, de 09/12 a 11/12, na ordem fixa. O dia de cada injeção vai no relato.
-- **Ordem fixa** (2ª revisão de 08/12). O que não couber num dia passa para o dia seguinte, na mesma ordem. Só a falha que não couber até 11/12 entra no relato como "não injetada". Nunca se troca a ordem para escolher quais rodar.
+- **Dia real:** a 10 entrou em 08/12. Da 08 em diante, de 09/12 a 10/12 (5ª revisão: 10/12 é o último dia), na ordem fixa. O dia de cada injeção vai no relato.
+- **Ordem fixa** (2ª revisão de 08/12). O que não couber num dia passa para o dia seguinte, na mesma ordem. Só a falha que não couber até 10/12 (5ª revisão) entra no relato como "não injetada"; em 10/12, a 05 e, se não couber até 16:38, a 04, por motivo de agenda. Nunca se troca a ordem para escolher quais rodar.
 - **Regra do set-point** (2ª revisão de 08/12). Em cada dia, uma injeção só começa se o fim dela + 60 min (a janela do CLP) terminar antes da próxima troca de set-point (TAG46).
   - Os horários previstos das trocas vêm do histórico da TAG46 (em 07/12 e 08/12: ~13:46 e ~18:47) e são conferidos no Bridge no começo de cada dia.
   - "Fim" é o início + W08: 40 min, ou 30 min na 05.
@@ -144,7 +151,7 @@ python -I dados/27_2/injecoes_0912/medir_injecoes_0912.py <log da IAApi de 08/12
 python -I dados/27_2/injecoes_0912/medir_injecoes_0912.py <log da IAApi do dia> <início da 1ª injeção do dia − 30 min> <fim da última do dia + 60 min>
 ```
 
-(a segunda linha se repete para cada dia com injeção, de 09/12 a 11/12)
+(a segunda linha se repete para cada dia com injeção, de 09/12 a 10/12)
 
 - O script só lê o log da IAApi e o Bridge. Não escreve em nada.
 - Ele rodou em 08/12 nos dados de 02/12 (falhas 27 e 03) e de 08/12 (sem injeção), só para testar o código. Esses números não entram no relato da campanha.

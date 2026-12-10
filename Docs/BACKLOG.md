@@ -2896,6 +2896,11 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
     - **limitação:** a variação a 380 foi estimada pelos resumos de 08 e 09/12, não por série minuto a minuto. A B-02 usa o patamar da B-01 como proxy.
     - Os números vêm só de dados de antes da 1ª injeção. A fonte de cada um está no `EXECUCAO.md`, entrada de 10/12 10:43.
     - **Novo hash do PREREGISTRO: `56ccbb3e…d0e6e4`.** Script, mapa e configuração sem mudança.
+  - **10/12, ~14:00: 5ª revisão do PREREGISTRO, 10/12 é o último dia da campanha** (decisão da responsável, por agenda: ela não trabalha em 11/12; antes da 09 e antes de qualquer resultado de 10/12):
+    - substitui o "até 11/12" da 2ª revisão;
+    - hoje entram a 09 e, se couber, a 04, na ordem fixa; **a 04 só começa se o início for até 16:38** (o item 8 dá 16:50 hoje; vale o mais cedo);
+    - **"não injetada" por motivo de agenda:** a 05, sempre, e a 04, se não couber até 16:38. As duas já eram exploratórias no plano; as principais (10, 08, 03 e 09) entram todas;
+    - **novo hash do PREREGISTRO: `8a90b772…08c1af`.** Os outros 8 arquivos do `injecoes_0912.sha256` foram conferidos e não mudaram.
 
 ### 48. (Produto, relação entre tags) Apagar e recalibrar relação pela tela — 📝 **REGISTRADA em 07/12/2026 (só registro; depois da demo)**
 - **Problema (confirmado no código e no uso em 07/12):**
