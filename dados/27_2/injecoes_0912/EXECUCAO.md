@@ -635,3 +635,32 @@ Decisões tomadas **antes de qualquer resultado** (nenhum dado da IA da 03 foi o
   - `dados/logs/iaapi_20261209_110946.config.json` (1.816 bytes): `2dd5a4a5fb6b2ee1ee37ab6d25c49f9d143896b12b2150dc395b158f5f5a6459`
 - **Comando da medição de 09/12** (sem mudança): `python -I dados/27_2/injecoes_0912/medir_injecoes_0912.py dados/logs/iaapi_20261209_110946.log 2026-12-09T13:43 2026-12-09T17:37`, só depois da última injeção da campanha e da janela dela.
 - **Commit do fim do dia:** a lista exata vai para a responsável antes do commit.
+
+## 10/12/2026, 10:43: 4ª revisão do PREREGISTRO (item 6 em números), antes de qualquer leitura de 10/12
+
+- **Decisão da responsável:** o item 6 do checklist passa a ter critério em números (texto no PREREGISTRO). A proposta foi feita pelo Claude e aprovada com dois ajustes da responsável:
+  - em outro regime (duas bombas em Operando ou set-point ≠ 380), o item 6 não bloqueia e fica "não avaliável", com os 4 valores e o regime;
+  - a limitação da variação a 380 fica escrita no item.
+- **Nenhuma temperatura de 10/12 foi lida** antes desta revisão. O Bridge estava fora do ar (porta 5001 sem resposta) e não foi consultado.
+- **Dados usados, só de antes da 1ª injeção** (08/12 antes da 10, 15:51; 09/12 antes da 08, 14:13):
+  - a série minuto a minuto de 08/12, 00:00–10:39 (639 min; TAG34–37, TAG42, TAG43). São leituras do Bridge salvas por uma sessão de 08/12 fora do repositório, filtradas por um script com corte rígido antes de cada início;
+  - os resumos das janelas de 08/12 à tarde e de 09/12 antes da 08, das entradas de 09/12 às 14:02 e às 15:11 deste arquivo.
+  - **Não foram usados:** nenhum dado de 10/12; nenhum log ou anomalia da API; nenhuma temperatura de depois de uma injeção (por exemplo, a constante de esfriamento de ~13 min, que vem de depois da 08).
+- **Achado (série de 08/12):** o patamar depende do regime.
+  - Set-point 450, duas bombas em paralelo, 07:22–10:39, depois de 60 min: TAG34 50,3–54,6 e TAG36 34,3–36,4.
+  - Set-point 380, só a B-01, 09/12 13:53–14:12: TAG34 39,3–39,8 e TAG36 29,5–30,0.
+  - Por isso o patamar vem do set-point 380, o das injeções (item 5). A manhã de 08/12 serve só para medir a variação natural.
+- **Números e fonte de cada um:**
+
+  | Número | Valor | Fonte |
+  |---|---|---|
+  | Patamar do enrolamento | 39,8 °C | 09/12, 13:53–14:12: TAG34 entre 39,3 e 39,8, com a B-01 em Operando desde 13:31 e set-point 380 desde 13:47 (entradas de 09/12 às 14:02 e às 15:11). Em 08/12, o máximo foi 39,4 em 14:51–15:50, com a B-01 operando até 15:11 (entrada das 14:02). Usado o maior. |
+  | Patamar do mancal | 30,0 °C | 09/12: TAG36 entre 29,5 e 30,0 desde 13:47 (entrada das 14:02). Em 08/12, o máximo foi 28,8. Usado o maior. |
+  | B-02 com o patamar da B-01 | proxy | Não há B-02 estável em 380 antes das injeções: em 08/12 ela teve partida fria às 15:11, e a TAG37 ainda subia às 15:28. As duas bombas se comportam igual no mesmo regime (série de 08/12 de manhã, em paralelo): TAG34 50,3–54,6 contra TAG35 50,2–54,8; TAG36 34,3–36,4 contra TAG37 34,2–36,4. |
+  | Tolerância | +1,0 °C | Cobre a diferença entre os dois dias: 0,4 no enrolamento e 1,2 no mancal, esta já absorvida porque o patamar usa o maior valor. É bem menor que o calor das falhas pelo mecanismo, na tabela do PREREGISTRO: a 10 põe ~+6 °C no mancal e a 09 põe +65 °C. |
+  | Limites | 40,8 / 31,0 °C | Patamar + tolerância: TAG34/35 ≤ 40,8 e TAG36/37 ≤ 31,0. |
+  | Variação máxima em 10 min | 1,0 °C | A 380 (09/12), faixa de 0,5 em 19 min: um limite pelo resumo, não uma medida minuto a minuto. Na série de 08/12 de manhã, em corridas longas, o mancal variou até 0,9 em 10 min (TAG36 depois de 30 min, TAG37 depois de 60 min). O enrolamento chegou a 1,8, mas em paralelo a 450. Na partida fria das 07:22 (B-01), a variação ficou ≤ 1,0 em +36 min na TAG34 e em +22 min na TAG36, dentro dos 60 min. |
+
+- **Escolha registrada:** a bomba parada tem o mesmo teto da bomba em operação (40,8 / 31,0), sem limite inferior e sem exigência de estabilidade. Uma bomba parada mais quente que o patamar de operação ainda guarda calor residual.
+- **Alcance:** toda injeção a partir da 08, ou seja, a 09, a 04 e a 05. O texto anterior já valia para "qualquer falha depois de 08 ou 09".
+- **Novo hash do PREREGISTRO:** `56ccbb3e6b41b8c37f5ee7c91b22b6e50d4159af5589b2868bc31ca5cfd0e6e4`. Os outros 8 arquivos do `injecoes_0912.sha256` foram conferidos às 10:43 e não mudaram.

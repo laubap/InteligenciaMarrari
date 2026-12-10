@@ -2888,6 +2888,14 @@ Detalha a tarefa **10** (P12) e trata o P07 para esses dois casos **sem mexer no
     - **decisões das 16:01, 16:02 e 16:04:** a responsável as propôs com base nas regras (slot duplo, BACKLOG, B-02 parada). Nenhuma depende do que a tela IA × CLP mostra.
     - **alcance:** nenhuma decisão foi ou será tomada com base nisso. As regras de 09/12 e de 10/12 já estavam fixadas (PREREGISTRO `1813f6cd…871e15`; decisões de 09/12 no `EXECUCAO.md`).
     - O PREREGISTRO pede "nenhuma olhada parcial" e diz que "nenhum desvio é decidido olhando resultados parciais". Este é o desvio.
+  - **10/12, ~10:43: 4ª revisão do PREREGISTRO, item 6 em números** (decisão da responsável, antes de qualquer leitura de temperatura de 10/12 e antes da 09):
+    - **bomba em Operando:** variação ≤ 1,0 °C em 10 min e TAG34/35 ≤ 40,8 °C, TAG36/37 ≤ 31,0 °C. É o patamar estável a 380 antes das injeções (enrolamento 39,8; mancal 30,0, os dois da B-01) + 1,0 °C;
+    - **bomba parada:** o mesmo teto, sem limite inferior;
+    - **outro regime** (duas bombas em Operando ou set-point ≠ 380): o item não bloqueia e fica "não avaliável", com os 4 valores e o regime;
+    - se não fechar em 60 min, vale a regra dos 60 min;
+    - **limitação:** a variação a 380 foi estimada pelos resumos de 08 e 09/12, não por série minuto a minuto. A B-02 usa o patamar da B-01 como proxy.
+    - Os números vêm só de dados de antes da 1ª injeção. A fonte de cada um está no `EXECUCAO.md`, entrada de 10/12 10:43.
+    - **Novo hash do PREREGISTRO: `56ccbb3e…d0e6e4`.** Script, mapa e configuração sem mudança.
 
 ### 48. (Produto, relação entre tags) Apagar e recalibrar relação pela tela — 📝 **REGISTRADA em 07/12/2026 (só registro; depois da demo)**
 - **Problema (confirmado no código e no uso em 07/12):**

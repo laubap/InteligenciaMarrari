@@ -17,6 +17,8 @@ Gravado em 08/12/2026, antes de qualquer injeção. Hashes em `injecoes_0912.sha
 
 **3ª revisão de 08/12, ~17:05, antes da 08** (decisão da responsável; hash regravado; o novo vai no `Docs/BACKLOG.md`, tarefa 41): o item 8 do checklist passa a cobrir também o rodízio atrasado (texto abaixo, no checklist). Isto substitui o texto do item 4 da 2ª revisão.
 
+**4ª revisão de 10/12, antes de qualquer leitura de temperatura de 10/12 e antes da 09** (decisão da responsável; hash regravado; o novo vai no `Docs/BACKLOG.md`, tarefa 41): o item 6 do checklist ganha critério em números, com patamar e tolerância por bomba e regra separada para bomba parada (texto abaixo, no checklist). Os números vêm só de dados de antes da 1ª injeção: 08/12 antes da 10 e 09/12 antes da 08. A fonte de cada número está no `EXECUCAO.md`, entrada de 10/12. Isto substitui o texto anterior do item 6 ("de volta à faixa de antes da 1ª injeção").
+
 ## Objetivo
 
 **Só relato, sem critério de aprovação.** Para cada falha injetada, registrar quem avisou primeiro: a IA ou o CLP do simulador, e com quantos minutos de diferença. **Todas as injeções são relatadas**, inclusive quando o CLP vem primeiro, quando só o CLP avisa e quando ninguém avisa. É simulador CP300, não planta real.
@@ -88,7 +90,15 @@ As injeções são manuais, pelo simulador, **feitas pela responsável**: W03 c�
 
    Na tela, conferir também que TAG42 e TAG43 não saíram de 4 (Falha) nos últimos 60 min. A bomba alvo deve estar em Operando (TAG42 ou TAG43 = 2) há pelo menos 10 min. Anotar quais bombas estão operando e o valor de TAG44 (principal).
 5. Set-point (TAG46) igual ao da 1ª injeção do dia. A referência é por dia, não por período de set-point (2ª revisão de 08/12). Em 08/12 era 380.
-6. Para 08 e 09 (e para qualquer falha depois de 08 ou 09): temperaturas de enrolamento e de mancal (TAG34–TAG37) de volta à faixa de antes da 1ª injeção.
+6. **Temperaturas de enrolamento e de mancal (TAG34–TAG37), antes de toda injeção a partir da 08** (4ª revisão de 10/12). O item existe para evitar calor residual de uma falha anterior. Cada bomba é julgada pelo estado dela no momento da leitura: B-01 (TAG34 e TAG36) pela TAG42, B-02 (TAG35 e TAG37) pela TAG43.
+   - **Bomba fora de Operando (TAG42/43 ≠ 2):** TAG34/35 ≤ **40,8 °C** e TAG36/37 ≤ **31,0 °C**. **Sem limite inferior**: estar mais fria não é problema. Não se exige estabilidade.
+   - **Bomba em Operando (TAG42/43 = 2):** as duas condições, em cada tag da bomba:
+     - **estável:** máximo − mínimo das leituras minuto a minuto dos últimos 10 min ≤ **1,0 °C**;
+     - **não acima do patamar:** TAG34/35 ≤ **40,8 °C** e TAG36/37 ≤ **31,0 °C** (patamar de operação estável com set-point 380 antes das injeções, + 1,0 °C).
+   - Os limites valem para o set-point 380 com uma bomba em Operando. Em outro regime (ex.: duas bombas em Operando ou set-point ≠ 380), o item 6 não bloqueia: registrar como "não avaliável", com os 4 valores e o regime.
+   - Se o item não fechar em 60 min, vale a regra dos 60 min: injetar assim mesmo e registrar o item como não cumprido, com os valores do momento.
+   - Anotar a hora e os 4 valores. Para a bomba em Operando, anotar também o mínimo e o máximo dos 10 min.
+   - **Limitação:** a variação a 380 foi estimada pelos resumos de 08 e 09/12, não por série minuto a minuto.
 7. LiveMonitor: nenhuma anomalia nas tags da falha nos últimos 20 min. Este item só serve para não perder tag pela P21: olha a lista da IA, não o resultado da injeção anterior.
 8. **Rodízio** (3ª revisão de 08/12): anotar a hora da última troca da TAG44 (no Bridge).
    - **Não começar se a última troca da TAG44 + 4 h for anterior ao fim da injeção + 10 min — inclusive quando esse horário já passou sem rodízio.** Nesse caso, esperar o rodízio acontecer e a nova principal estar em Operando há pelo menos 10 min (item 4) antes de começar.
