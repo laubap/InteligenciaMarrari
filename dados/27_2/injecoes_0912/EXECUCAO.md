@@ -664,3 +664,226 @@ Decisões tomadas **antes de qualquer resultado** (nenhum dado da IA da 03 foi o
 - **Escolha registrada:** a bomba parada tem o mesmo teto da bomba em operação (40,8 / 31,0), sem limite inferior e sem exigência de estabilidade. Uma bomba parada mais quente que o patamar de operação ainda guarda calor residual.
 - **Alcance:** toda injeção a partir da 08, ou seja, a 09, a 04 e a 05. O texto anterior já valia para "qualquer falha depois de 08 ou 09".
 - **Novo hash do PREREGISTRO:** `56ccbb3e6b41b8c37f5ee7c91b22b6e50d4159af5589b2868bc31ca5cfd0e6e4`. Os outros 8 arquivos do `injecoes_0912.sha256` foram conferidos às 10:43 e não mudaram.
+
+## 10/12/2026, 10:52: demo no ar; conferências do início do dia (só leitura)
+
+Leituras feitas pelo Claude entre 10:49:34 e 10:50:54: processos, arquivos, as linhas de subida do log, `GET /api/regras-tags/PK2` e `GET /historico` no Bridge. Nenhum valor de TAG34–37 de 10/12 foi lido ou impresso. Nada foi escrito no simulador, no Bridge ou no banco.
+
+- **Hora oficial em que a API subiu: 10:47:32** (decisão da responsável). É a hora de "Now listening on: http://localhost:5145" e de "Application started" no log.
+  - O processo foi criado às 10:47:31,378. O `dados/logs/iaapi_20261210_104731.config.json` tem `InicioProcesso` às 10:47:31,378.
+  - **Aquecimento (condição 2): 30 min vencem às 11:17:32.**
+  - **Log do dia:** `dados/logs/iaapi_20261210_104731.log` (`.err.log` com 0 bytes).
+- **Processo da API:** PID **14300** escuta na 5145 (`dotnet.exe`, `bin\Debug\net10.0\IAApi.dll`), criado às 10:47:31.
+  - O pai é o PID **5196**, a janela `powershell.exe -NoExit -NoProfile -EncodedCommand` aberta às 10:46:48.
+  - Essa janela veio do PowerShell 24104 (10:45:28), aberto fora do VS Code, pelo `explorer.exe`. É desta subida.
+- **Bridge (RC-12):** PID 26372 (`PowerServerCurrentTagsPropGet.exe`), criado às 10:46:39, numa janela própria do PowerShell (PID 21840), filha do mesmo 24104.
+  - A porta 5001 aparece com o PID 4 (System), o padrão do http.sys.
+  - Não há LiveMonitor nem outro `dotnet` ou `python` rodando.
+- **Banco da demo:** o registro da subida aponta `dados\demo_0712\banco\ia_config.db`, com `BancoCopia = true` e ambiente Development.
+  - O `-wal` (4.144.752 bytes) foi gravado às 10:48:59 e às 10:50:13, junto com o log: **está sendo escrito**.
+  - O `ia_config.db` continua com a data de 09/12 16:36:57.
+- **`GET /api/regras-tags/PK2`:** HTTP 200, **20 tags** (TAG22–TAG37, TAG40, TAG42, TAG43, TAG45).
+  - A resposta ficou alguns segundos em `dados/logs/regras.tmp` e foi apagada.
+- **(a) Janela do CLP da 03 (09/12 16:37–17:37): completa.** São 61 de 61 minutos nas 52 tags, sem minuto faltando, sem `NaN` e sem ponto fora da grade (pedaços de 30 min). O PSi4 gravou mesmo com o Bridge fora do ar depois de 16:48.
+- **(b) Condição 1, últimas 24 h (09/12 10:50 a 10/12 10:50, 2 pedaços de 12 h): ok.**
+  - O maior intervalo é de **2 min (≤ 5 min)**, nas 52 tags, com 1439 pontos válidos de 1440.
+  - O único intervalo é o minuto **09/12 11:17**, já registrado em 09/12.
+  - **Diferença:** em 09/12, a consulta curta devolvia esse minuto com `NaN`. Hoje, numa consulta de 15 min (11:10–11:25), o Bridge não devolve ponto nenhum para ele. O fato é o mesmo (sem valor válido), mas a forma mudou. A causa não foi conferida.
+  - Desde 09/12 13:00, TAG42 e TAG43 não passaram por 4 (Falha). TAG61, TAG65, TAG69 e TAG73 estão em 0 desde 09/12 16:38.
+- **(c) TAG44 (principal): última troca às 10/12 09:40** (2 → 1).
+  - A principal é a **B-01**, em Operando (TAG42 = 2) desde 06:24.
+  - Trocas desde a 03: 09/12 às 17:31 e 22:53; 10/12 às 02:55 e 09:40. Os intervalos foram de 4 h 00, 5 h 22, 4 h 02 e **6 h 45**.
+  - A B-02 está parada (TAG43 = 0) desde 10:46. Houve várias partidas e paradas durante a noite e de manhã (incluindo 3 de passagem às 10:26), sem nenhum 4.
+  - **Próximo rodízio previsto: ~13:40**, podendo atrasar.
+- **(c) TAG46 (set-point) = 450.** A última troca foi em 09/12 às 18:46–18:47 (380 → 438 → 450). A troca para 380 de hoje é prevista para ~13:46/13:47, pelo padrão de 07 a 09/12. Só fica confirmada quando acontecer.
+- **TAG48 e TAG49 = 0.** O alarme 04 segue o ciclo de 100 min. O último foi das 10:24 às 10:35; os próximos são previstos para ~12:04 e ~13:44.
+- **Decisão da responsável (10/12):** as injeções de hoje ficam **depois da troca de set-point para 380 e do próximo rodízio da TAG44 + 10 min** (nova principal em Operando), como em 09/12. **Nada antes das 13:46.**
+  - **Na conta, não como regra:** o item 8 sem novo rodízio daria início até 12:50 (09:40 + 4 h − 50 min). Com a decisão, a 09 começa a partir de ~13:50 se o rodízio vier às ~13:40, ou do rodízio + 10 min se ele atrasar.
+
+## 10/12/2026, 13:57: checklist da 09 (leituras feitas só lendo, às 13:53) e decisões da responsável
+
+Leituras: Bridge (`GET /historico`, em pedaços de 15 min, janela 12:53–13:53) às 13:53:42 e 13:53:46. API (`GET /api/anomalias?desde=13:33`) às 13:53:46, só a TAG37 e a TAG30. Nada foi escrito no simulador.
+
+- **Eventos do dia:**
+  - **rodízio da TAG44 às 13:40** (1→2). No mesmo minuto, TAG42 foi de 2 para 0 e TAG43 de 0 para 2;
+  - **set-point às 13:46** (450→392) **e 13:47** (392→380), como previsto.
+- **Bomba alvo da 09: B-02**, a nova principal (TAG44 = 2), em Operando (TAG43 = 2) desde 13:40, há 13 min às 13:53. A B-01 está parada (TAG42 = 0) desde 13:40.
+- **Item 1:** TAG73 = 0 e TAG61, TAG65 e TAG69 = 0 nos 60 min, sem `NaN`.
+- **Item 2:** TAG74 = 2, TAG75 = 15 e TAG76 = 3 nos 60 min.
+- **Item 3:** **TAG48 = 4 e TAG49 = 1 desde 13:44.** É o código 04 do ciclo de 100 min (previsto para ~13:44), com saída esperada por volta de 13:55. Antes, 0 nos 60 min.
+- **Item 4:** TAG42 e TAG43 só com 0 e 2 nos 60 min, sem 4 (Falha). A B-02 está em Operando há ≥ 10 min desde 13:50. W94, ED2, tecla OK e rearme do inversor ficam com a responsável.
+- **Item 5:** TAG46 = 380 desde 13:47. A 09 é a 1ª injeção do dia, então **a referência de 10/12 é 380**.
+- **Item 6** (4ª revisão), às 13:53. O regime é avaliável: só a B-02 em Operando, set-point 380.
+
+  | Bomba | Estado | Tag | Valor | Últimos 10 min (13:44–13:53) | Critério | Resultado |
+  |---|---|---|---|---|---|---|
+  | B-01 | parada (TAG42 = 0) | TAG34 | 39,3 °C, caindo | — | ≤ 40,8 | ok |
+  | B-01 | parada | TAG36 | 28,2 °C, caindo | — | ≤ 31,0 | ok |
+  | B-02 | Operando (TAG43 = 2) | TAG35 | 34,2 °C, subindo | mín 29,0, máx 34,2 (variação 5,2) | variação ≤ 1,0 e ≤ 40,8 | **não fecha (estabilidade)** |
+  | B-02 | Operando | TAG37 | 28,2 °C, subindo | mín 26,0, máx 28,2 (variação 2,2) | variação ≤ 1,0 e ≤ 31,0 | **não fecha (estabilidade)** |
+
+  - Causa: partida da B-02 às 13:40, não calor residual de falha.
+  - **Estimativa, não leitura:** pela partida fria da B-01 em 08/12 (set-point 450), a estabilidade viria por volta de 14:15–14:20.
+- **Item 7:** de 13:33 a 13:53, **TAG37** com 16 registros e 0 anomalias e **TAG30** com 16 registros e 0 anomalias (tags da 09 na B-02). Nenhuma outra tag foi olhada.
+- **Item 8:** a última troca da TAG44 foi às 13:40. **Início até 16:50** (13:40 + 4 h − 50 min).
+  - A regra do set-point (troca às ~18:46) dá início até 17:06. O limite que vale é **16:50**.
+- **Item 9, valores para a 09 na B-02:**
+  - **W03 = 9**, **W04 = 2**, **W05 = 1000**, **W06 = 2** (acelerada), **W07 = 2400**, **W08 = 2400**. Depois, W09 = 1, uma vez só.
+  - No código do simulador (`SIM_ANOMALIAS_CP300.c`, linhas 61 e 4757), o modo 2 é a rampa acelerada: a severidade cresce com o quadrado do tempo e, com W07 = W08, só chega a 1000 ‰ no fim.
+  - Depois da W09 = 1, conferir no Bridge que o código 9 está só no slot A (TAG65 = 0), por causa do slot duplo da 03 em 09/12.
+- **Espaçamento:** não se aplica (1ª injeção do dia).
+- **Decisões da responsável (10/12):**
+  - **Item 2:** é o mesmo desvio de 08 e 09/12. Preset concluído é tratado como "nenhum preset rodando".
+  - **Item 6:** aguardar a B-02 estabilizar (partida às 13:40).
+    - **A regra dos 60 min conta a partir de 13:50** (rodízio + 10 min).
+    - Se o item 6 não fechar até **14:50**, a 09 é injetada às 14:50 e o item 6 fica registrado como **não cumprido**, com os valores do momento.
+  - **Próxima leitura às ~14:15:** item 6 (TAG34–37, faixa dos últimos 10 min) e itens 1, 3, 4 e 7.
+
+## 10/12/2026, 14:20: item 6 da 09 fechado (leituras feitas só lendo, de 14:05 a 14:20)
+
+Leituras: Bridge (`GET /historico`, em pedaços de 15 min) às 14:05:02, 14:05:31, 14:10:32, 14:15:25, 14:15:32, 14:20:33 e 14:20:39. API (`GET /api/anomalias`) às 14:05:02 e 14:20:39, só a TAG37 e a TAG30. Nada foi escrito no simulador.
+
+- **Item 6, evolução** (regime avaliável o tempo todo: só a B-02 em Operando, set-point 380):
+
+  | Minuto | TAG34 (B-01 parada) | TAG36 (B-01 parada) | TAG35 (B-02 em Operando), faixa de 10 min | TAG37 (B-02 em Operando), faixa de 10 min | Item 6 |
+  |---|---|---|---|---|---|
+  | 14:05 | 35,1 | 26,0 | 37,4 (35,0–37,4; var 2,4) | 28,9 (28,3–28,9; var 0,6) | não fecha (TAG35) |
+  | 14:10 | 33,8 | 25,5 | 38,5 (36,3–38,5; var 2,2) | 28,9 (28,6–29,1; var 0,5) | não fecha (TAG35) |
+  | 14:15 | 32,4 | 24,7 | 39,0 (37,7–39,0; var 1,3) | 29,3 (28,9–29,3; var 0,4) | não fecha (TAG35) |
+  | **14:20** | **31,1** | **24,5** | **39,1 (38,5–39,1; var 0,6)** | **29,1 (28,9–29,3; var 0,4)** | **fechou** |
+
+- **O item 6 fechou às 14:20**, 40 min depois da partida da B-02 (13:40), dentro da regra dos 60 min (13:50 + 60 = 14:50).
+- **Itens 1, 3, 4 e 7, lidos às 14:20:39** (janela de 60 min 13:20–14:20):
+  - item 1: TAG73, TAG61, TAG65 e TAG69 = 0, sem `NaN`;
+  - item 3: TAG48 = 0 e TAG49 = 0. O código 04 apareceu de 13:44 a 13:55 e saiu sozinho;
+  - item 4: TAG42 e TAG43 sem 4. A B-02 está em Operando desde 13:40; TAG44 = 2;
+  - item 7: de 14:00 a 14:20, TAG37 com 16 registros e TAG30 com 16 registros, 0 anomalias;
+  - também: TAG46 = 380, e TAG74/75/76 = 2/15/3 (o desvio do item 2, já decidido).
+
+## 10/12/2026, 14:25: falha 09 injetada
+
+- **Anotação da responsável:** falha 09, **W09 = 1 às 14:24** de 10/12. Valores do item 9: W03 = 9, W04 = 2, W05 = 1000, W06 = 2, W07 = 2400, W08 = 2400.
+- **Confirmação pelo Bridge** (`GET /historico` de 14:20 em diante, lido às 14:25:04): TAG61 = 0 até 14:24. **O 1º minuto com TAG61 = 9 é 14:25: início oficial.**
+  - Slot A em 14:25: TAG61 = 9, TAG62 = 2 (alvo B-02), TAG63 = 0 ‰, TAG64 = 2 (Rampa). TAG73 = 1.
+    - Severidade 0 no 1º minuto é o esperado na rampa acelerada: 1000 × (t/2400)², que em 1 min é ~0,2 ‰.
+  - **Só o slot A recebeu o código 9.** TAG65–TAG68 = 0 e TAG69 = 0 em 14:25.
+  - Bombas no início: TAG42 = 0, TAG43 = 2 (B-02 em Operando), TAG44 = 2, TAG46 = 380, TAG48 = 0, TAG49 = 0.
+  - Só foram lidas as tags do gabarito, das bombas e do CLP. Nenhum dado da IA foi olhado.
+- **Regras na hora do início:**
+  - item 8: 14:25 ≤ 16:50, ok;
+  - set-point: o fim + 60 (~16:04) cai antes da troca das ~18:46, ok.
+- **Horários previstos** (W08 = 2400 s; o fim oficial é o último minuto com TAG61 = 9, a confirmar):
+  - **fim por volta das 15:04**, com TAG61 = 0 por volta das 15:05;
+  - **janela da IA até ~15:14** (fim + 10);
+  - **janela do CLP até ~16:04** (fim + 60).
+
+## 10/12/2026, 14:26: regra dos 60 min para a 04 (decisão da responsável)
+
+- **Para a 04, a regra dos 60 min conta a partir de 15:34** (fim previsto da 09, ~15:04, + 30 min de espaçamento). Decisão da responsável, 10/12.
+- **Se o checklist não fechar, a 04 é injetada às 16:34**, e os itens pendentes ficam registrados com os valores do momento.
+  - 16:34 cabe nos limites do dia: 16:38 pela 5ª revisão, 16:50 pelo item 8 e 17:06 pelo set-point.
+  - Se o fim oficial da 09 não for 15:04, os horários acompanham o fim real (fim + 30 e fim + 90), sempre com início até 16:38.
+
+## 10/12/2026, 15:05: fim da falha 09 confirmado; sem desarme
+
+- **Fim oficial: 15:04**, o último minuto com TAG61 = 9. Conferido no Bridge (`GET /historico` de 14:24 a 15:05, em pedaços de 15 min, lido às 15:05:09).
+  - Às 15:05, TAG61, TAG62, TAG63, TAG64 e TAG73 já estavam em 0. TAG65 e TAG69 = 0 o tempo todo (só o slot A foi usado).
+  - Nenhum minuto faltando nem `NaN` (42 minutos, 14:24–15:05).
+- **Duração:** de 14:25 a 15:04, 40 minutos com código, de acordo com W08 = 2400 s.
+  - Rampa acelerada (W06 = 2, W07 = 2400 s), a severidade crescendo com o quadrado do tempo. TAG63: 18 às 14:30, 148 às 14:40, 403 às 14:50, 783 às 15:00 e **971 às 15:04**, o último minuto.
+  - TAG64 = 2 (Rampa) do início ao fim. Como W07 = W08, a fase Plena não apareceu em nenhum minuto.
+- **Não houve desarme.** TAG43 = 2 (B-02 em Operando) em todos os minutos de 14:24 a 15:05; TAG42 = 0; TAG44 = 2; TAG46 = 380. Nenhum estado 4.
+- **TAG48 e TAG49 = 0 em todos os minutos de 14:24 a 15:05.** O próximo ciclo do código 04 é previsto para ~15:24–15:35 (100 min depois de 13:44). Fica registrado como fato; a comparação é feita pelo script.
+- Só foram lidas as tags do gabarito, das bombas, do set-point e do CLP. Nenhum dado da IA foi olhado.
+- **Janelas a partir do fim:**
+  - a da IA vai até **15:14** (fim + 10);
+  - a do CLP vai até **16:04** (fim + 60).
+- **04 (decisão de 14:26, sem mudança, porque o fim foi às 15:04 como previsto):** começar a partir de **15:34** com o checklist completo; injetar às **16:34** se o checklist não fechar; limite de início **16:38**. O checklist começa depois de 15:14, o fim da janela da IA da 09.
+
+## 10/12/2026, 15:44: checklist da 04 (leituras feitas só lendo, de 15:19 a 15:44); item 6 fechado às 15:44
+
+Leituras: Bridge (`GET /historico`, em pedaços de 15 min) às 15:19:20, 15:19:39, 15:24:43, 15:29:44, 15:34:35, 15:34:44, 15:35:18, 15:39:45, 15:42:25, 15:44:46 e 15:44:57. API (`GET /api/anomalias`) às 15:34:35 e 15:44:57, só as 6 tags da 04 com alvo na B-02. Nada foi escrito no simulador.
+
+- **Bomba alvo da 04: B-02**, em Operando (TAG43 = 2) desde 13:40; B-01 parada (TAG42 = 0); TAG44 = 2. Nenhuma troca de estado de 13:40 até 15:44.
+- **Item 1:** TAG61 = 9 e TAG73 = 1 só durante a 09 (14:25–15:04); 0 desde 15:05. TAG65 e TAG69 = 0 o tempo todo. Sem `NaN`.
+- **Item 2:** TAG74 = 2, TAG75 = 15 e TAG76 = 3. É o mesmo desvio, já decidido de manhã (entrada das 13:57).
+- **Item 3:** o código 04 ficou de **15:24 a 15:35** (TAG48 = 4, TAG49 = 1) e saiu sozinho, 100 min depois do anterior (13:44). TAG48 = 0 e TAG49 = 0 às 15:44.
+- **Item 4:** TAG42 e TAG43 sem 4 nos 60 min (14:44–15:44). A B-02 está em Operando desde 13:40.
+- **Item 5:** TAG46 = 380, igual à referência do dia.
+- **Item 6** (regime avaliável o tempo todo: só a B-02 em Operando, set-point 380). A TAG37 teve o pico de **54,7 °C às 15:04–15:05**, no fim da 09, e esfriou a partir daí.
+
+  | Minuto | TAG34 (B-01 parada) | TAG36 (B-01 parada) | TAG35 (B-02 em Operando), faixa de 10 min | TAG37 (B-02 em Operando), faixa de 10 min | Item 6 |
+  |---|---|---|---|---|---|
+  | 15:19 | 23,1 | 21,7 | 38,2 (38,0–38,4; var 0,4) | 34,9 (34,9–44,3; var 9,4) | não fecha (TAG37) |
+  | 15:24 | 22,8 | 21,9 | 38,2 (38,0–38,4; var 0,4) | 32,2 (32,2–38,1; var 5,9) | não fecha (TAG37) |
+  | 15:29 | 22,6 | 21,5 | 37,8 (37,7–38,2; var 0,5) | 30,5 (30,5–34,2; var 3,7) | não fecha (TAG37, estabilidade) |
+  | 15:34 | 22,2 | 21,4 | 37,8 (37,6–38,1; var 0,5) | 29,5 (29,5–31,9; var 2,4) | não fecha (TAG37, estabilidade) |
+  | 15:39 | 22,0 | 21,6 | 37,6 (37,6–37,8; var 0,2) | 29,1 (29,1–30,2; var 1,1) | não fecha (TAG37, estabilidade) |
+  | 15:42 | 21,7 | 21,4 | 37,5 (37,5–37,8; var 0,3) | 28,7 (28,7–29,8; var 1,1) | não fecha (TAG37, estabilidade) |
+  | **15:44** | **21,8** | **21,4** | **37,2 (37,2–37,8; var 0,6)** | **28,6 (28,6–29,4; var 0,8)** | **fechou** |
+
+  - **O item 6 fechou às 15:44**, 40 min depois do fim da 09, dentro da regra dos 60 min (15:34 + 60 = 16:34; decisão das 14:26).
+- **Item 7** (tags da 04 com alvo na B-02: TAG32, TAG28, TAG33, TAG27, TAG29, TAG31):
+  - **lido às 15:34:35** (desde 15:14:00): 16 registros em cada tag, 0 anomalias. **Sobreposição de 1 minuto:** o filtro começou em 15:14:00, e o minuto 15:14 é o último da janela da IA da 09 (fim + 10). A leitura mostra que essas 6 tags não tiveram alarme da IA nesse minuto. Nenhuma decisão depende disso;
+  - **relido às 15:44:57** (desde 15:24:00, fora da janela da 09): de 16 a 17 registros em cada tag, 0 anomalias. **Fechado.**
+  - Valores do processo no Bridge, 15:14–15:34 (pedido da responsável; não é critério do item 7): TAG32 339–346, TAG28 138–148, TAG33 37–41, TAG27 0–5, TAG29 17–36, TAG31 0. Sem degrau nem tendência; 21 minutos por tag, sem `NaN`.
+- **Item 8:** a última troca da TAG44 foi às 13:40. O item 8 dá início até 16:50; a 5ª revisão dá **16:38**. O próximo rodízio é previsto para ~17:40.
+- **Espaçamento:** fim da 09 (15:04) + 30 = 15:34. Cumprido.
+- **Item 9, valores para a 04 na B-02:** **W03 = 4**, **W04 = 2**, **W05 = 700**, **W06 = 1** (linear), **W07 = 2400**, **W08 = 2400**. Depois, W09 = 1, uma vez só.
+
+## 10/12/2026, 15:48: falha 04 injetada; última injeção da campanha
+
+- **Anotação da responsável:** falha 04, **W09 = 1 às ~15:46** de 10/12. Valores do item 9: W03 = 4, W04 = 2, W05 = 700, W06 = 1, W07 = 2400, W08 = 2400.
+- **Confirmação pelo Bridge** (`GET /historico` de 15:42 em diante, lido às 15:48:08): TAG61 = 0 até 15:47. **O 1º minuto com TAG61 = 4 é 15:48: início oficial.**
+  - Slot A em 15:48: TAG61 = 4, TAG62 = 2 (alvo B-02), TAG63 = 7 ‰, TAG64 = 2 (Rampa). TAG73 = 1.
+  - **Hora do W09 pelo Bridge:** o Bridge não grava a hora do W09. Na rampa linear de 700 ‰ em 2400 s (~0,29 ‰/s), 7 ‰ equivale a ~24 s de falha. A entrada, portanto, foi entre a leitura de 15:47 (TAG61 = 0) e a de 15:48. A diferença para a anotação (~15:46) não foi resolvida; o início oficial é o do Bridge.
+  - **Só o slot A recebeu o código 4.** TAG65–TAG68 = 0 e TAG69 = 0 em 15:48.
+  - Bombas no início: TAG42 = 0, TAG43 = 2 (B-02 em Operando), TAG44 = 2, TAG46 = 380.
+  - **Fato novo: TAG48 = 4 e TAG49 = 1 já em 15:48**, o mesmo minuto do início. O código 04 tinha saído às 15:35, 13 min antes, e pelo ciclo de 100 min só voltaria às ~17:04. A causa não foi conferida. Fica registrado como fato; a comparação é feita pelo script.
+  - Só foram lidas as tags do gabarito, das bombas, do set-point e do CLP. Nenhum dado da IA foi olhado.
+- **Regras na hora do início:**
+  - 5ª revisão: 15:48 ≤ 16:38, ok;
+  - item 8: 15:48 ≤ 16:50, ok;
+  - set-point: o fim + 60 (~17:27) cai antes da troca das ~18:46, ok.
+- **Horários previstos** (W08 = 2400 s; o fim oficial é o último minuto com TAG61 = 4, a confirmar):
+  - **fim por volta das 16:27**, com TAG61 = 0 por volta das 16:28;
+  - **janela da IA até ~16:37** (fim + 10);
+  - **janela do CLP até ~17:27** (fim + 60). O rodízio previsto (~17:40) fica depois.
+- **A 04 é a última injeção da campanha** (5ª revisão). A 05 fica como "não injetada" por motivo de agenda.
+
+## 10/12/2026, 16:29: fim da falha 04 confirmado; sem desarme
+
+- **Fim oficial: 16:27**, o último minuto com TAG61 = 4 (slot A). Conferido no Bridge (`GET /historico` de 15:47 a 16:28, em pedaços de 15 min, lido às 16:28:38).
+  - **Às 16:28, TAG61 = 0**, assim como TAG62, TAG63, TAG64 e TAG73. TAG65 e TAG69 = 0 o tempo todo (só o slot A foi usado).
+  - Nenhum minuto faltando nem `NaN` (42 minutos, 15:47–16:28).
+- **Duração:** de 15:48 a 16:27, 40 minutos com código, de acordo com W08 = 2400 s.
+  - Rampa linear (W06 = 1, W07 = 2400 s), ~17,5 ‰ por minuto. TAG63: 42 às 15:50, 217 às 16:00, 392 às 16:10, 567 às 16:20 e **690 às 16:27**, a severidade final no último minuto.
+  - TAG64 = 2 (Rampa) do início ao fim. Como W07 = W08, a fase Plena não apareceu em nenhum minuto.
+- **Não houve desarme.** TAG43 = 2 (B-02 em Operando) em todos os minutos de 15:47 a 16:28, sem estado 4 e sem parada. TAG42 = 0 (B-01 parada) o tempo todo, como antes do início, sem partida. TAG44 = 2 e TAG46 = 380 sem troca.
+- **TAG48 = 4 e TAG49 = 1 de 15:48 até 16:28, sem interrupção** (41 min e ainda ativo). O ciclo do código 04 de hoje durava 11 min (13:44–13:55, 15:24–15:35). Em 08/12, ele ficou 18 h ativo (de 20:01 a 14:01 de 09/12). A causa não foi conferida. Fica registrado como fato; o script não conta o código 4 como aviso do CLP.
+- Só foram lidas as tags do gabarito, das bombas, do set-point e do CLP. Nenhum dado da IA foi olhado.
+- **Janelas a partir do fim:**
+  - a da IA vai até **16:37** (fim + 10);
+  - a do CLP vai até **17:27** (fim + 60), lida depois no Bridge, independente da API.
+- **A 04 foi a última injeção da campanha** (5ª revisão). A demo pode parar a partir de 16:38. A hora real fica com a responsável.
+- **Comando da medição de 10/12**, pelo PREREGISTRO: só depois da janela da última injeção (17:27). Início = 1ª injeção do dia (14:25) − 30; fim = última (16:27) + 60.
+  - `python -I dados/27_2/injecoes_0912/medir_injecoes_0912.py dados/logs/iaapi_20261210_104731.log 2026-12-10T13:55 2026-12-10T17:27`
+
+## 10/12/2026, 16:41: demo parada; hash do log de 10/12
+
+- **Demo parada às 16:39:46** (pedido da responsável), depois do fim da janela da IA da 04 (16:37). Parada pelo Claude com `tools\Parar-Demo.ps1`, que encerra só os processos registrados no `dados\logs\demo.pid.json` desta subida (10:46:37).
+  - A prévia (`-WhatIf`, às 16:39:29) listou: janela do IAFront (PID 6668), IAApi (PID 14300), janela do log (PID 5196), Bridge (PID 26372) e janela do Bridge (PID 21840).
+  - **1ª execução (16:39:46–16:39:57):** o Bridge saiu pelo Ctrl+C, fechando a conexão com o PSi4, e o IAFront foi encerrado. O `Stop-IAApi` avisou que o PID 14300 ainda vivia depois de 15 s, mas as portas 5145, 5001 e 5174 já estavam livres no fim. Código de saída 1.
+  - **Às 16:40:02, o PID 14300 não existia mais.** Só a janela do log (5196) continuava aberta.
+  - **2ª execução (16:40:09):** removeu o `iaapi.pid.json`; às 16:40:09 o PID 5196 também não existia mais.
+  - **3ª execução:** código 0. O `demo.pid.json` foi apagado. Nenhum `dotnet` ou `node` rodando.
+  - **A parada é forçada** (`Stop-IAApi`): o ciclo em andamento é interrompido. As últimas linhas mostravam a busca da janela de treino da TAG27 (12:41–16:39) no Bridge. A última linha com hora no log é de **16:39:46**; a última gravação do arquivo, de **16:39:47**.
+  - **Banco original intocado:** o SHA-256 do `ia_config.db`, do `-shm` e do `-wal` no diretório da IAApi ficou IGUAL ao de antes da subida (a demo usou a cópia `dados\demo_0712\banco\ia_config.db`).
+- **API no ar de 10:47:32 a 16:39:46, no mesmo processo (PID 14300), sem reinício durante as injeções** (09: 14:25–15:04; 04: 15:48–16:27).
+- **O Bridge também foi parado.** A janela do CLP da 04 (até 17:27) depende do simulador e do PSi4 continuarem gravando, não do Bridge. Na medição, o histórico de 16:39–17:27 é conferido no Bridge antes de rodar o script.
+- **SHA-256 do log, com a API parada** (calculado às 16:40:20):
+  - `dados/logs/iaapi_20261210_104731.log` (23.218.054 bytes, última gravação às 16:39:47): `c9f921f192866136a290443fb23e50e3727a4c6c1b56b2e18e3319dc4e56a29d`
+  - `dados/logs/iaapi_20261210_104731.err.log` (0 bytes): `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`
+  - `dados/logs/iaapi_20261210_104731.config.json` (1.816 bytes): `aabc83e7be80f90d7a101159f18d03f4e95dfb3a238e4fac648c563ff1893bd7`
+- **Comando da medição de 10/12** (sem mudança): `python -I dados/27_2/injecoes_0912/medir_injecoes_0912.py dados/logs/iaapi_20261210_104731.log 2026-12-10T13:55 2026-12-10T17:27`, só depois de 17:27.
+- **Commit do fim do dia:** a lista exata vai para a responsável antes do commit.
